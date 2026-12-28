@@ -2,7 +2,7 @@
 
 Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.2.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.3.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
@@ -96,7 +96,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.2.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.3.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
@@ -105,6 +105,8 @@ A release **v0.2.0** anexa o zip da build Web, o binário Linux do servidor e o 
 - Mensagens de commit seguem [gitmoji](https://gitmoji.dev/) no formato `<emoji> <tipo>(<escopo>): <descrição>` (ex.: `✨ feat(ui): ...`, `🐛 fix(net): ...`, `📝 docs: ...`).
 
 ## Design e assets
+
+- Identidade visual **Perímetro Noturno** (tokens em `scripts/ui/design.gd`): paleta azul-noite/âmbar, tipografia Chakra Petch, keycaps, chips e scanlines; HUD, menus, viewmodel em primeira pessoa e personagens procedurais próprios.
 
 - Cenário, personagens, animações, UI, ícones e efeitos sonoros foram criados em código no próprio projeto (procedurais). Poucos assets externos (fonte OFL e faixas de áudio CC0) estão listados em [`CREDITS.md`](CREDITS.md), mantendo o design original.
 
