@@ -114,6 +114,25 @@ func _run() -> void:
 			_fail("jogador não se moveu no servidor (delta=%.2f)" % moved)
 			return
 		_step("input_moved")
+		# Pulo: envia jump=true pelo RPC e confere y/air no snapshot do servidor.
+		for i in 5:
+			s.send_input({"move": Vector2.ZERO, "run": false, "crouch": false, "interact": false, "jump": false, "yaw": 0.0}, 0.05)
+			await create_timer(0.05).timeout
+		var jumped := false
+		var jt := 0.0
+		while jt < 2.0:
+			s.send_input({"move": Vector2.ZERO, "run": false, "crouch": false, "interact": false, "jump": true, "yaw": 0.0}, 0.05)
+			await create_timer(0.05).timeout
+			jt += 0.05
+			var jp := _player(s.last_snap, int(s.local_pid))
+			if not jp.is_empty() and (bool(jp.get("air", false)) or float(jp.get("y", 0.0)) > 0.1):
+				jumped = true
+				_result["jump_height"] = float(jp.get("y", 0.0))
+				break
+		if not jumped:
+			_fail("pulo não chegou ao servidor (y/air ausentes no snapshot)")
+			return
+		_step("jump")
 		if not await _wait(func(): return _slot_is_bot(s.last_snap, 1), 8.0):
 			_fail("slot do convidado não virou bot após desconexão")
 			return

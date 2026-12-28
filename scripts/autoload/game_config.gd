@@ -30,6 +30,12 @@ const INTERACT_RANGE := 2.2
 const INVENTORY_SIZE := 3
 const MAX_BOTTLES := 2
 
+# --- Pulo (altura visual; a colisão continua 2D no plano XZ) ---
+const JUMP_SPEED := 5.2 # velocidade vertical inicial (m/s)
+const JUMP_GRAVITY := 15.0 # m/s²
+const JUMP_STAMINA_COST := 0.15 # fôlego consumido por pulo
+const JUMP_GROUND_Y := 0.0
+
 # --- Ferramentas ---
 const CROWBAR_RANGE := 2.0
 const CROWBAR_ARC_DEG := 75.0
@@ -57,6 +63,7 @@ const NOISE_ALARM := 50.0
 const NOISE_BOTTLE_BREAK := 22.0
 const NOISE_SWING := 8.0
 const NOISE_CAPTURE := 16.0
+const NOISE_LANDING := 4.5
 const STEP_INTERVAL_WALK := 0.45
 const STEP_INTERVAL_RUN := 0.3
 const STEP_INTERVAL_CROUCH := 0.7

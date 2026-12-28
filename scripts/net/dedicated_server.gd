@@ -251,7 +251,7 @@ func s_start_match() -> void:
 		_start_match()
 
 @rpc("any_peer", "call_remote", "reliable")
-func s_input(move, run, crouch, interact, yaw) -> void:
+func s_input(move, run, crouch, interact, yaw, jump = false) -> void:
 	var id: int = multiplayer.get_remote_sender_id()
 	if sim == null or sim.finished or not peer_to_pid.has(id):
 		return
@@ -267,8 +267,9 @@ func s_input(move, run, crouch, interact, yaw) -> void:
 	var y: float = float(yaw)
 	if is_nan(y) or is_inf(y):
 		return
+	var jmp: bool = bool(jump) if typeof(jump) == TYPE_BOOL else false
 	var pid: int = int(peer_to_pid[id])
-	sim.set_input(pid, mv, run, crouch, interact)
+	sim.set_input(pid, mv, run, crouch, interact, jmp)
 	sim.set_look(pid, y)
 
 @rpc("any_peer", "call_remote", "reliable")

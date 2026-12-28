@@ -24,8 +24,12 @@ var last_recv := 0.0
 var prev_recv := 0.0
 var pending_events: Array = []
 var predicted_pos := Vector3.ZERO
+var predicted_y := 0.0
+var predicted_vy := 0.0
+var predicted_grounded := true
 var predicted_valid := false
-var last_input: Dictionary = {"move": Vector2.ZERO, "run": false, "crouch": false, "interact": false, "yaw": 0.0}
+var jump_down := false
+var last_input: Dictionary = {"move": Vector2.ZERO, "run": false, "crouch": false, "interact": false, "jump": false, "yaw": 0.0}
 var send_accum := 0.0
 var shadow = null
 var lobby_info: Dictionary = {}
@@ -71,6 +75,10 @@ func _on_auth_ok(pid: int, seed_val: int) -> void:
 	local_pid = pid
 	seed_value = seed_val
 	predicted_valid = false
+	predicted_y = 0.0
+	predicted_vy = 0.0
+	predicted_grounded = true
+	jump_down = false
 	status = "playing"
 
 func _on_auth_fail(reason: String) -> void:
@@ -105,8 +113,14 @@ func _on_snapshot(snap: Dictionary) -> void:
 		if int(p["id"]) != local_pid:
 			continue
 		var sp := Vector3(float(p["x"]), 0.0, float(p["z"]))
+		var sy := float(p.get("y", 0.0))
+		var svy := float(p.get("vy", 0.0))
+		var sair := bool(p.get("air", false))
 		if not predicted_valid or p["mode"] != "free" or bool(p["hid"]) or bool(p["stun"]):
 			predicted_pos = sp
+			predicted_y = sy
+			predicted_vy = svy
+			predicted_grounded = not sair
 			predicted_valid = true
 		else:
 			var diff := Geom.dxz(predicted_pos, sp)
@@ -114,6 +128,10 @@ func _on_snapshot(snap: Dictionary) -> void:
 				predicted_pos = sp
 			else:
 				predicted_pos = predicted_pos.lerp(sp, 0.12)
+			if (predicted_grounded and sair and predicted_vy <= 0.0) or absf(predicted_y - sy) > 0.6:
+				predicted_y = sy
+				predicted_vy = svy
+				predicted_grounded = not sair
 		break
 
 func _sync_shadow(snap: Dictionary) -> void:
@@ -145,20 +163,33 @@ func send_input(inp: Dictionary, dt: float) -> void:
 	if send_accum >= 0.05:
 		send_accum = 0.0
 		if net != null and status == "playing":
-			net.send_input(inp.get("move", Vector2.ZERO), bool(inp.get("run", false)), bool(inp.get("crouch", false)), bool(inp.get("interact", false)), float(inp.get("yaw", 0.0)))
+			net.send_input(inp.get("move", Vector2.ZERO), bool(inp.get("run", false)), bool(inp.get("crouch", false)), bool(inp.get("interact", false)), float(inp.get("yaw", 0.0)), bool(inp.get("jump", false)))
 
 func _predict(dt: float, inp: Dictionary) -> void:
+	var jump_in: bool = bool(inp.get("jump", false))
+	var jump_pressed: bool = jump_in and not jump_down
+	jump_down = jump_in
 	if local_pid < 0 or last_snap.is_empty() or not predicted_valid:
 		return
 	var me: Dictionary = _get_player(last_snap, local_pid)
 	if me.is_empty() or me["mode"] != "free" or bool(me["hid"]) or bool(me["stun"]):
 		return
+	var crouch: bool = bool(inp.get("crouch", false))
+	if jump_pressed and predicted_grounded and not crouch:
+		predicted_vy = CFG.JUMP_SPEED
+		predicted_grounded = false
+	if not predicted_grounded:
+		predicted_vy -= CFG.JUMP_GRAVITY * dt
+		predicted_y += predicted_vy * dt
+		if predicted_y <= CFG.JUMP_GROUND_Y:
+			predicted_y = CFG.JUMP_GROUND_Y
+			predicted_vy = 0.0
+			predicted_grounded = true
 	var move: Vector2 = inp.get("move", Vector2.ZERO)
 	if move.length() > 1.0:
 		move = move.normalized()
 	if move.length() <= 0.01:
 		return
-	var crouch: bool = bool(inp.get("crouch", false))
 	var run: bool = bool(inp.get("run", false)) and not crouch and float(me.get("stam", 0.0)) > CFG.STAMINA_RUN_MIN
 	var speed: float = CFG.CROUCH_SPEED if crouch else (CFG.RUN_SPEED if run else CFG.WALK_SPEED)
 	if bool(me.get("slow", false)):
@@ -236,6 +267,7 @@ func snapshot() -> Dictionary:
 				p["x"] = lerpf(float(pp["x"]), float(p["x"]), alpha)
 				p["z"] = lerpf(float(pp["z"]), float(p["z"]), alpha)
 				p["yaw"] = lerp_angle(float(pp["yaw"]), float(p["yaw"]), alpha)
+				p["y"] = lerpf(float(pp.get("y", 0.0)), float(p.get("y", 0.0)), alpha)
 		if out.has("guard") and prev_snap.has("guard"):
 			var g: Dictionary = out["guard"]
 			var pg: Dictionary = prev_snap["guard"]
@@ -256,8 +288,14 @@ func snapshot() -> Dictionary:
 				if p["mode"] == "free" and not bool(p["hid"]) and not bool(p["stun"]) and predicted_valid:
 					p["x"] = predicted_pos.x
 					p["z"] = predicted_pos.z
+					p["y"] = predicted_y
+					p["vy"] = predicted_vy
+					p["air"] = not predicted_grounded
 				else:
 					predicted_pos = Vector3(float(p["x"]), 0.0, float(p["z"]))
+					predicted_y = float(p.get("y", 0.0))
+					predicted_vy = float(p.get("vy", 0.0))
+					predicted_grounded = not bool(p.get("air", false))
 					predicted_valid = true
 				p["yaw"] = float(last_input.get("yaw", 0.0))
 				break
