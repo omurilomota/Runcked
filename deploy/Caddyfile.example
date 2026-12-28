@@ -1,0 +1,9 @@
+# Exemplo de Caddyfile para servir o WebSocket do FUGA com HTTPS/WSS.
+# Substitua jogo.seudominio.com pelo seu subdomínio apontando para o IP da VPS.
+#
+# Instalação: caddy /etc/caddy/Caddyfile (ou copie para /etc/caddy/Caddyfile)
+# O Caddy emite e renova o certificado TLS automaticamente (portas 80 e 443 abertas).
+
+jogo.seudominio.com {
+    reverse_proxy 127.0.0.1:9000
+}

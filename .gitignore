@@ -21,3 +21,6 @@ builds/
 *.log
 .DS_Store
 Thumbs.db
+
+# Sessões exportadas / anotações locais
+freebuff-chat-*.md
