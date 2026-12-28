@@ -1,20 +1,20 @@
 # FUGA
 
-Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Duas equipes de dois fugitivos disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
+Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.1.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.2.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
-- **Objetivo**: ser a primeira equipe a extrair os dois integrantes. Se o tempo acabar, vence quem escapou com mais integrantes; com o mesmo número, é empate.
-- **Time A** (azul) e **Time B** (rosa): cada um com 2 fugitivos. O **vigia** é uma ameaça neutra — prende qualquer um que vir ou ouvir.
+- **Objetivo**: ser o primeiro fugitivo a completar a extração. Se o tempo acabar sem ninguém escapar, o vigia vence.
+- **Cada um por si**: 4 fugitivos (cada um com sua cor) e 1 **vigia**, que é uma ameaça neutra — prende qualquer um que vir ou ouvir.
 - **Duas rotas de fuga**:
   - **Rota A — Portão Principal** (oeste da rua): destrancado com a **Chave do Portão**; a extração é rápida, mas dispara o alarme e atrai o vigia.
   - **Rota B — Portão de Serviço** (canto nordeste, atrás do pátio): aberto com o **Pé de Cabra**; não precisa de chave nem dispara alarme, mas a extração é mais demorada.
 - **Itens**: Pé de Cabra (abre passagens emperradas e atordoa o vigia ou outro fugitivo), Garrafa (arremessável; quebra fazendo barulho e atrai o vigia) e Chave do Portão. Os pontos de surgimento variam entre partidas.
 - **Barulho importa**: correr, abrir/forçar portas, garrafas e o alarme atraem o vigia. Agachar é quase silencioso e mais difícil de ver.
 - **Esconderijos**: armários e caixas permitem quebrar a linha de visão (E para entrar/sair).
-- **Captura e resgate**: preso ao posto do vigia, o fugitivo é libertado pelo parceiro (segurando E perto dele) ou automaticamente após 45 s, com penalidade (perde itens e fica mais lento por um tempo).
+- **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (perde os itens e fica mais lento por um tempo). Não há resgate entre rivais.
 - **Distrações repetidas**: o vigia aprende a desconfiar de barulhos repetidos na mesma região.
 
 ### Controles
@@ -23,8 +23,9 @@ Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Go
 | --- | --- |
 | Mover / olhar | WASD / Mouse |
 | Correr (gasta fôlego, faz barulho) | Shift |
+| Pular (gasta fôlego; o pouso faz barulho) | Espaço |
 | Agachar (silencioso) | C |
-| Interagir / pegar / esconder / segurar para resgatar | E |
+| Interagir / pegar / esconder | E |
 | Usar item selecionado | Clique esquerdo |
 | Selecionar item | 1, 2, 3 |
 | Trocar de item | Q ou roda do mouse |
@@ -63,10 +64,10 @@ godot --headless --path . --script res://tests/net_autotest.gd
 | Caminho | Papel |
 | --- | --- |
 | `scripts/core/map_def.gd` | Dados do mapa *Bairro Abandonado*: geometria, portas, esconderijos, itens, waypoints, rotas do vigia e zonas de extração |
-| `scripts/core/match_sim.gd` | Simulação autoritativa da partida (regras, física, itens, portas, captura, resgate, extração, vitória) |
+| `scripts/core/match_sim.gd` | Simulação autoritativa da partida (regras, física, itens, portas, captura, extração, vitória) |
 | `scripts/core/nav_graph.gd`, `nav_agent.gd`, `geom.gd` | Grafo de waypoints com A*, agente de navegação e utilidades de colisão/linha de visão |
 | `scripts/ai/guard_ai.gd` | Vigia: patrulha, investigação, busca, perseguição, captura e aprendizado de distrações |
-| `scripts/ai/bot_ai.gd` | Bots fugitivos: exploram pontos de interesse, usam itens, resgatam aliados, fogem e extraem |
+| `scripts/ai/bot_ai.gd` | Bots fugitivos: exploram pontos de interesse, usam itens, fogem do vigia e extraem |
 | `scripts/net/offline_session.gd` | Sessão local: 1 humano + bots |
 | `scripts/net/online_session.gd`, `net_client.gd` | Cliente online: WebSocket, autenticação por senha, snapshots, predição local e interpolação |
 | `scripts/net/dedicated_server.gd` | Servidor dedicado headless: sala privada, autenticação, autoridade sobre a simulação |
@@ -95,7 +96,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.1.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.2.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
@@ -105,7 +106,7 @@ A release **v0.1.0** anexa o zip da build Web, o binário Linux do servidor e o 
 
 ## Design e assets
 
-- Cenário graybox, UI, ícone e efeitos sonoros foram criados em código no próprio projeto (procedurais, sem assets externos), mantendo o design original.
+- Cenário, personagens, animações, UI, ícones e efeitos sonoros foram criados em código no próprio projeto (procedurais). Poucos assets externos (fonte OFL e faixas de áudio CC0) estão listados em [`CREDITS.md`](CREDITS.md), mantendo o design original.
 
 ## Licença
 
