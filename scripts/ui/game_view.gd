@@ -190,6 +190,8 @@ func _build_viewmodel() -> void:
 	camera.add_child(viewmodel)
 	var sway := Node3D.new()
 	sway.name = "Sway"
+	sway.scale = Vector3(0.74, 0.74, 0.74)
+	sway.position = Vector3(0.0, -0.05, -0.06)
 	viewmodel.add_child(sway)
 	var sleeve_mat := _mat(CFG.PLAYER_COLORS[0], 0.7)
 	var skin_mat := _mat(Color(0.86, 0.68, 0.54), 0.75)

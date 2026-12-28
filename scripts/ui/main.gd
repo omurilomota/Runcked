@@ -157,12 +157,12 @@ func _show_main() -> void:
 	if ResourceLoader.exists("res://assets/icons/logo.svg"):
 		var logo := TextureRect.new()
 		logo.texture = load("res://assets/icons/logo.svg")
-		logo.custom_minimum_size = Vector2(132, 132)
+		logo.custom_minimum_size = Vector2(72, 72)
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(logo)
-	var title := Ui.title_label("FUGA", 104, Ui.COL_ACCENT)
+	var title := Ui.title_label("FUGA", 72, Ui.COL_ACCENT)
 	v.add_child(title)
 	var sub := Ui.label("Furtividade · sabotagem · fuga competitiva", 20, Ui.COL_MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -176,7 +176,7 @@ func _show_main() -> void:
 	col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(col)
 
-	var b_play := Ui.button("Jogar agora", 420.0, 54.0)
+	var b_play := Ui.button("Jogar agora", 420.0, 48.0)
 	b_play.add_theme_font_size_override("font_size", 22)
 	b_play.pressed.connect(_on_play_now)
 	col.add_child(b_play)

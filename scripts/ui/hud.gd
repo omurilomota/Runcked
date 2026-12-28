@@ -342,7 +342,7 @@ func _build() -> void:
 	_root.add_child(_inv_bar)
 	for i in CFG.INVENTORY_SIZE:
 		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(112, 62)
+		slot.custom_minimum_size = Vector2(124, 62)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_theme_stylebox_override("panel", _slot_style_normal)
 		var row := HBoxContainer.new()
@@ -364,7 +364,7 @@ func _build() -> void:
 		v.add_child(num)
 		var nm := Ui.label("—", 15, Ui.COL_TEXT)
 		nm.clip_text = true
-		nm.custom_minimum_size = Vector2(66, 0)
+		nm.custom_minimum_size = Vector2(78, 0)
 		v.add_child(nm)
 		row.add_child(v)
 		slot.add_child(row)
