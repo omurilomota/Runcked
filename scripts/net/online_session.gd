@@ -8,6 +8,8 @@ const Geom = preload("res://scripts/core/geom.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 const NetClientScript = preload("res://scripts/net/net_client.gd")
 
+signal server_message(text: String)
+
 var net: Node = null
 var tree: SceneTree = null
 var status := "connecting" # connecting, playing, error, disconnected
@@ -45,6 +47,7 @@ func _init(tree_ref: SceneTree, url: String, password: String, player_name: Stri
 	net.snapshot_received.connect(_on_snapshot)
 	net.lobby_received.connect(_on_lobby)
 	net.connection_lost.connect(_on_lost)
+	net.server_message.connect(_on_server_message)
 	if not net.connect_to(url, password, local_name):
 		status = "error"
 		error_text = "Endereço inválido. Use algo como wss://seu-dominio.com ou localhost:9000."
@@ -83,6 +86,9 @@ func _on_lost(reason: String) -> void:
 func _on_lobby(info: Dictionary) -> void:
 	lobby_info = info
 	host_pid = int(info.get("host_pid", -1))
+
+func _on_server_message(text: String) -> void:
+	server_message.emit(text)
 
 func _on_snapshot(snap: Dictionary) -> void:
 	if status != "playing":
