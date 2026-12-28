@@ -1,0 +1,601 @@
+extends CanvasLayer
+## HUD da partida: tempo, placar, inventário, prompt de interação,
+## mensagens, menu de pausa e tela de resultado.
+
+signal resume_requested
+signal exit_requested
+signal restart_requested
+
+const Ui = preload("res://scripts/ui/ui_theme.gd")
+const CFG = preload("res://scripts/autoload/game_config.gd")
+
+var _root: Control
+var _timer_label: Label
+var _score_a: Label
+var _score_b: Label
+var _net_label: Label
+var _fps_label: Label
+var _crosshair: ColorRect
+var _prompt_label: Label
+var _status_label: Label
+var _progress: ProgressBar
+var _progress_label: Label
+var _alert_label: Label
+var _alert_time := 0.0
+var _toasts_box: VBoxContainer
+var _toasts: Array = []
+var _inv_slots: Array = []
+var _inv_names: Array = []
+var _hints_label: Label
+var _flash: ColorRect
+var _dark: ColorRect
+var _flash_alpha := 0.0
+var _flash_color := Color(0.9, 0.15, 0.15)
+
+var _pause_panel: Control
+var _pause_title: Label
+var _pause_hint: Label
+var _pause_btn_resume: Button
+var _sens_slider: HSlider
+var _sens_value: Label
+var _fullscreen_check: CheckBox
+var _pause_btn_exit: Button
+
+var _result_panel: Control
+var _result_title: Label
+var _result_sub: Label
+var _result_score: Label
+var _result_btn_again: Button
+var _result_btn_menu: Button
+
+var _connect_panel: Control
+var _connect_label: Label
+var _connect_btn: Button
+
+var _slot_style_normal: StyleBoxFlat
+var _slot_style_selected: StyleBoxFlat
+var _show_fps := false
+
+func _ready() -> void:
+	layer = 10
+	_show_fps = bool(Settings.show_fps)
+	_build()
+
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = Ui.make_theme()
+	add_child(_root)
+
+	# Overlays de tela cheia (atrás dos textos)
+	_dark = ColorRect.new()
+	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dark.color = Color(0.0, 0.0, 0.0, 0.0)
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_dark)
+	_flash = ColorRect.new()
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash.color = Color(0.9, 0.15, 0.15, 0.0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_flash)
+
+	# ---------------- Topo: placar ----------------
+	var top := HBoxContainer.new()
+	top.anchor_left = 0.5
+	top.anchor_right = 0.5
+	top.offset_left = -460
+	top.offset_right = 460
+	top.offset_top = 10
+	top.offset_bottom = 64
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 12)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(top)
+
+	var card_a := PanelContainer.new()
+	card_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_a = Ui.label("TIME A (VOCÊ)  0/2", 18, Ui.COL_TEAM_A)
+	card_a.add_child(_score_a)
+	top.add_child(card_a)
+
+	var card_t := PanelContainer.new()
+	card_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	var tl := Ui.label("TEMPO", 11, Ui.COL_MUTED)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(tl)
+	_timer_label = Ui.label("08:00", 30, Ui.COL_TEXT)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.custom_minimum_size = Vector2(120, 0)
+	tv.add_child(_timer_label)
+	card_t.add_child(tv)
+	top.add_child(card_t)
+
+	var card_b := PanelContainer.new()
+	card_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_b = Ui.label("0/2  TIME B", 18, Ui.COL_TEAM_B)
+	card_b.add_child(_score_b)
+	top.add_child(card_b)
+
+	_net_label = Ui.label("OFFLINE · BOTS", 13, Ui.COL_MUTED)
+	_net_label.position = Vector2(16, 14)
+	_root.add_child(_net_label)
+
+	_fps_label = Ui.label("", 13, Ui.COL_MUTED)
+	_fps_label.anchor_left = 1.0
+	_fps_label.anchor_right = 1.0
+	_fps_label.offset_left = -140
+	_fps_label.offset_right = -14
+	_fps_label.offset_top = 14
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_root.add_child(_fps_label)
+
+	# ---------------- Mira ----------------
+	_crosshair = ColorRect.new()
+	_crosshair.color = Color(1, 1, 1, 0.8)
+	_crosshair.anchor_left = 0.5
+	_crosshair.anchor_right = 0.5
+	_crosshair.anchor_top = 0.5
+	_crosshair.anchor_bottom = 0.5
+	_crosshair.offset_left = -2
+	_crosshair.offset_right = 2
+	_crosshair.offset_top = -2
+	_crosshair.offset_bottom = 2
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_crosshair)
+
+	# ---------------- Alertas e toasts ----------------
+	_alert_label = Ui.label("", 30, Ui.COL_ACCENT)
+	_alert_label.anchor_left = 0.5
+	_alert_label.anchor_right = 0.5
+	_alert_label.offset_left = -500
+	_alert_label.offset_right = 500
+	_alert_label.offset_top = 84
+	_alert_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_alert_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_alert_label.add_theme_constant_override("outline_size", 8)
+	_alert_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_alert_label)
+
+	_toasts_box = VBoxContainer.new()
+	_toasts_box.anchor_left = 0.5
+	_toasts_box.anchor_right = 0.5
+	_toasts_box.offset_left = -360
+	_toasts_box.offset_right = 360
+	_toasts_box.offset_top = 132
+	_toasts_box.add_theme_constant_override("separation", 4)
+	_toasts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_toasts_box)
+
+	# ---------------- Centro: status, prompt, progresso ----------------
+	_status_label = Ui.label("", 22, Ui.COL_ACCENT)
+	_status_label.anchor_left = 0.5
+	_status_label.anchor_right = 0.5
+	_status_label.anchor_top = 0.5
+	_status_label.anchor_bottom = 0.5
+	_status_label.offset_left = -420
+	_status_label.offset_right = 420
+	_status_label.offset_top = 26
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_status_label.add_theme_constant_override("outline_size", 8)
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_status_label)
+
+	_prompt_label = Ui.label("", 22, Ui.COL_TEXT)
+	_prompt_label.anchor_left = 0.5
+	_prompt_label.anchor_right = 0.5
+	_prompt_label.anchor_top = 0.5
+	_prompt_label.anchor_bottom = 0.5
+	_prompt_label.offset_left = -440
+	_prompt_label.offset_right = 440
+	_prompt_label.offset_top = 62
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_prompt_label.add_theme_constant_override("outline_size", 8)
+	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_prompt_label)
+
+	_progress = ProgressBar.new()
+	_progress.anchor_left = 0.5
+	_progress.anchor_right = 0.5
+	_progress.anchor_top = 1.0
+	_progress.anchor_bottom = 1.0
+	_progress.offset_left = -170
+	_progress.offset_right = 170
+	_progress.offset_top = -156
+	_progress.offset_bottom = -134
+	_progress.min_value = 0.0
+	_progress.max_value = 1.0
+	_progress.show_percentage = false
+	_progress.visible = false
+	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_progress)
+
+	_progress_label = Ui.label("", 15, Ui.COL_TEXT)
+	_progress_label.anchor_left = 0.5
+	_progress_label.anchor_right = 0.5
+	_progress_label.anchor_top = 1.0
+	_progress_label.anchor_bottom = 1.0
+	_progress_label.offset_left = -220
+	_progress_label.offset_right = 220
+	_progress_label.offset_top = -182
+	_progress_label.offset_bottom = -158
+	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_progress_label.add_theme_constant_override("outline_size", 6)
+	_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_progress_label)
+
+	# ---------------- Inventário ----------------
+	_slot_style_normal = StyleBoxFlat.new()
+	_slot_style_normal.bg_color = Color(0.06, 0.075, 0.11, 0.86)
+	_slot_style_normal.border_color = Color(0.22, 0.26, 0.34)
+	_slot_style_normal.set_border_width_all(1)
+	_slot_style_normal.set_corner_radius_all(6)
+	_slot_style_normal.content_margin_left = 10
+	_slot_style_normal.content_margin_right = 10
+	_slot_style_normal.content_margin_top = 5
+	_slot_style_normal.content_margin_bottom = 5
+	_slot_style_selected = _slot_style_normal.duplicate()
+	_slot_style_selected.border_color = Ui.COL_ACCENT
+	_slot_style_selected.set_border_width_all(2)
+	_slot_style_selected.bg_color = Color(0.14, 0.11, 0.07, 0.9)
+
+	var inv := HBoxContainer.new()
+	inv.anchor_left = 0.0
+	inv.anchor_right = 0.0
+	inv.anchor_top = 1.0
+	inv.anchor_bottom = 1.0
+	inv.offset_left = 16
+	inv.offset_right = 520
+	inv.offset_top = -92
+	inv.offset_bottom = -18
+	inv.add_theme_constant_override("separation", 8)
+	inv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(inv)
+	for i in CFG.INVENTORY_SIZE:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(112, 62)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_theme_stylebox_override("panel", _slot_style_normal)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var num := Ui.label(str(i + 1), 11, Ui.COL_MUTED)
+		v.add_child(num)
+		var nm := Ui.label("—", 15, Ui.COL_TEXT)
+		nm.clip_text = true
+		nm.custom_minimum_size = Vector2(92, 0)
+		v.add_child(nm)
+		slot.add_child(v)
+		inv.add_child(slot)
+		_inv_slots.append(slot)
+		_inv_names.append(nm)
+
+	_hints_label = Ui.label("WASD mover · Shift correr · C agachar · E interagir · Clique usar · Q trocar · G descartar · Esc menu", 12, Ui.COL_MUTED)
+	_hints_label.anchor_left = 0.0
+	_hints_label.anchor_right = 1.0
+	_hints_label.anchor_top = 1.0
+	_hints_label.anchor_bottom = 1.0
+	_hints_label.offset_left = 160
+	_hints_label.offset_right = -16
+	_hints_label.offset_top = -26
+	_hints_label.offset_bottom = -8
+	_hints_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hints_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_hints_label.add_theme_constant_override("outline_size", 4)
+	_hints_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hints_label)
+
+	_build_pause()
+	_build_result()
+	_build_connect()
+	_update_inventory([], 0)
+
+# ---------------------------------------------------------------------------
+# Construção dos painéis
+# ---------------------------------------------------------------------------
+
+func _fullscreen_dim() -> ColorRect:
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.025, 0.04, 0.82)
+	return dim
+
+func _build_pause() -> void:
+	_pause_panel = Control.new()
+	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_panel.visible = false
+	_root.add_child(_pause_panel)
+	_pause_panel.add_child(_fullscreen_dim())
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_panel.add_child(cc)
+	var panel := PanelContainer.new()
+	cc.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(460, 0)
+	panel.add_child(v)
+	_pause_title = Ui.title_label("PAUSA", 40, Ui.COL_ACCENT)
+	v.add_child(_pause_title)
+	_pause_hint = Ui.label("", 14, Ui.COL_MUTED)
+	_pause_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_pause_hint)
+	var sep := Control.new()
+	sep.custom_minimum_size = Vector2(0, 6)
+	v.add_child(sep)
+	_pause_btn_resume = Ui.button("Continuar", 420, 46)
+	_pause_btn_resume.pressed.connect(func(): resume_requested.emit())
+	v.add_child(_pause_btn_resume)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 10)
+	var sl := Ui.label("Sensibilidade do mouse", 15, Ui.COL_TEXT)
+	sl.custom_minimum_size = Vector2(190, 0)
+	srow.add_child(sl)
+	_sens_slider = HSlider.new()
+	_sens_slider.min_value = 0.0004
+	_sens_slider.max_value = 0.008
+	_sens_slider.step = 0.0001
+	_sens_slider.value = Settings.mouse_sensitivity
+	_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sens_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sens_slider.value_changed.connect(_on_sens_changed)
+	srow.add_child(_sens_slider)
+	_sens_value = Ui.label("%.1f" % (Settings.mouse_sensitivity * 1000.0), 14, Ui.COL_MUTED)
+	_sens_value.custom_minimum_size = Vector2(44, 0)
+	srow.add_child(_sens_value)
+	v.add_child(srow)
+	_fullscreen_check = CheckBox.new()
+	_fullscreen_check.text = "Tela cheia"
+	_fullscreen_check.button_pressed = Settings.fullscreen
+	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
+	v.add_child(_fullscreen_check)
+	_pause_btn_exit = Ui.button("Sair para o menu", 420, 46)
+	_pause_btn_exit.pressed.connect(func(): exit_requested.emit())
+	v.add_child(_pause_btn_exit)
+
+func _build_result() -> void:
+	_result_panel = Control.new()
+	_result_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_panel.visible = false
+	_root.add_child(_result_panel)
+	_result_panel.add_child(_fullscreen_dim())
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_panel.add_child(cc)
+	var panel := PanelContainer.new()
+	cc.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(560, 0)
+	panel.add_child(v)
+	_result_title = Ui.title_label("VITÓRIA", 56, Ui.COL_OK)
+	v.add_child(_result_title)
+	_result_sub = Ui.label("", 20, Ui.COL_TEXT)
+	_result_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_result_sub)
+	_result_score = Ui.label("", 18, Ui.COL_MUTED)
+	_result_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_result_score)
+	var sep := Control.new()
+	sep.custom_minimum_size = Vector2(0, 6)
+	v.add_child(sep)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	_result_btn_again = Ui.button("Jogar novamente", 230, 48)
+	_result_btn_again.pressed.connect(func(): restart_requested.emit())
+	row.add_child(_result_btn_again)
+	_result_btn_menu = Ui.button("Menu principal", 230, 48)
+	_result_btn_menu.pressed.connect(func(): exit_requested.emit())
+	row.add_child(_result_btn_menu)
+
+func _build_connect() -> void:
+	_connect_panel = Control.new()
+	_connect_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_connect_panel.visible = false
+	_root.add_child(_connect_panel)
+	_connect_panel.add_child(_fullscreen_dim())
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_connect_panel.add_child(cc)
+	var panel := PanelContainer.new()
+	cc.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	v.custom_minimum_size = Vector2(480, 0)
+	panel.add_child(v)
+	_connect_label = Ui.label("Conectando...", 20, Ui.COL_TEXT)
+	_connect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_connect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_connect_label)
+	_connect_btn = Ui.button("Voltar", 300, 46)
+	_connect_btn.pressed.connect(func(): exit_requested.emit())
+	v.add_child(_connect_btn)
+
+# ---------------------------------------------------------------------------
+# Sinais internos
+# ---------------------------------------------------------------------------
+
+func _on_sens_changed(value: float) -> void:
+	Settings.mouse_sensitivity = value
+	Settings.save_settings()
+	_sens_value.text = "%.1f" % (value * 1000.0)
+
+func _on_fullscreen_toggled(on: bool) -> void:
+	Settings.fullscreen = on
+	Settings.save_settings()
+	Settings.apply_fullscreen()
+
+# ---------------------------------------------------------------------------
+# API chamada pelo GameView
+# ---------------------------------------------------------------------------
+
+func show_pause(on: bool, online: bool = false, title: String = "PAUSA") -> void:
+	_pause_panel.visible = on
+	_pause_title.text = title
+	if online:
+		_pause_hint.text = "Partida online em andamento — o jogo continua enquanto este menu está aberto."
+		_pause_btn_resume.text = "Fechar menu"
+		_pause_btn_exit.text = "Sair da partida"
+	else:
+		_pause_hint.text = "A partida está pausada."
+		_pause_btn_resume.text = "Continuar"
+		_pause_btn_exit.text = "Sair para o menu"
+	if on:
+		_sens_slider.value = Settings.mouse_sensitivity
+		_fullscreen_check.button_pressed = Settings.fullscreen
+
+func show_result(data: Dictionary) -> void:
+	_result_panel.visible = true
+	_result_title.text = str(data.get("title", ""))
+	_result_title.add_theme_color_override("font_color", data.get("color", Ui.COL_TEXT))
+	_result_sub.text = str(data.get("subtitle", ""))
+	_result_score.text = str(data.get("score", ""))
+	_result_btn_again.visible = bool(data.get("can_restart", false))
+	_result_btn_menu.text = str(data.get("menu_text", "Menu principal"))
+
+func hide_result() -> void:
+	_result_panel.visible = false
+
+func show_connection(text: String, button_text: String = "Voltar") -> void:
+	_connect_panel.visible = true
+	_connect_label.text = text
+	_connect_btn.text = button_text
+
+func hide_connection() -> void:
+	_connect_panel.visible = false
+
+func set_menu_visible(any: bool) -> void:
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func add_toast(text: String, color: Color = Ui.COL_TEXT) -> void:
+	# Evita repetir o mesmo texto empilhado.
+	for t in _toasts:
+		if t["text"] == text and float(t["time"]) > 0.6:
+			t["time"] = 3.4
+			return
+	var l := Ui.label(text, 17, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	l.add_theme_constant_override("outline_size", 6)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toasts_box.add_child(l)
+	_toasts.append({"label": l, "text": text, "time": 3.4})
+	while _toasts.size() > 5:
+		var old = _toasts.pop_front()
+		old["label"].queue_free()
+
+func show_alert(text: String, color: Color = Ui.COL_ACCENT, duration: float = 3.0) -> void:
+	_alert_label.text = text
+	_alert_label.add_theme_color_override("font_color", color)
+	_alert_time = duration
+
+func flash(color: Color = Color(0.9, 0.15, 0.15), alpha: float = 0.35) -> void:
+	_flash_color = color
+	_flash_alpha = alpha
+
+func update_view(info: Dictionary) -> void:
+	var snap: Dictionary = info.get("snap", {})
+	if snap.is_empty():
+		return
+	var pid: int = int(info.get("pid", 0))
+	var ps: Array = snap.get("players", [])
+	var me: Dictionary = {}
+	for p in ps:
+		if int(p["id"]) == pid:
+			me = p
+			break
+	# Placar e tempo
+	var left: float = float(snap.get("left", 0.0))
+	var secs := int(ceil(left))
+	_timer_label.text = "%02d:%02d" % [secs / 60, secs % 60]
+	if secs <= 30:
+		_timer_label.add_theme_color_override("font_color", Ui.COL_DANGER)
+	else:
+		_timer_label.add_theme_color_override("font_color", Ui.COL_TEXT)
+	var ea := 0
+	var eb := 0
+	var my_team := 0
+	for p in ps:
+		if p["mode"] == "escaped":
+			if int(p["team"]) == 0:
+				ea += 1
+			else:
+				eb += 1
+		if int(p["id"]) == pid:
+			my_team = int(p["team"])
+	if my_team == 0:
+		_score_a.text = "TIME A (VOCÊ)  %d/2" % ea
+		_score_b.text = "%d/2  TIME B" % eb
+	else:
+		_score_a.text = "TIME A  %d/2" % ea
+		_score_b.text = "%d/2  TIME B (VOCÊ)" % eb
+	var online: bool = bool(info.get("online", false))
+	_net_label.text = str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
+	if _show_fps:
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	else:
+		_fps_label.text = ""
+	# Inventário
+	if not me.is_empty():
+		_update_inventory(me.get("inv", []), int(me.get("sel", 0)))
+	# Prompt e progresso
+	var prompt: String = str(info.get("prompt", ""))
+	_prompt_label.text = prompt
+	_status_label.text = str(info.get("status", ""))
+	var prog: float = float(info.get("progress", -1.0))
+	if prog >= 0.0:
+		_progress.visible = true
+		_progress.value = clampf(prog, 0.0, 1.0)
+		_progress_label.text = str(info.get("progress_text", ""))
+	else:
+		_progress.visible = false
+		_progress_label.text = ""
+	# Overlays
+	var hide_amt: float = 0.62 if bool(info.get("hidden", false)) else 0.0
+	_dark.color = Color(0.01, 0.015, 0.03, hide_amt)
+	_crosshair.visible = not bool(info.get("spectator", false)) and not bool(info.get("hidden", false))
+	var paused: bool = bool(info.get("paused", false))
+	_hints_label.visible = not paused
+
+func _update_inventory(inv: Array, sel: int) -> void:
+	for i in _inv_slots.size():
+		var name_text := "—"
+		if i < inv.size():
+			name_text = str(CFG.ITEM_NAMES.get(inv[i], inv[i]))
+			if inv[i] == "bottle":
+				var n := 0
+				for t in inv:
+					if t == "bottle":
+						n += 1
+				name_text = "Garrafa x%d" % n
+		_inv_names[i].text = name_text
+		_inv_slots[i].add_theme_stylebox_override("panel", _slot_style_selected if (i == sel and i < inv.size()) else _slot_style_normal)
+		_inv_names[i].add_theme_color_override("font_color", Ui.COL_ACCENT if (i == sel and i < inv.size()) else (Ui.COL_TEXT if i < inv.size() else Ui.COL_MUTED))
+		(_inv_slots[i].get_child(0).get_child(0) as Label).text = "▶ %d" % (i + 1) if (i == sel and i < inv.size()) else str(i + 1)
+
+func _process(delta: float) -> void:
+	if _alert_time > 0.0:
+		_alert_time -= delta
+		if _alert_time <= 0.0:
+			_alert_label.text = ""
+	for i in range(_toasts.size() - 1, -1, -1):
+		var t: Dictionary = _toasts[i]
+		t["time"] = float(t["time"]) - delta
+		if float(t["time"]) <= 0.0:
+			t["label"].queue_free()
+			_toasts.remove_at(i)
+	if _flash_alpha > 0.0:
+		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
+		_flash.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
+	elif _flash.color.a != 0.0:
+		_flash.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, 0.0)
