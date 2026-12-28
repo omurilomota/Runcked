@@ -1,0 +1,164 @@
+extends RefCounted
+## "Perímetro Noturno" — tokens e primitivas visuais do FUGA.
+## Todos os componentes de UI (menus, HUD, overlays) devem consumir estas
+## constantes e helpers para manter a mesma direção de arte.
+
+# --- Paleta ---
+const INK := Color("#0B1018")
+const INK_DEEP := Color("#070B12")
+const PANEL := Color("#111927")
+const PANEL_HI := Color("#182335")
+const PANEL_LO := Color("#0D141F")
+const LINE := Color("#2A3A52")
+const LINE_HI := Color("#3C506E")
+
+const AMBER := Color("#FFB347")
+const AMBER_GLOW := Color("#FFD27A")
+const AMBER_DIM := Color("#8A5E22")
+const DANGER := Color("#FF5A5A")
+const DANGER_DIM := Color("#5A2228")
+const OK := Color("#4FE08A")
+const INFO := Color("#6FD3FF")
+
+const TEXT := Color("#E8EEF7")
+const MUTED := Color("#8A99AD")
+const FAINT := Color("#5B6B82")
+
+const PLAYER_COLORS: Array = [
+	Color("#3FC7F2"),
+	Color("#F25CB8"),
+	Color("#73E06A"),
+	Color("#FACC4F"),
+]
+const PLAYER_SYMBOLS: Array = ["◆", "●", "▲", "■"]
+
+# --- Escala tipográfica ---
+const FS_DISPLAY := 72
+const FS_TITLE := 48
+const FS_H1 := 34
+const FS_H2 := 22
+const FS_BODY := 16
+const FS_SMALL := 13
+const FS_TINY := 11
+
+# --- Motion ---
+const T_FAST := 0.12
+const T_BASE := 0.18
+const T_SLOW := 0.28
+
+static func _load_font(paths: Array) -> Font:
+	for p in paths:
+		if ResourceLoader.exists(p):
+			var f = load(p)
+			if f is Font:
+				return f
+	return null
+
+static func font_regular() -> Font:
+	return _load_font(["res://assets/fonts/ChakraPetch-Regular.ttf"])
+
+static func font_semibold() -> Font:
+	return _load_font(["res://assets/fonts/ChakraPetch-SemiBold.ttf", "res://assets/fonts/ChakraPetch-Regular.ttf"])
+
+static func font_bold() -> Font:
+	return _load_font(["res://assets/fonts/ChakraPetch-Bold.ttf", "res://assets/fonts/ChakraPetch-SemiBold.ttf", "res://assets/fonts/ChakraPetch-Regular.ttf"])
+
+# --- Estilos ---
+static func style_panel(bg: Color = PANEL, border: Color = LINE, radius: int = 4, border_w: int = 1, pad: int = 12) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad
+	sb.content_margin_right = pad
+	sb.content_margin_top = pad
+	sb.content_margin_bottom = pad
+	return sb
+
+static func style_glow(bg: Color, border: Color, radius: int = 4, border_w: int = 1, pad: int = 12, glow: Color = Color(0, 0, 0, 0), glow_size: int = 0) -> StyleBoxFlat:
+	var sb := style_panel(bg, border, radius, border_w, pad)
+	if glow_size > 0:
+		sb.shadow_color = glow
+		sb.shadow_size = glow_size
+	return sb
+
+# --- Labels ---
+static func label(text: String, size: int = FS_BODY, color: Color = TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	var f := font_regular()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	return l
+
+static func title(text: String, size: int = FS_TITLE, color: Color = AMBER) -> Label:
+	var l := label(text, size, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var f := font_bold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	return l
+
+static func heading(text: String, size: int = FS_H2, color: Color = AMBER) -> Label:
+	var l := label(text, size, color)
+	var f := font_semibold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	return l
+
+static func with_outline(l: Label, color: Color = Color(0, 0, 0, 0.85), size: int = 6) -> Label:
+	l.add_theme_color_override("font_outline_color", color)
+	l.add_theme_constant_override("outline_size", size)
+	return l
+
+# --- Componentes ---
+static func keycap(text: String, size: int = FS_SMALL) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := style_panel(PANEL_HI, AMBER, 4, 1, 2)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 2
+	p.add_theme_stylebox_override("panel", sb)
+	var l := label(text, size, AMBER_GLOW)
+	var f := font_bold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+static func tag(text: String, color: Color = AMBER, size: int = FS_TINY) -> PanelContainer:
+	var p := PanelContainer.new()
+	var bg := Color(color.r, color.g, color.b, 0.14)
+	var sb := style_panel(bg, Color(color.r, color.g, color.b, 0.55), 3, 1, 2)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 1
+	sb.content_margin_bottom = 2
+	p.add_theme_stylebox_override("panel", sb)
+	var l := label(text, size, color)
+	var f := font_semibold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+static func dot(color: Color, size: float = 10.0) -> ColorRect:
+	var d := ColorRect.new()
+	d.color = color
+	d.custom_minimum_size = Vector2(size, size)
+	d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return d
+
+static func divider(color: Color = LINE) -> ColorRect:
+	var d := ColorRect.new()
+	d.color = color
+	d.custom_minimum_size = Vector2(0, 1)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return d
