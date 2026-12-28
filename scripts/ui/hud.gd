@@ -39,7 +39,7 @@ var _pause_hint: Label
 var _pause_btn_resume: Button
 var _sens_slider: HSlider
 var _sens_value: Label
-var _fullscreen_check: CheckBox
+var _fullscreen_check: Button
 var _pause_btn_exit: Button
 
 var _result_panel: Control
@@ -361,9 +361,7 @@ func _build_pause() -> void:
 	_sens_value.custom_minimum_size = Vector2(44, 0)
 	srow.add_child(_sens_value)
 	v.add_child(srow)
-	_fullscreen_check = CheckBox.new()
-	_fullscreen_check.text = "Tela cheia"
-	_fullscreen_check.button_pressed = Settings.fullscreen
+	_fullscreen_check = Ui.toggle("Tela cheia", Settings.fullscreen, 420.0)
 	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
 	v.add_child(_fullscreen_check)
 	_pause_btn_exit = Ui.button("Sair para o menu", 420, 46)

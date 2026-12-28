@@ -461,9 +461,7 @@ func _show_settings() -> void:
 	)
 	v.add_child(row_v)
 
-	var c_full := CheckBox.new()
-	c_full.text = "Tela cheia"
-	c_full.button_pressed = bool(Settings.fullscreen)
+	var c_full := Ui.toggle("Tela cheia", bool(Settings.fullscreen))
 	c_full.toggled.connect(func(on: bool):
 		Settings.fullscreen = on
 		Settings.save_settings()
@@ -471,9 +469,7 @@ func _show_settings() -> void:
 	)
 	v.add_child(c_full)
 
-	var c_fps := CheckBox.new()
-	c_fps.text = "Mostrar FPS"
-	c_fps.button_pressed = bool(Settings.show_fps)
+	var c_fps := Ui.toggle("Mostrar FPS", bool(Settings.show_fps))
 	c_fps.toggled.connect(func(on: bool):
 		Settings.show_fps = on
 		Settings.save_settings()
