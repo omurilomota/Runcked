@@ -38,6 +38,8 @@ var _sim_accum := 0.0
 var _last_free_pos := Vector3.ZERO
 var _last_free_valid := false
 var _enter_cooldown := 0.0
+var _lobby_shown := false
+var _lobby_sig := ""
 
 # Nós visuais
 var player_nodes: Array = []
@@ -70,12 +72,15 @@ func _ready() -> void:
 	hud.resume_requested.connect(_on_resume)
 	hud.exit_requested.connect(_on_exit)
 	hud.restart_requested.connect(_on_restart)
+	hud.start_requested.connect(_on_lobby_start)
 
 	if session == null:
 		return
 	if is_online:
 		hud.show_connection("Conectando ao servidor...")
 		hud.hide_result()
+		if session.has_signal("server_message"):
+			session.server_message.connect(_on_server_message)
 	else:
 		connect_ready = true
 		local_pid = int(session.local_pid)
@@ -316,6 +321,8 @@ func _process_online(delta: float) -> void:
 		if not _error_shown:
 			_error_shown = true
 			state = "error"
+			_lobby_shown = false
+			hud.hide_lobby()
 			_release_mouse()
 			hud.show_connection(str(session.error_text) + "\n\nVocê pode tentar novamente pela tela \"Jogar com amigos\".", "Voltar ao menu")
 		return
@@ -324,6 +331,16 @@ func _process_online(delta: float) -> void:
 			hud.show_connection("Conectando ao servidor...\nAguarde enquanto a sala é autenticada.")
 		return
 	if session.status == "playing":
+		if session.last_snap.is_empty():
+			if session.lobby_info.is_empty():
+				if not connect_ready:
+					hud.show_connection("Entrando na sala...\nAguardando informações do anfitrião.")
+				return
+			_show_lobby()
+			return
+		if _lobby_shown:
+			_lobby_shown = false
+			hud.hide_lobby()
 		if not connect_ready:
 			connect_ready = true
 			local_pid = int(session.local_pid)
@@ -340,6 +357,28 @@ func _process_online(delta: float) -> void:
 		if snap.is_empty():
 			return
 		_after_snapshot(delta)
+
+func _show_lobby() -> void:
+	var info: Dictionary = session.lobby_info
+	var is_host: bool = session.is_host()
+	var sig := "%s|%s|%s" % [str(info), str(is_host), str(session.local_pid)]
+	if _lobby_shown and sig == _lobby_sig:
+		return
+	_lobby_shown = true
+	_lobby_sig = sig
+	connect_ready = false
+	_release_mouse()
+	hud.hide_connection()
+	hud.show_lobby(info, is_host, int(session.local_pid))
+
+func _on_lobby_start() -> void:
+	if session == null or not is_online:
+		return
+	session.request_start()
+
+func _on_server_message(text: String) -> void:
+	if hud != null:
+		hud.add_toast(text, Ui.COL_ACCENT)
 
 func _idle_input() -> Dictionary:
 	return {"move": Vector2.ZERO, "run": false, "crouch": false, "interact": false, "yaw": yaw}
@@ -438,7 +477,7 @@ func _do_action(type: String, arg = null) -> void:
 	session.action(type, arg)
 
 func _open_pause() -> void:
-	if state != "playing":
+	if state != "playing" or not connect_ready:
 		return
 	state = "paused"
 	_release_mouse()

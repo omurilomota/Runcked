@@ -74,7 +74,7 @@ func _start_dedicated_server() -> void:
 		"autostart": autostart,
 		"autostart_delay": delay,
 	})
-	add_child(srv)
+	get_tree().root.add_child.call_deferred(srv)
 
 # ---------------------------------------------------------------------------
 # Estrutura da UI de menus

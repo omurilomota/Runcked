@@ -5,6 +5,7 @@ extends CanvasLayer
 signal resume_requested
 signal exit_requested
 signal restart_requested
+signal start_requested
 
 const Ui = preload("res://scripts/ui/ui_theme.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
@@ -52,6 +53,15 @@ var _connect_panel: Control
 var _connect_label: Label
 var _connect_btn: Button
 
+var _top_bar: HBoxContainer
+var _inv_bar: HBoxContainer
+var _lobby_panel: Control
+var _lobby_hint: Label
+var _lobby_slots_box: VBoxContainer
+var _lobby_status: Label
+var _lobby_btn_start: Button
+var _lobby_btn_leave: Button
+
 var _slot_style_normal: StyleBoxFlat
 var _slot_style_selected: StyleBoxFlat
 var _show_fps := false
@@ -81,23 +91,23 @@ func _build() -> void:
 	_root.add_child(_flash)
 
 	# ---------------- Topo: placar ----------------
-	var top := HBoxContainer.new()
-	top.anchor_left = 0.5
-	top.anchor_right = 0.5
-	top.offset_left = -460
-	top.offset_right = 460
-	top.offset_top = 10
-	top.offset_bottom = 64
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 12)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(top)
+	_top_bar = HBoxContainer.new()
+	_top_bar.anchor_left = 0.5
+	_top_bar.anchor_right = 0.5
+	_top_bar.offset_left = -460
+	_top_bar.offset_right = 460
+	_top_bar.offset_top = 10
+	_top_bar.offset_bottom = 64
+	_top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_top_bar.add_theme_constant_override("separation", 12)
+	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_top_bar)
 
 	var card_a := PanelContainer.new()
 	card_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score_a = Ui.label("TIME A (VOCÊ)  0/2", 18, Ui.COL_TEAM_A)
 	card_a.add_child(_score_a)
-	top.add_child(card_a)
+	_top_bar.add_child(card_a)
 
 	var card_t := PanelContainer.new()
 	card_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -111,13 +121,13 @@ func _build() -> void:
 	_timer_label.custom_minimum_size = Vector2(120, 0)
 	tv.add_child(_timer_label)
 	card_t.add_child(tv)
-	top.add_child(card_t)
+	_top_bar.add_child(card_t)
 
 	var card_b := PanelContainer.new()
 	card_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score_b = Ui.label("0/2  TIME B", 18, Ui.COL_TEAM_B)
 	card_b.add_child(_score_b)
-	top.add_child(card_b)
+	_top_bar.add_child(card_b)
 
 	_net_label = Ui.label("OFFLINE · BOTS", 13, Ui.COL_MUTED)
 	_net_label.position = Vector2(16, 14)
@@ -244,18 +254,18 @@ func _build() -> void:
 	_slot_style_selected.set_border_width_all(2)
 	_slot_style_selected.bg_color = Color(0.14, 0.11, 0.07, 0.9)
 
-	var inv := HBoxContainer.new()
-	inv.anchor_left = 0.0
-	inv.anchor_right = 0.0
-	inv.anchor_top = 1.0
-	inv.anchor_bottom = 1.0
-	inv.offset_left = 16
-	inv.offset_right = 520
-	inv.offset_top = -92
-	inv.offset_bottom = -18
-	inv.add_theme_constant_override("separation", 8)
-	inv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(inv)
+	_inv_bar = HBoxContainer.new()
+	_inv_bar.anchor_left = 0.0
+	_inv_bar.anchor_right = 0.0
+	_inv_bar.anchor_top = 1.0
+	_inv_bar.anchor_bottom = 1.0
+	_inv_bar.offset_left = 16
+	_inv_bar.offset_right = 520
+	_inv_bar.offset_top = -92
+	_inv_bar.offset_bottom = -18
+	_inv_bar.add_theme_constant_override("separation", 8)
+	_inv_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_inv_bar)
 	for i in CFG.INVENTORY_SIZE:
 		var slot := PanelContainer.new()
 		slot.custom_minimum_size = Vector2(112, 62)
@@ -271,7 +281,7 @@ func _build() -> void:
 		nm.custom_minimum_size = Vector2(92, 0)
 		v.add_child(nm)
 		slot.add_child(v)
-		inv.add_child(slot)
+		_inv_bar.add_child(slot)
 		_inv_slots.append(slot)
 		_inv_names.append(nm)
 
@@ -293,6 +303,7 @@ func _build() -> void:
 	_build_pause()
 	_build_result()
 	_build_connect()
+	_build_lobby()
 	_update_inventory([], 0)
 
 # ---------------------------------------------------------------------------
@@ -420,6 +431,45 @@ func _build_connect() -> void:
 	_connect_btn.pressed.connect(func(): exit_requested.emit())
 	v.add_child(_connect_btn)
 
+func _build_lobby() -> void:
+	_lobby_panel = Control.new()
+	_lobby_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lobby_panel.visible = false
+	_root.add_child(_lobby_panel)
+	_lobby_panel.add_child(_fullscreen_dim())
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_lobby_panel.add_child(cc)
+	var panel := PanelContainer.new()
+	cc.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size = Vector2(560, 0)
+	panel.add_child(v)
+	v.add_child(Ui.title_label("SALA DE ESPERA", 40, Ui.COL_ACCENT))
+	_lobby_hint = Ui.label("", 14, Ui.COL_MUTED)
+	_lobby_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lobby_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_lobby_hint)
+	var sep := Control.new()
+	sep.custom_minimum_size = Vector2(0, 4)
+	v.add_child(sep)
+	_lobby_slots_box = VBoxContainer.new()
+	_lobby_slots_box.add_theme_constant_override("separation", 6)
+	v.add_child(_lobby_slots_box)
+	_lobby_status = Ui.label("", 16, Ui.COL_TEXT)
+	_lobby_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_lobby_status)
+	_lobby_btn_start = Ui.button("Iniciar partida", 420, 48)
+	_lobby_btn_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_lobby_btn_start.pressed.connect(func(): start_requested.emit())
+	v.add_child(_lobby_btn_start)
+	_lobby_btn_leave = Ui.button("Sair da sala", 420, 42)
+	_lobby_btn_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_lobby_btn_leave.pressed.connect(func(): exit_requested.emit())
+	v.add_child(_lobby_btn_leave)
+
 # ---------------------------------------------------------------------------
 # Sinais internos
 # ---------------------------------------------------------------------------
@@ -472,6 +522,70 @@ func show_connection(text: String, button_text: String = "Voltar") -> void:
 
 func hide_connection() -> void:
 	_connect_panel.visible = false
+
+func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
+	_lobby_panel.visible = true
+	_top_bar.visible = false
+	_inv_bar.visible = false
+	_crosshair.visible = false
+	_hints_label.visible = false
+	_prompt_label.visible = false
+	_status_label.visible = false
+	_progress.visible = false
+	_progress_label.visible = false
+	_alert_label.visible = false
+	_toasts_box.visible = false
+	_net_label.text = "ONLINE · SALA PRIVADA · HOST" if is_host else "ONLINE · SALA PRIVADA"
+	for c in _lobby_slots_box.get_children():
+		_lobby_slots_box.remove_child(c)
+		c.queue_free()
+	var slots: Array = info.get("slots", [])
+	var host_pid := int(info.get("host_pid", -1))
+	var humans := 0
+	for i in slots.size():
+		var s: Dictionary = slots[i]
+		var human := bool(s.get("human", false))
+		if human:
+			humans += 1
+		var team_idx := 0 if i < CFG.TEAM_SIZE else 1
+		var row := PanelContainer.new()
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		var team_lbl := Ui.label(CFG.TEAM_NAMES[team_idx], 15, Ui.COL_TEAM_A if team_idx == 0 else Ui.COL_TEAM_B)
+		team_lbl.custom_minimum_size = Vector2(74, 0)
+		hb.add_child(team_lbl)
+		var pos_lbl := Ui.label("Fugitivo %d" % ((i % CFG.TEAM_SIZE) + 1), 14, Ui.COL_MUTED)
+		pos_lbl.custom_minimum_size = Vector2(96, 0)
+		hb.add_child(pos_lbl)
+		var name_text := str(s.get("name", "")) if human else "Bot (vaga livre)"
+		var name_lbl := Ui.label(name_text, 16, Ui.COL_TEXT if human else Ui.COL_MUTED)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(name_lbl)
+		if human and i == host_pid:
+			hb.add_child(Ui.label("ANFITRIÃO", 12, Ui.COL_ACCENT))
+		if human and i == local_pid:
+			hb.add_child(Ui.label("VOCÊ", 12, Ui.COL_OK))
+		row.add_child(hb)
+		_lobby_slots_box.add_child(row)
+	_lobby_hint.text = "Compartilhe o endereço e a senha com seus amigos. Vagas vazias são preenchidas por bots. (%d/%d humanos)" % [humans, CFG.NET_MAX_PLAYERS]
+	if is_host:
+		_lobby_status.text = "Você é o anfitrião. Inicie a partida quando estiver pronto."
+		_lobby_btn_start.visible = true
+		_lobby_btn_start.disabled = false
+		_lobby_btn_start.grab_focus.call_deferred()
+	else:
+		_lobby_status.text = "Aguardando o anfitrião iniciar a partida..."
+		_lobby_btn_start.visible = false
+
+func hide_lobby() -> void:
+	_lobby_panel.visible = false
+	_top_bar.visible = true
+	_inv_bar.visible = true
+	_hints_label.visible = true
+	_prompt_label.visible = true
+	_status_label.visible = true
+	_alert_label.visible = true
+	_toasts_box.visible = true
 
 func set_menu_visible(any: bool) -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
