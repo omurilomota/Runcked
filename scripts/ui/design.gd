@@ -162,3 +162,48 @@ static func divider(color: Color = LINE) -> ColorRect:
 	d.custom_minimum_size = Vector2(0, 1)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return d
+
+static func vline(h: float = 18.0, color: Color = LINE) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = color
+	r.custom_minimum_size = Vector2(1, h)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+static func spacer(h: float = 8.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+# --- Tipografia ---
+## Aplica espaçamento entre glifos (tracking) ao label, preservando a fonte atual.
+static func tracked(l: Label, spacing: int = 2) -> Label:
+	var base := l.get_theme_font("font")
+	if base == null:
+		return l
+	var fv := FontVariation.new()
+	fv.base_font = base
+	fv.spacing_glyph = spacing
+	l.add_theme_font_override("font", fv)
+	return l
+
+## Rótulo de seção/eyebrow: caixa alta, semibold, pequeno e espaçado.
+static func kicker(text: String, color: Color = MUTED, spacing: int = 2) -> Label:
+	var l := label(text.to_upper(), FS_TINY, color)
+	var f := font_semibold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	tracked(l, spacing)
+	return l
+
+## Chip de valor (ex.: leitura de slider) com largura mínima estável.
+static func value_chip(text: String, min_width: float = 52.0) -> Label:
+	var l := label(text, FS_SMALL, AMBER_GLOW)
+	var f := font_semibold()
+	if f != null:
+		l.add_theme_font_override("font", f)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.custom_minimum_size = Vector2(min_width, 0)
+	return l
