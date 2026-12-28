@@ -111,7 +111,7 @@ func _build_actors() -> void:
 		node.name = "Player_%d" % i
 		node.visible = false
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = CFG.TEAM_COLORS[0 if i < 2 else 1]
+		mat.albedo_color = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
 		mat.roughness = 0.55
 		var mi := MeshInstance3D.new()
 		var caps := CapsuleMesh.new()
@@ -136,7 +136,7 @@ func _build_actors() -> void:
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.outline_size = 8
 		lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
-		lbl.modulate = CFG.TEAM_COLORS[0 if i < 2 else 1]
+		lbl.modulate = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
 		lbl.no_depth_test = false
 		node.add_child(lbl)
 		root.add_child(node)
@@ -599,11 +599,6 @@ func _process_events(events: Array) -> void:
 				sfx.play_at("capture", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
 				if int(e["pid"]) == local_pid:
 					hud.flash(Color(0.95, 0.2, 0.2), 0.4)
-			"rescued":
-				hud.add_toast("%s foi resgatado!" % _player_name(int(e["pid"])), Ui.COL_OK)
-				sfx.play_at("pickup", Vector3(sim_pos_or_zero(e, "pos")), -4.0)
-				if int(e["pid"]) == local_pid:
-					sfx.play_ui("pickup", -3.0)
 			"auto_released":
 				hud.add_toast("%s foi libertado automaticamente." % _player_name(int(e["pid"])), Ui.COL_ACCENT)
 			"stun_player":
@@ -613,9 +608,8 @@ func _process_events(events: Array) -> void:
 					sfx.play_ui("stun", -2.0)
 			"escaped":
 				var nm2 := _player_name(int(e["pid"]))
-				var my_team := int(_local_player().get("team", -1))
-				var col := Ui.COL_OK if int(e.get("team", -1)) == my_team else Ui.COL_ACCENT
-				hud.show_alert("%s escapou!" % nm2, col, 2.6)
+				var col := Ui.COL_OK if int(e["pid"]) == local_pid else Ui.COL_ACCENT
+				hud.show_alert("%s escapou e venceu!" % nm2, col, 2.6)
 				sfx.play_at("escape", sim_pos_or_zero(e, "pos"), 0.0)
 			"toast":
 				if int(e.get("pid", -1)) == local_pid:
@@ -702,7 +696,7 @@ func _update_visuals(delta: float) -> void:
 		var sc := 0.7 if (bool(ps["crouch"]) and ps["mode"] == "free") else 1.0
 		node.scale.y = lerpf(node.scale.y, sc, minf(1.0, delta * 10.0))
 		var mat: StandardMaterial3D = player_mats[i]
-		var base: Color = CFG.TEAM_COLORS[int(ps["team"])]
+		var base: Color = CFG.PLAYER_COLORS[int(ps["id"]) % CFG.PLAYER_COLORS.size()]
 		if bool(ps["stun"]):
 			mat.albedo_color = Color(0.72, 0.72, 0.78)
 		elif bool(ps["slow"]):
@@ -797,8 +791,8 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		return info
 	if mode == "detained":
 		var left := int(ceil(float(me.get("det", 0.0))))
-		info["status"] = "DETIDO! Libertação automática em %ds · seu parceiro pode resgatar (segure E perto de você)" % left
-		info["prompt"] = "Aguarde o resgate ou a libertação (perde itens e fica lento)"
+		info["status"] = "DETIDO! Libertação automática em %ds" % left
+		info["prompt"] = "Aguarde a libertação (você perde os itens e fica lento)"
 		return info
 	if hidden:
 		info["status"] = "ESCONDIDO"
@@ -808,12 +802,7 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		info["status"] = "ATORDADO"
 	elif bool(me.get("slow", false)):
 		info["status"] = "CANSAÇO — movimentação reduzida"
-	var rt := int(me.get("rt", -1))
-	if rt >= 0 and float(me.get("rp", 0.0)) > 0.0:
-		var prog := clampf(float(me["rp"]) / CFG.RESCUE_TIME, 0.0, 1.0)
-		info["progress"] = prog
-		info["progress_text"] = "Resgatando %s... %d%%" % [_player_name(rt), int(prog * 100.0)]
-	elif float(me.get("esc", 0.0)) > 0.0:
+	if float(me.get("esc", 0.0)) > 0.0:
 		var prog2 := clampf(float(me["esc"]) / CFG.EXTRACT_TIME, 0.0, 1.0)
 		info["progress"] = prog2
 		info["progress_text"] = "Extraindo... %d%%" % int(prog2 * 100.0)
@@ -825,13 +814,6 @@ func _compute_prompt(me: Dictionary) -> String:
 	if bool(me["hid"]):
 		return "E  Sair do esconderijo"
 	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
-	# Aliado detido (segurar E)
-	for p in snap.get("players", []):
-		if int(p["id"]) == local_pid or int(p["team"]) != int(me["team"]) or p["mode"] != "detained":
-			continue
-		var da := Geom.dxz2(pos.x, pos.z, float(p["x"]), float(p["z"]))
-		if da <= CFG.RESCUE_RANGE + 0.8:
-			return "Segure E  Resgatar %s" % str(p["name"])
 	# Zona de extração
 	for z in map_data["extraction"]:
 		if pos.x >= float(z["x0"]) and pos.x <= float(z["x1"]) and pos.z >= float(z["z0"]) and pos.z <= float(z["z1"]):
@@ -891,45 +873,34 @@ func _show_result() -> void:
 	state = "finished"
 	_release_mouse()
 	session.set_paused(true)
-	var me := _local_player()
-	var my_team := int(me.get("team", 0))
 	var winner := int(snap.get("winner", -1))
-	var title := "EMPATE"
+	var title := "TEMPO ESGOTADO"
 	var color: Color = Ui.COL_ACCENT
-	if winner == my_team:
-		title = "VITÓRIA!"
-		color = Ui.COL_OK
-	elif winner >= 0:
-		title = "DERROTA"
-		color = Ui.COL_DANGER
-	var a := 0
-	var b := 0
-	for p in snap.get("players", []):
-		if p["mode"] == "escaped":
-			if int(p["team"]) == 0:
-				a += 1
-			else:
-				b += 1
-	var reason := str(snap.get("reason", "time"))
-	var reason_txt := "Extração concluída" if reason == "extraction" else "Tempo esgotado"
-	var sub := ""
-	if winner == -1:
-		sub = "Empate — ninguém conseguiu vantagem.\n%s · Time A %d x %d Time B" % [reason_txt, a, b]
-	else:
-		sub = "%s venceu por %s.\nTime A %d x %d Time B" % [CFG.TEAM_NAMES[winner], ("extração" if reason == "extraction" else "tempo esgotado"), a, b]
+	var sub := "Ninguém conseguiu escapar — o vigia venceu."
+	if winner >= 0:
+		var wn := _player_name(winner)
+		if winner == local_pid:
+			title = "VOCÊ VENCEU!"
+			color = Ui.COL_OK
+			sub = "Você escapou primeiro!"
+		else:
+			title = "DERROTA"
+			color = Ui.COL_DANGER
+			sub = "%s escapou primeiro." % wn
 	var can_restart := true
 	var menu_text := "Menu principal"
 	if is_online:
 		can_restart = session.is_host()
 		menu_text = "Sair da sala"
 		if not can_restart:
-			sub += "\nAguardando o anfitrião iniciar outra partida (ou saia para o menu)."
+			sub += "
+Aguardando o anfitrião iniciar outra partida (ou saia para o menu)."
 	hud.show_result({
 		"title": title, "color": color, "subtitle": sub,
-		"score": "Sua equipe: %s" % CFG.TEAM_NAMES[my_team],
+		"score": "Modo: cada um por si",
 		"can_restart": can_restart, "menu_text": menu_text,
 	})
-	if winner == my_team:
+	if winner == local_pid:
 		sfx.play_ui("win", -4.0)
 	elif winner == -1:
 		sfx.play_ui("pickup", -4.0)

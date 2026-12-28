@@ -22,12 +22,12 @@ func _initialize() -> void:
 		sim.step(dt)
 		ticks += 1
 		for e in sim.events:
-			if e["type"] in ["pickup", "door", "door_force", "alarm", "captured", "rescued", "auto_released", "escaped", "hide", "unhide", "stun_guard", "stun_player", "match_end"]:
+			if e["type"] in ["pickup", "door", "door_force", "alarm", "captured", "auto_released", "escaped", "hide", "unhide", "stun_guard", "stun_player", "match_end"]:
 				var who := ""
 				if e.has("pid") and e["type"] != "noise":
 					var p = sim.player_by_id(int(e["pid"]))
 					who = " " + str(p.get("name", "?"))
 				print("  t=%6.1f %s%s %s" % [sim.time, e["type"], who, str(e.get("item", e.get("door", e.get("by", ""))))])
 		sim.events.clear()
-	print("FIM t=%.1f finished=%s winner=%d reason=%s A=%d B=%d" % [sim.time, str(sim.finished), sim.winner, sim.finish_reason, sim.count_escaped(0), sim.count_escaped(1)])
+	print("FIM t=%.1f finished=%s winner=%d reason=%s escapados=%d" % [sim.time, str(sim.finished), sim.winner, sim.finish_reason, sim.count_escaped()])
 	quit(0)

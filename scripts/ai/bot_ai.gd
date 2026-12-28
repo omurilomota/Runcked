@@ -67,10 +67,8 @@ func _ensure_ctl(p: Dictionary) -> Dictionary:
 		"evade_until": 0.0,
 		"hideout_id": "", "hide_until": 0.0,
 		"item_id": "", "poi_key": "", "poi_type": "", "door_id": "", "zone_id": "",
-		"rescue_target": -1,
 		"wait_until": 0.0,
 		"poi_done_at": 0.0,
-		"lure_done": false,
 		"last_pos": p["pos"], "stuck_timer": 0.0, "stuck_hits": 0,
 		"fallback_toggle": 0,
 	}
@@ -149,8 +147,6 @@ func _guard_has_los_to(p: Dictionary, guard_pos: Vector3) -> bool:
 func _think(p: Dictionary, c: Dictionary) -> void:
 	var t: float = sim.time
 	var pid: int = int(p["id"])
-	var team: int = int(p["team"])
-	var ally = _teammate(p)
 	var gi: Array = _guard_info(p, c)
 	var know_guard: bool = gi[0]
 	var guard_pos: Vector3 = gi[1]
@@ -208,54 +204,12 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			NavAgent.reset(p)
 		return
 
-	# ---- Resgate de aliado detido ----
-	if ally != null and ally["mode"] == "detained":
-		var det: Vector3 = sim.detain_pos
-		var gd_det := 999.0
-		if know_guard:
-			gd_det = Geom.dxz(guard_pos, det)
-		if gd_det > CFG.BOT_RESCUE_SAFE_GUARD_DIST or not know_guard:
-			if c["state"] != "rescue":
-				c["state"] = "rescue"
-				c["target_pos"] = det
-				c["run"] = true
-				c["rescue_target"] = int(ally["id"])
-				c["lure_done"] = false
-				NavAgent.reset(p)
-			return
-		# Vigia perto do posto: esperar em segurança e tentar atrair com garrafa.
-		var has_bottle: bool = sim.find_inv(p, "bottle") >= 0
-		if has_bottle and t >= float(c["throw_cd"]) and not c["lure_done"]:
-			if c["state"] != "lure":
-				var lp := _wait_point(det, 11.0, guard_pos, know_guard)
-				if Geom.dxz(lp, det) > 30.0:
-					lp = det + Vector3(0.0, 0.0, 9.0)
-				c["state"] = "lure"
-				c["target_pos"] = lp
-				c["run"] = true
-				NavAgent.reset(p)
-		else:
-			if c["state"] != "wait" or str(c["zone_id"]) != "rescue_wait":
-				var wp2 := _wait_point(det, 11.0, guard_pos, know_guard)
-				c["state"] = "wait"
-				c["zone_id"] = "rescue_wait"
-				c["target_pos"] = wp2
-				c["run"] = true
-				c["wait_until"] = t + 2.0
-				NavAgent.reset(p)
-		return
-	elif c["state"] == "rescue":
-		c["state"] = "idle"
-		c["think_timer"] = 0.0
-
 	# ---- Plano para abrir uma rota ----
 	if str(c["plan"]) == "":
 		_choose_plan(p, c, true)
 	var plan: String = c["plan"]
 	var need_type: String = "key" if plan == "A" else "crowbar"
 	var i_have: bool = sim.find_inv(p, need_type) >= 0
-	var ally_has: bool = ally != null and ally["mode"] == "free" and sim.find_inv(ally, need_type) >= 0
-
 	if i_have:
 		var door_id := "portao_principal" if plan == "A" else "portao_servico"
 		if c["state"] != "door" or str(c["door_id"]) != door_id:
@@ -265,19 +219,6 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			c["run"] = false
 			NavAgent.reset(p)
 		return
-
-	if ally_has:
-		var zid := "A" if plan == "A" else "B"
-		if c["state"] != "wait" or str(c["zone_id"]) != "ally:" + zid:
-			var zc2: Vector3 = sim.zone_center(zid)
-			c["state"] = "wait"
-			c["zone_id"] = "ally:" + zid
-			c["target_pos"] = _wait_point(zc2, 6.0, Vector3.ZERO, false)
-			c["run"] = false
-			c["wait_until"] = t + 999.0
-			NavAgent.reset(p)
-		return
-
 	# Item do plano já visível/conhecido?
 	var known_id: String = _nearest_known_item_of_type(p, c, need_type)
 	if known_id != "":
@@ -288,8 +229,6 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	var it2: Dictionary = {}
 	if known_id != "":
 		it2 = _item_by_id(known_id)
-		if _yield_to_human(p, ally, it2):
-			known_id = ""
 	if known_id != "":
 		if c["state"] != "item" or str(c["item_id"]) != known_id:
 			c["state"] = "item"
@@ -300,7 +239,7 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 		return
 
 	# Próximo ponto de surgimento não visitado do tipo necessário.
-	var poi_idx: int = _next_poi_index(p, c, need_type, ally)
+	var poi_idx: int = _next_poi_index(p, c, need_type)
 	if poi_idx >= 0:
 		var key := "%s:%d" % [need_type, poi_idx]
 		if c["state"] != "poi" or str(c["poi_key"]) != key:
@@ -323,7 +262,7 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			if not c["visited"].has("%s:%d" % [other_type, i]):
 				any_poi = true
 				break
-		if any_poi or (ally != null and sim.find_inv(ally, other_type) >= 0):
+		if any_poi:
 			c["plan"] = other
 			c["plan_switch_cd"] = t + 6.0
 			c["state"] = "idle"
@@ -345,36 +284,15 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 				c["think_timer"] = 0.0
 
 func _choose_plan(p: Dictionary, c: Dictionary, initial: bool) -> void:
-	var team: int = int(p["team"])
-	var ally = _teammate(p)
 	var my_key: bool = sim.find_inv(p, "key") >= 0
 	var my_crow: bool = sim.find_inv(p, "crowbar") >= 0
-	var ally_key: bool = ally != null and sim.find_inv(ally, "key") >= 0
-	var ally_crow: bool = ally != null and sim.find_inv(ally, "crowbar") >= 0
-	if my_key and not my_crow:
-		c["plan"] = "A"
-	elif my_crow and not my_key:
-		c["plan"] = "B"
-	elif ally_key and not ally_crow:
-		c["plan"] = "B"
-	elif ally_crow and not ally_key:
-		c["plan"] = "A"
-	elif my_key:
+	if my_key:
 		c["plan"] = "A"
 	elif my_crow:
 		c["plan"] = "B"
-	elif ally != null and ally["is_bot"] and ctl.has(int(ally["id"])) and str(ctl[int(ally["id"])]["plan"]) != "":
-		# Bots do mesmo time escolhem planos diferentes quando possível.
-		c["plan"] = "B" if str(ctl[int(ally["id"])]["plan"]) == "A" else "A"
 	else:
 		c["plan"] = "A" if sim.rng.randi() % 2 == 0 else "B"
 	c["plan_switch_cd"] = sim.time + 6.0
-
-func _teammate(p: Dictionary) -> Variant:
-	for q in sim.players:
-		if q["id"] != p["id"] and q["team"] == p["team"]:
-			return q
-	return null
 
 func _item_by_id(item_id: String) -> Variant:
 	for it in sim.items:
@@ -395,14 +313,7 @@ func _nearest_known_item_of_type(p: Dictionary, c: Dictionary, type: String) -> 
 			best = id
 	return best
 
-func _yield_to_human(p: Dictionary, ally, it: Variant) -> bool:
-	if ally == null or it == null or ally["is_bot"] or ally["mode"] != "free":
-		return false
-	var d_human := Geom.dxz(ally["pos"], it["pos"])
-	var d_me := Geom.dxz(p["pos"], it["pos"])
-	return d_human + 1.5 < d_me and d_human < 14.0
-
-func _next_poi_index(p: Dictionary, c: Dictionary, type: String, ally) -> int:
+func _next_poi_index(p: Dictionary, c: Dictionary, type: String) -> int:
 	var pts: Array = sim.item_points[type]
 	var order: Array = []
 	for i in pts.size():
@@ -410,11 +321,6 @@ func _next_poi_index(p: Dictionary, c: Dictionary, type: String, ally) -> int:
 			order.append(i)
 	order.sort_custom(func(a, b): return Geom.dxz(p["pos"], pts[a]) < Geom.dxz(p["pos"], pts[b]))
 	for i in order:
-		var pos: Vector3 = pts[i]
-		# Deixa para o jogador humano o ponto em que ele já está mais perto.
-		if ally != null and not ally["is_bot"] and ally["mode"] == "free":
-			if Geom.dxz(ally["pos"], pos) + 2.0 < Geom.dxz(p["pos"], pos) and Geom.dxz(ally["pos"], pos) < 10.0:
-				continue
 		return i
 	return -1
 
@@ -526,7 +432,7 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 	var t: float = sim.time
 	var pid: int = int(p["id"])
 	var state: String = c["state"]
-	sim.set_input(pid, Vector2.ZERO, false, false, state == "rescue")
+	sim.set_input(pid, Vector2.ZERO, false, false, false)
 
 	match state:
 		"idle":
@@ -598,17 +504,6 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 					c["think_timer"] = 0.0
 			_check_stuck(p, c, dt, true)
 			return
-		"rescue":
-			var ally = sim.player_by_id(int(c["rescue_target"]))
-			if ally.is_empty() or ally["mode"] != "detained":
-				c["state"] = "idle"
-				c["think_timer"] = 0.0
-				return
-			var arrived_r: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 1.5)
-			if arrived_r:
-				# Fica parado segurando E (o sim processa o resgate).
-				return
-			return
 		"evade":
 			var arrived_e: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.7)
 			if arrived_e:
@@ -654,35 +549,11 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				c["state"] = "idle"
 				c["think_timer"] = 0.0
 			return
-		"lure":
-			var arrived_l: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.8)
-			if arrived_l or Geom.dxz(p["pos"], c["target_pos"]) < 1.2:
-				var det: Vector3 = sim.detain_pos
-				var away: Vector3 = p["pos"] - det
-				away.y = 0.0
-				if away.length() < 0.5:
-					away = Vector3(0.0, 0.0, 1.0)
-				var idx: int = sim.find_inv(p, "bottle")
-				if idx >= 0 and t >= float(c["throw_cd"]):
-					sim.set_look(pid, Geom.yaw_from_dir(away))
-					sim.cmd_select(pid, idx)
-					sim.cmd_use(pid, -0.05)
-					c["throw_cd"] = t + 7.0
-				c["lure_done"] = true
-				c["state"] = "wait"
-				c["zone_id"] = "rescue_wait"
-				c["wait_until"] = t + 2.5
-				NavAgent.reset(p)
-			_check_stuck(p, c, dt, true)
-			return
 		"wait":
 			var gi2: Array = _guard_info(p, c)
 			if gi2[0]:
 				sim.set_look(pid, Geom.yaw_from_dir(gi2[1] - p["pos"]))
-			if str(c["zone_id"]) == "rescue_wait" and t > float(c["wait_until"]):
-				c["lure_done"] = false
-				c["think_timer"] = 0.0
-			elif str(c["zone_id"]).begins_with("escape:") and t > float(c["wait_until"]):
+			if str(c["zone_id"]).begins_with("escape:") and t > float(c["wait_until"]):
 				c["think_timer"] = 0.0
 			elif str(c["zone_id"]).begins_with("fallback") and t > float(c["wait_until"]):
 				c["think_timer"] = 0.0

@@ -11,8 +11,6 @@ const COL_ACCENT := Color(1.0, 0.70, 0.28)
 const COL_ACCENT_DARK := Color(0.72, 0.45, 0.12)
 const COL_DANGER := Color(0.95, 0.32, 0.32)
 const COL_OK := Color(0.35, 0.85, 0.55)
-const COL_TEAM_A := Color(0.25, 0.78, 0.95)
-const COL_TEAM_B := Color(0.95, 0.36, 0.72)
 
 static func _sb(bg: Color, border: Color, border_w: int = 1, radius: int = 6, pad: int = 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()

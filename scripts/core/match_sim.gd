@@ -122,14 +122,12 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 	# Jogadores
 	players.clear()
 	for i in CFG.PLAYER_COUNT:
-		var team: int = i / CFG.TEAM_SIZE
-		var slot: int = i % CFG.TEAM_SIZE
 		var nm: String = names[i] if i < names.size() and str(names[i]) != "" else ("Bot %d" % (i + 1))
-		var p := _make_player(i, nm, team)
+		var p := _make_player(i, nm)
 		p["is_bot"] = not human_pids.has(i)
-		var team_spawns: Array = spawns["team%d" % team]
-		p["pos"] = team_spawns[slot % team_spawns.size()]
-		p["yaw"] = -PI * 0.5 if team == 0 else PI * 0.5
+		var solo_spawns: Array = spawns["solo"]
+		p["pos"] = solo_spawns[i % solo_spawns.size()]
+		p["yaw"] = -PI * 0.5 if p["pos"].x < 0.0 else PI * 0.5
 		players.append(p)
 
 	# Vigia
@@ -169,15 +167,14 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 	bot_ai = BotAI.new()
 	bot_ai.init(self)
 
-func _make_player(id: int, nm: String, team: int) -> Dictionary:
+func _make_player(id: int, nm: String) -> Dictionary:
 	return {
-		"id": id, "name": nm, "team": team, "is_bot": false, "connected": true,
+		"id": id, "name": nm, "is_bot": false, "connected": true,
 		"pos": Vector3.ZERO, "yaw": 0.0, "radius": CFG.PLAYER_RADIUS, "turn_speed": 10.0,
 		"mode": "free", "hidden": -1, "hideout_id": "", "hide_return": Vector3.ZERO,
 		"inv": [], "sel": 0,
 		"stamina": 1.0, "stun_until": 0.0, "immune_until": 0.0, "slow_until": 0.0,
 		"detained_until": 0.0, "escape_progress": 0.0,
-		"rescue_target": -1, "rescue_progress": 0.0, "rescue_from": Vector3.ZERO,
 		"in_move": Vector2.ZERO, "in_run": false, "in_crouch": false, "in_interact": false,
 		"crouch": false, "run": false, "moving": false, "step_timer": 0.0,
 		"attack_cd": 0.0, "escaped_at": -1.0,
@@ -227,12 +224,18 @@ func has_los(a: Vector3, b: Vector3) -> bool:
 func door_is_open(door_id: String) -> bool:
 	return door_by_id.has(door_id) and door_by_id[door_id]["open"]
 
-func count_escaped(team: int) -> int:
+func count_escaped() -> int:
 	var n := 0
 	for p in players:
-		if p["team"] == team and p["mode"] == "escaped":
+		if p["mode"] == "escaped":
 			n += 1
 	return n
+
+func escaped_pid() -> int:
+	for p in players:
+		if p["mode"] == "escaped":
+			return int(p["id"])
+	return -1
 
 func count_bottles(inv: Array) -> int:
 	var n := 0
@@ -571,8 +574,6 @@ func _stun_player(q: Dictionary, duration: float, by: int) -> void:
 		return
 	q["stun_until"] = time + duration
 	q["immune_until"] = time + CFG.STUN_IMMUNITY_PLAYER
-	q["rescue_target"] = -1
-	q["rescue_progress"] = 0.0
 	events.append({"type": "stun_player", "pid": q["id"], "by": by})
 	if by >= 0 and by < players.size():
 		_toast(by, "Você atordoou %s!" % q["name"])
@@ -593,7 +594,7 @@ func _throw_bottle(p: Dictionary, pitch: float) -> void:
 		horiz = horiz.normalized()
 	var start: Vector3 = p["pos"] + Vector3(0.0, eye_h, 0.0) + horiz * 0.45
 	var vel: Vector3 = dir * CFG.BOTTLE_THROW_SPEED + Vector3(0.0, CFG.BOTTLE_UP_SPEED, 0.0)
-	bottles.append({"owner": int(p["id"]), "team": int(p["team"]), "pos": start, "vel": vel, "timer": CFG.BOTTLE_MAX_TIME})
+	bottles.append({"owner": int(p["id"]), "pos": start, "vel": vel, "timer": CFG.BOTTLE_MAX_TIME})
 	events.append({"type": "throw", "pid": p["id"], "pos": [start.x, start.z]})
 
 func _enter_hideout(p: Dictionary, h: Dictionary) -> void:
@@ -604,8 +605,6 @@ func _enter_hideout(p: Dictionary, h: Dictionary) -> void:
 	p["hidden"] = 1
 	p["hideout_id"] = h["id"]
 	p["hide_return"] = p["pos"]
-	p["rescue_target"] = -1
-	p["rescue_progress"] = 0.0
 	p["pos"] = Vector3(h["x"], 0.0, h["z"])
 	NavAgent.reset(p)
 	events.append({"type": "hide", "pid": p["id"], "hideout": h["id"]})
@@ -629,8 +628,6 @@ func capture_player(pid: int) -> void:
 	p["hideout_id"] = ""
 	p["stun_until"] = 0.0
 	p["escape_progress"] = 0.0
-	p["rescue_target"] = -1
-	p["rescue_progress"] = 0.0
 	p["in_move"] = Vector2.ZERO
 	p["in_interact"] = false
 	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"])
@@ -656,29 +653,30 @@ func _drop_all_items(p: Dictionary, at: Vector3) -> void:
 	inv.clear()
 	p["sel"] = 0
 
-func _release_player(p: Dictionary, by_rescue: bool, rescuer = null) -> void:
+func _release_player(p: Dictionary) -> void:
 	p["mode"] = "free"
 	p["detained_until"] = 0.0
-	p["rescue_target"] = -1
-	p["rescue_progress"] = 0.0
 	NavAgent.reset(p)
-	var off := Vector3(0.0, 0.0, -1.3)
-	if rescuer != null:
-		var d: Vector3 = rescuer["pos"] - p["pos"]
-		d.y = 0.0
-		if d.length() > 0.1:
-			off = d.normalized() * 1.2
-	p["pos"] = move_pos(p["pos"], off, p["radius"])
-	if by_rescue and rescuer != null:
-		emit_noise(p["pos"], CFG.NOISE_RESCUE, "rescue", int(rescuer["id"]))
-		events.append({"type": "rescued", "pid": p["id"], "by": rescuer["id"]})
-		_toast(int(p["id"]), "Você foi resgatado por %s!" % rescuer["name"])
-		_toast(int(rescuer["id"]), "Você resgatou %s!" % p["name"])
-	else:
-		_drop_all_items(p, p["pos"])
-		p["slow_until"] = time + CFG.DETAIN_SLOW_TIME
-		events.append({"type": "auto_released", "pid": p["id"]})
-		_toast(int(p["id"]), "Libertação automática: você perdeu os itens e está lento por %ds." % int(CFG.DETAIN_SLOW_TIME))
+	p["pos"] = move_pos(_release_point(), Vector3.ZERO, p["radius"])
+	_drop_all_items(p, p["pos"])
+	p["slow_until"] = time + CFG.DETAIN_SLOW_TIME
+	events.append({"type": "auto_released", "pid": p["id"]})
+	_toast(int(p["id"]), "Libertação automática: você perdeu os itens e está lento por %ds." % int(CFG.DETAIN_SLOW_TIME))
+
+## Ponto seguro para soltar o detido: um waypoint da rua longe do vigia.
+func _release_point() -> Vector3:
+	var candidates: Array = ["r_bs1", "r_w2", "r_e1", "r_e2"]
+	var best: Vector3 = detain_pos + Vector3(0.0, 0.0, -6.0)
+	var best_d := -1.0
+	for wid in candidates:
+		if not waypoints.has(wid):
+			continue
+		var wp: Vector3 = waypoints[wid]
+		var d: float = Geom.dxz(wp, guard["pos"])
+		if d > best_d:
+			best_d = d
+			best = wp
+	return best
 
 # ---------------------------------------------------------------------------
 # Ruído
@@ -824,42 +822,8 @@ func _step_bottles(dt: float) -> void:
 			b["pos"] = nxt
 
 # ---------------------------------------------------------------------------
-# Resgate e extração
+# Extração
 # ---------------------------------------------------------------------------
-
-func _step_rescue(dt: float) -> void:
-	for p in players:
-		if p["mode"] != "free" or p["hidden"] >= 0 or time < float(p["stun_until"]) or not p["in_interact"]:
-			if p["rescue_target"] != -1:
-				p["rescue_target"] = -1
-				p["rescue_progress"] = 0.0
-			continue
-		var ally = null
-		var best_d := CFG.RESCUE_RANGE + 0.8
-		for q in players:
-			if q["id"] == p["id"] or q["team"] != p["team"] or q["mode"] != "detained":
-				continue
-			var d := Geom.dxz(p["pos"], q["pos"])
-			if d < best_d:
-				best_d = d
-				ally = q
-		if ally == null:
-			p["rescue_target"] = -1
-			p["rescue_progress"] = 0.0
-			continue
-		if int(p["rescue_target"]) != int(ally["id"]):
-			p["rescue_target"] = int(ally["id"])
-			p["rescue_progress"] = 0.0
-			p["rescue_from"] = p["pos"]
-		if Geom.dxz(p["pos"], p["rescue_from"]) > 0.6:
-			p["rescue_target"] = -1
-			p["rescue_progress"] = 0.0
-			continue
-		p["rescue_progress"] = float(p["rescue_progress"]) + dt
-		if float(p["rescue_progress"]) >= CFG.RESCUE_TIME:
-			_release_player(ally, true, p)
-			p["rescue_target"] = -1
-			p["rescue_progress"] = 0.0
 
 func _step_extraction(dt: float) -> void:
 	for p in players:
@@ -885,28 +849,14 @@ func _step_extraction(dt: float) -> void:
 				p["run"] = false
 				NavAgent.reset(p)
 				emit_noise(p["pos"], 6.0, "escape", int(p["id"]))
-				events.append({"type": "escaped", "pid": p["id"], "team": p["team"]})
-				_check_team_win(int(p["team"]))
-				if finished:
-					return
+				events.append({"type": "escaped", "pid": p["id"]})
+				_finish(int(p["id"]), "extraction")
+				return
 		else:
 			p["escape_progress"] = 0.0
 
-func _check_team_win(team: int) -> void:
-	if finished:
-		return
-	if count_escaped(team) >= CFG.TEAM_SIZE:
-		_finish(team, "extraction")
-
 func _finish_by_time() -> void:
-	var a := count_escaped(0)
-	var b := count_escaped(1)
-	var w := -1
-	if a > b:
-		w = 0
-	elif b > a:
-		w = 1
-	_finish(w, "time")
+	_finish(escaped_pid(), "time")
 
 func _finish(w: int, reason: String) -> void:
 	if finished:
@@ -914,7 +864,7 @@ func _finish(w: int, reason: String) -> void:
 	finished = true
 	winner = w
 	finish_reason = reason
-	events.append({"type": "match_end", "winner": w, "reason": reason, "a": count_escaped(0), "b": count_escaped(1)})
+	events.append({"type": "match_end", "winner": w, "reason": reason})
 
 # ---------------------------------------------------------------------------
 # Loop principal
@@ -938,7 +888,7 @@ func step(dt: float) -> void:
 			p["run"] = false
 			p["crouch"] = false
 			if time >= float(p["detained_until"]):
-				_release_player(p, false)
+				_release_player(p)
 			continue
 		if p["mode"] != "free" or p["hidden"] >= 0 or p["is_bot"]:
 			continue
@@ -962,7 +912,6 @@ func step(dt: float) -> void:
 	_update_guard_steps(dt)
 
 	# 6) Resgate e extração
-	_step_rescue(dt)
 	_step_extraction(dt)
 
 	# 7) Fim por tempo
@@ -990,12 +939,11 @@ func build_snapshot() -> Dictionary:
 	var ps: Array = []
 	for p in players:
 		ps.append({
-			"id": p["id"], "name": p["name"], "team": p["team"], "bot": p["is_bot"], "conn": p["connected"],
+			"id": p["id"], "name": p["name"], "bot": p["is_bot"], "conn": p["connected"],
 			"x": p["pos"].x, "z": p["pos"].z, "yaw": p["yaw"], "mode": p["mode"], "hid": p["hidden"] >= 0,
 			"inv": p["inv"].duplicate(), "sel": p["sel"], "stam": p["stamina"],
 			"stun": time < float(p["stun_until"]), "slow": time < float(p["slow_until"]),
 			"det": maxf(0.0, float(p["detained_until"]) - time), "esc": p["escape_progress"],
-			"rt": p["rescue_target"], "rp": p["rescue_progress"],
 			"crouch": p["crouch"], "run": p["run"],
 		})
 	var ds: Array = []
