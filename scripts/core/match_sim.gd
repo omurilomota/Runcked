@@ -175,7 +175,9 @@ func _make_player(id: int, nm: String) -> Dictionary:
 		"inv": [], "sel": 0,
 		"stamina": 1.0, "stun_until": 0.0, "immune_until": 0.0, "slow_until": 0.0,
 		"detained_until": 0.0, "escape_progress": 0.0,
-		"in_move": Vector2.ZERO, "in_run": false, "in_crouch": false, "in_interact": false,
+		"in_move": Vector2.ZERO, "in_run": false, "in_crouch": false, "in_interact": false, "in_jump": false,
+		"jump_req": false,
+		"y": 0.0, "vy": 0.0, "grounded": true,
 		"crouch": false, "run": false, "moving": false, "step_timer": 0.0,
 		"attack_cd": 0.0, "escaped_at": -1.0,
 		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
@@ -196,6 +198,9 @@ func convert_to_bot(pid: int) -> void:
 	p["in_run"] = false
 	p["in_crouch"] = false
 	p["in_interact"] = false
+	p["in_jump"] = false
+	p["jump_req"] = false
+	_ground_player(p)
 	if bot_ai != null:
 		bot_ai.forget(pid)
 
@@ -293,13 +298,15 @@ func in_zone(pos: Vector3, z: Dictionary) -> bool:
 # Entradas / comandos
 # ---------------------------------------------------------------------------
 
-func set_input(pid: int, move: Vector2, run: bool, crouch: bool, interact_held: bool) -> void:
+func set_input(pid: int, move: Vector2, run: bool, crouch: bool, interact_held: bool, jump: bool = false) -> void:
 	if pid < 0 or pid >= players.size():
 		return
 	var p: Dictionary = players[pid]
 	if p["mode"] != "free":
 		p["in_move"] = Vector2.ZERO
 		p["in_interact"] = false
+		p["in_jump"] = false
+		p["jump_req"] = false
 		return
 	var m := Vector2(clampf(move.x, -1.0, 1.0), clampf(move.y, -1.0, 1.0))
 	if m.length() > 1.0:
@@ -308,6 +315,10 @@ func set_input(pid: int, move: Vector2, run: bool, crouch: bool, interact_held: 
 	p["in_run"] = run
 	p["in_crouch"] = crouch
 	p["in_interact"] = interact_held
+	# Pulo por borda de subida (segurar a tecla não mantém o jogador pulando).
+	if jump and not bool(p["in_jump"]):
+		p["jump_req"] = true
+	p["in_jump"] = jump
 
 func set_look(pid: int, yaw: float) -> void:
 	if pid < 0 or pid >= players.size():
@@ -602,6 +613,8 @@ func _enter_hideout(p: Dictionary, h: Dictionary) -> void:
 	if guard_ai != null and guard_ai.guard_would_see(self, p["pos"], p["crouch"]):
 		guard["suspect_hideout"] = h["id"]
 		guard["suspect_until"] = time + 10.0
+	_ground_player(p)
+	p["jump_req"] = false
 	p["hidden"] = 1
 	p["hideout_id"] = h["id"]
 	p["hide_return"] = p["pos"]
@@ -630,6 +643,9 @@ func capture_player(pid: int) -> void:
 	p["escape_progress"] = 0.0
 	p["in_move"] = Vector2.ZERO
 	p["in_interact"] = false
+	p["in_jump"] = false
+	p["jump_req"] = false
+	_ground_player(p)
 	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"])
 	NavAgent.reset(p)
 	guard["target_pid"] = -1
@@ -656,6 +672,8 @@ func _drop_all_items(p: Dictionary, at: Vector3) -> void:
 func _release_player(p: Dictionary) -> void:
 	p["mode"] = "free"
 	p["detained_until"] = 0.0
+	_ground_player(p)
+	p["jump_req"] = false
 	NavAgent.reset(p)
 	p["pos"] = move_pos(_release_point(), Vector3.ZERO, p["radius"])
 	_drop_all_items(p, p["pos"])
@@ -749,8 +767,39 @@ func _move_human(p: Dictionary, dt: float) -> void:
 	if can_run and Geom.dxz(before, p["pos"]) <= 0.0001:
 		p["moving"] = false
 
+func _ground_player(p: Dictionary) -> void:
+	p["y"] = CFG.JUMP_GROUND_Y
+	p["vy"] = 0.0
+	p["grounded"] = true
+
+## Integra o pulo (altura visual). A colisão horizontal continua acontecendo no
+## plano XZ; aqui só cuidamos de y/vy, custo de fôlego e ruído de aterrissagem.
+func _step_jump(p: Dictionary, dt: float, allow_jump: bool) -> void:
+	if allow_jump and bool(p["jump_req"]) and bool(p["grounded"]) and not bool(p["crouch"]):
+		p["vy"] = CFG.JUMP_SPEED
+		p["grounded"] = false
+		p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.JUMP_STAMINA_COST)
+		events.append({"type": "jump", "pid": p["id"], "pos": [p["pos"].x, p["pos"].z]})
+	p["jump_req"] = false
+	if bool(p["grounded"]):
+		p["y"] = CFG.JUMP_GROUND_Y
+		p["vy"] = 0.0
+		return
+	var vy: float = float(p["vy"]) - CFG.JUMP_GRAVITY * dt
+	var ny: float = float(p["y"]) + vy * dt
+	if ny <= CFG.JUMP_GROUND_Y:
+		p["y"] = CFG.JUMP_GROUND_Y
+		p["vy"] = 0.0
+		p["grounded"] = true
+		p["step_timer"] = maxf(float(p["step_timer"]), 0.2)
+		emit_noise(p["pos"], CFG.NOISE_LANDING, "land", int(p["id"]))
+		events.append({"type": "land", "pid": p["id"], "pos": [p["pos"].x, p["pos"].z], "vy": vy})
+	else:
+		p["y"] = ny
+		p["vy"] = vy
+
 func _update_steps(p: Dictionary, dt: float) -> void:
-	if p["mode"] != "free" or p["hidden"] >= 0 or not p["moving"]:
+	if p["mode"] != "free" or p["hidden"] >= 0 or not p["moving"] or not bool(p["grounded"]):
 		p["step_timer"] = maxf(0.0, float(p["step_timer"]) - dt)
 		return
 	p["step_timer"] = float(p["step_timer"]) - dt
@@ -845,6 +894,9 @@ func _step_extraction(dt: float) -> void:
 				p["in_run"] = false
 				p["in_crouch"] = false
 				p["in_interact"] = false
+				p["in_jump"] = false
+				p["jump_req"] = false
+				_ground_player(p)
 				p["crouch"] = false
 				p["run"] = false
 				NavAgent.reset(p)
@@ -894,8 +946,10 @@ func step(dt: float) -> void:
 			continue
 		if time < float(p["stun_until"]):
 			p["run"] = false
+			_step_jump(p, dt, false)
 			continue
 		_move_human(p, dt)
+		_step_jump(p, dt, true)
 
 	# 2) Garrafas em voo
 	_step_bottles(dt)
@@ -945,6 +999,7 @@ func build_snapshot() -> Dictionary:
 			"stun": time < float(p["stun_until"]), "slow": time < float(p["slow_until"]),
 			"det": maxf(0.0, float(p["detained_until"]) - time), "esc": p["escape_progress"],
 			"crouch": p["crouch"], "run": p["run"],
+			"y": p["y"], "vy": p["vy"], "air": not bool(p["grounded"]),
 		})
 	var ds: Array = []
 	for d in doors:

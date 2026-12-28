@@ -125,7 +125,7 @@ func s_auth(_password_hash: String, _player_name: String) -> void:
 	pass
 
 @rpc("any_peer", "call_remote", "reliable")
-func s_input(_move: Vector2, _run: bool, _crouch: bool, _interact: bool, _yaw: float) -> void:
+func s_input(_move: Vector2, _run: bool, _crouch: bool, _interact: bool, _yaw: float, _jump: bool = false) -> void:
 	pass
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -140,10 +140,10 @@ func s_start_match() -> void:
 # API local
 # ---------------------------------------------------------------------------
 
-func send_input(move: Vector2, run: bool, crouch: bool, interact: bool, yaw: float) -> void:
+func send_input(move: Vector2, run: bool, crouch: bool, interact: bool, yaw: float, jump: bool = false) -> void:
 	if status != "playing" or peer == null:
 		return
-	rpc_id(1, "s_input", move, run, crouch, interact, yaw)
+	rpc_id(1, "s_input", move, run, crouch, interact, yaw, jump)
 
 func send_action(type: String, a1 = null, a2 = null) -> void:
 	if status != "playing" or peer == null:

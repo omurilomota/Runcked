@@ -31,7 +31,7 @@ func status_text() -> String:
 func step_offline(dt: float, inp: Dictionary) -> void:
 	if paused or sim == null:
 		return
-	sim.set_input(local_pid, inp.get("move", Vector2.ZERO), bool(inp.get("run", false)), bool(inp.get("crouch", false)), bool(inp.get("interact", false)))
+	sim.set_input(local_pid, inp.get("move", Vector2.ZERO), bool(inp.get("run", false)), bool(inp.get("crouch", false)), bool(inp.get("interact", false)), bool(inp.get("jump", false)))
 	sim.set_look(local_pid, float(inp.get("yaw", 0.0)))
 	sim.step(dt)
 
