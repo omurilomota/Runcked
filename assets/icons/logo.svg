@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d2742"/>
+      <stop offset="0.55" stop-color="#111829"/>
+      <stop offset="1" stop-color="#070a12"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffbd4d"/>
+      <stop offset="1" stop-color="#ff5c1c"/>
+    </linearGradient>
+  </defs>
+  <!-- placa -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#bg)" stroke="url(#accent)" stroke-width="5"/>
+  <rect x="11" y="11" width="106" height="106" rx="20" stroke="#ffffff" stroke-opacity="0.07" stroke-width="2"/>
+  <!-- lua -->
+  <path d="M91 22 A13 13 0 1 0 105 39 A17 17 0 1 1 91 22 Z" fill="#f3d88a" opacity="0.92"/>
+  <!-- porta entreaberta e seta de fuga -->
+  <path d="M31 90 V38 H59 V90" stroke="url(#accent)" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M38 44 H52 V86 H38 Z" fill="#ff7a1a" opacity="0.9"/>
+  <path d="M60 83 L72 69 L60 55" stroke="#0b101b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+  <path d="M62 69 H91" stroke="#f4f7fb" stroke-width="6" stroke-linecap="round"/>
+  <path d="M82 57 L94 69 L82 81" stroke="#f4f7fb" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- FUGA -->
+  <g stroke="#f4f7fb" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 103 V118 M21 103 H34 M21 110.5 H31"/>
+    <path d="M43 103 V111 C43 115.5 46 118 49.5 118 C53 118 56 115.5 56 111 V103"/>
+    <path d="M80 106.5 C77.5 103.5 73.5 102.6 70 103.3 C65.5 104.2 63 107.5 63 111 C63 115 66 118 70.5 118 C74.5 118 78 116.2 79.5 113 V110.2 H72"/>
+    <path d="M86.5 118 L93.5 103 L100.5 118 M89.5 112.5 H97.5"/>
+  </g>
+</svg>

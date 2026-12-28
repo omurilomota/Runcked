@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset="0.45" stop-color="#b9c4d2"/>
+      <stop offset="1" stop-color="#6f7c8c"/>
+    </linearGradient>
+    <linearGradient id="grip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff9d3c"/>
+      <stop offset="1" stop-color="#e2551a"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-42 64 64)">
+    <path d="M64 108 L64 46 C64 30 52 22 40 26 L31 35" stroke="#11151c" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M58 104 L70 104 L68 122 L60 122 Z" fill="#11151c" stroke="#11151c" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M64 108 L64 46 C64 32 53 25 42 29 L34 37" stroke="url(#steel)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M59 104 L69 104 L67.5 118 L60.5 118 Z" fill="url(#steel)"/>
+    <path d="M38 40 L29 33" stroke="#eef3f9" stroke-width="5" stroke-linecap="round"/>
+    <path d="M61 102 L61 49" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2.5" stroke-linecap="round"/>
+    <rect x="54.5" y="68" width="19" height="21" rx="4.5" fill="url(#grip)" stroke="#11151c" stroke-width="3"/>
+    <path d="M59 73 V84 M64 73 V84 M69 73 V84" stroke="#7a2c0a" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</svg>

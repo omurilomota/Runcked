@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8cefb2"/>
+      <stop offset="0.5" stop-color="#2f9f6d"/>
+      <stop offset="1" stop-color="#12583a"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0.4" y2="0">
+      <stop offset="0" stop-color="#ff4d1a"/>
+      <stop offset="0.55" stop-color="#ffae2b"/>
+      <stop offset="1" stop-color="#fff3a8"/>
+    </linearGradient>
+  </defs>
+  <!-- pano embebido saindo do gargalo -->
+  <path d="M55 35 C50 25 56 16 67 11 C65 19 71 22 76 17 C75 26 69 31 68 39 Z" fill="#e9dcc0" stroke="#11151c" stroke-width="4" stroke-linejoin="round"/>
+  <!-- chama -->
+  <path d="M67 17 C72 8 84 4 92 12 C85 12 81 17 82 24 C77 23 70 21 66 29 C64 24 64 20 67 17 Z" fill="url(#flame)" stroke="#c9420f" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M72 18 C75 13 80 10 85 12 C81 14 79 18 79 22 Z" fill="#fff6c8" opacity="0.85"/>
+  <!-- corpo do vidro -->
+  <path d="M55 27 H73 V42 C73 47 88 52 88 64 V104 C88 112 82 118 74 118 H54 C46 118 40 112 40 104 V64 C40 52 55 47 55 42 Z" fill="url(#glass)" stroke="#0b1a13" stroke-width="5" stroke-linejoin="round"/>
+  <!-- brilho do vidro -->
+  <path d="M50 102 V68 C50 60 57 55 58 50" stroke="#dcffea" stroke-opacity="0.6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M79 70 C82 76 82 90 80 98" stroke="#0d4b30" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round"/>
+  <!-- rótulo -->
+  <rect x="40" y="76" width="48" height="25" fill="#efe3c6"/>
+  <rect x="40" y="76" width="48" height="4" fill="#ff7a1a"/>
+  <rect x="40" y="97" width="48" height="4" fill="#ff7a1a"/>
+  <path d="M64 82 C69 87 70 92 67 96 H61 C58 92 59 87 64 82 Z" fill="#e2551a"/>
+  <!-- gargalo -->
+  <path d="M52 34 H76" stroke="#0b1a13" stroke-width="4" stroke-linecap="round"/>
+  <path d="M53 34 H75" stroke="#a6f5c4" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+</svg>
