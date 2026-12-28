@@ -1,8 +1,9 @@
 extends RefCounted
 ## Efeitos sonoros sintetizados em código (sem assets externos).
 ## Gera AudioStreamWAV 16-bit de forma determinística e guarda em cache.
-## Também sintetiza os loops de ambiência noturna e de tensão usados como
-## fallback quando os arquivos CC0 de assets/audio/ não estão disponíveis.
+## Também sintetiza os loops de ambiência noturna, tensão e batimento
+## cardíaco usados como fallback quando os arquivos CC0 de assets/audio/
+## não estão disponíveis.
 
 const RATE := 22050
 
@@ -21,6 +22,9 @@ static func ambient_stream() -> AudioStreamWAV:
 static func tension_stream() -> AudioStreamWAV:
 	return stream("tension")
 
+static func heartbeat_stream() -> AudioStreamWAV:
+	return stream("heartbeat")
+
 static func _noise(i: int) -> float:
 	var x := sin(float(i) * 12.9898) * 43758.5453
 	return (x - floor(x)) * 2.0 - 1.0
@@ -28,6 +32,11 @@ static func _noise(i: int) -> float:
 static func _lhash(i: int, seed_v: int) -> float:
 	var x := sin(float(i) * 12.9898 + float(seed_v) * 78.233) * 43758.5453
 	return x - floor(x)
+
+## Limitador suave: arredonda picos em vez de cortá-los, evitando estouro
+## (clipping) quando camadas de ruído e tons se somam.
+static func _soft_clip(v: float) -> float:
+	return tanh(v)
 
 ## Ruído de valor suave e periódico (x em ciclos; o índice inteiro dá a volta
 ## em `period`), ideal para loops sem emenda.
@@ -115,12 +124,120 @@ static func _generate_tension() -> AudioStreamWAV:
 	s.loop_end = n
 	return s
 
-static func _generate(kind: String) -> AudioStreamWAV:
-	match kind:
-		"ambient":
-			return _generate_ambient()
-		"tension":
-			return _generate_tension()
+static func _generate_heartbeat() -> AudioStreamWAV:
+	# Loop de 0,78 s: "lub-dub" grave seguido de silêncio até o fim do ciclo,
+	# então a emenda é imperceptível. O SfxPlayer altera pitch_scale para
+	# acelerar o ritmo (0,89 s a 0,52 s por ciclo) e volume conforme o vigia.
+	var dur := 0.78
+	var n := int(dur * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for b in 2:
+			var bt := t if b == 0 else t - 0.165
+			if bt < 0.0 or bt > 0.32:
+				continue
+			var f0 := 62.0 if b == 0 else 74.0
+			var slope := -95.0 if b == 0 else -110.0
+			var decay := 25.0 if b == 0 else 33.0
+			var amp := 0.8 if b == 0 else 0.62
+			var ph := TAU * (f0 * bt + 0.5 * slope * bt * bt)
+			var env := minf(1.0, bt * 75.0) * exp(-bt * decay)
+			# Harmônicos acima do fundamental dão corpo audível em alto-falantes
+			# pequenos, que quase não reproduzem os 50-70 Hz da batida.
+			v += (sin(ph) + 0.42 * sin(2.0 * ph) + 0.16 * sin(3.0 * ph)) * env * amp
+		var raw := _lhash(i, 77) * 2.0 - 1.0
+		lp += (raw - lp) * 0.18
+		var thud := 0.0
+		if t < 0.32:
+			thud = minf(1.0, t * 60.0) * exp(-t * 48.0)
+		var dt := t - 0.165
+		if dt >= 0.0 and dt < 0.32:
+			thud += 0.7 * minf(1.0, dt * 80.0) * exp(-dt * 62.0)
+		v += lp * thud * 0.6
+		v = _soft_clip(v)
+		data.encode_s16(i * 2, int(v * 26000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = n
+	return s
+
+static func _generate_step(variant: int) -> AudioStreamWAV:
+	# Três pisadas com timbre e altura diferentes (tênis, terra, salto): a
+	# variação evita o efeito metralhadora ao andar ou correr.
+	var dur := 0.12
+	var n := int(dur * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var thump_f: float = [84.0, 70.0, 97.0][variant]
+	var thump_amp: float = [0.56, 0.64, 0.5][variant]
+	var noise_amp: float = [0.34, 0.42, 0.28][variant]
+	var noise_decay: float = [62.0, 52.0, 72.0][variant]
+	var body_f: float = [118.0, 96.0, 134.0][variant]
+	var seed_v := 31 + variant * 7
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		# Frequência do baque cai exponencialmente (84 Hz -> ~25 Hz).
+		var ph := TAU * thump_f * (1.0 - exp(-t * 10.0)) / 10.0
+		var env := minf(1.0, t * 900.0) * exp(-t * 34.0)
+		var raw := _lhash(i, seed_v) * 2.0 - 1.0
+		lp += (raw - lp) * 0.38
+		var nenv := minf(1.0, t * 600.0) * exp(-t * noise_decay)
+		var v := sin(ph) * thump_amp * env + sin(TAU * body_f * t) * 0.16 * env
+		v += lp * nenv * noise_amp
+		v *= minf(1.0, (dur - t) * 240.0)
+		v = _soft_clip(v)
+		data.encode_s16(i * 2, int(v * 26000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	return s
+
+static func _generate_alert() -> AudioStreamWAV:
+	# Sting curto de duas notas ascendentes (Si5 -> Mi6) com corpo grave no
+	# ataque: o vigia percebeu algo. Distinto do alarme longo do portão.
+	var dur := 0.46
+	var n := int(dur * RATE)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var freqs := [987.77, 1318.51]
+	var starts := [0.0, 0.13]
+	var amps := [0.44, 0.58]
+	var decays := [13.0, 6.2]
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for k in 2:
+			var bt: float = t - float(starts[k])
+			if bt < 0.0:
+				continue
+			var env := minf(1.0, bt * 340.0) * exp(-bt * float(decays[k]))
+			var ph := TAU * float(freqs[k]) * bt
+			v += (sin(ph) * 0.78 + sin(2.0 * ph) * 0.22 + sin(3.0 * ph) * 0.08) * env * float(amps[k])
+		if t < 0.14:
+			v += sin(TAU * 155.0 * t) * exp(-t * 32.0) * minf(1.0, t * 180.0) * 0.26
+		v *= minf(1.0, (dur - t) * 220.0)
+		v = _soft_clip(v)
+		data.encode_s16(i * 2, int(v * 26000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	return s
+
+static func _generate_oneshot(kind: String) -> AudioStreamWAV:
 	var dur := 0.25
 	match kind:
 		"step": dur = 0.09
@@ -137,12 +254,18 @@ static func _generate(kind: String) -> AudioStreamWAV:
 		"lose": dur = 1.1
 		"stun": dur = 0.3
 		"ui": dur = 0.07
+		"ui_hover": dur = 0.055
 		"throw_fly": dur = 0.12
+		"jump": dur = 0.17
+		"land": dur = 0.24
 	var n := int(dur * RATE)
 	var data := PackedByteArray()
 	data.resize(n * 2)
+	var lp := 0.0
+	var sweep_ph := 0.0
 	for i in n:
 		var t := float(i) / RATE
+		var u := clampf(t / dur, 0.0, 1.0)
 		var v := 0.0
 		match kind:
 			"step":
@@ -185,12 +308,46 @@ static func _generate(kind: String) -> AudioStreamWAV:
 				v = sin(TAU * 1400.0 * t) * exp(-t * 14.0) * 0.3 + sin(TAU * 1900.0 * t) * exp(-t * 20.0) * 0.2
 			"ui":
 				v = sin(TAU * 600.0 * t) * exp(-t * 40.0) * 0.35
-		# Envelope geral para evitar cliques
+			"ui_hover":
+				v = (sin(TAU * 1175.0 * t) + 0.32 * sin(TAU * 2350.0 * t)) * minf(1.0, t * 900.0) * exp(-t * 62.0) * 0.26
+			"jump":
+				# Sopro curto com subida de tom: impulso do salto.
+				lp += (_lhash(i, 41) * 2.0 - 1.0 - lp) * 0.34
+				sweep_ph += TAU * lerpf(250.0, 560.0, u) / RATE
+				var jenv := pow(sin(PI * u), 1.25)
+				v = lp * jenv * 0.36 + sin(sweep_ph) * jenv * 0.16
+			"land":
+				# Impacto grave com peso: baque de 118 Hz caindo + poeira seca.
+				sweep_ph += TAU * 118.0 * exp(-t * 8.0) / RATE
+				var lenv := minf(1.0, t * 300.0) * exp(-t * 17.0)
+				lp += (_lhash(i, 53) * 2.0 - 1.0 - lp) * 0.3
+				v = (sin(sweep_ph) + 0.28 * sin(2.0 * sweep_ph)) * lenv * 0.78
+				v += lp * minf(1.0, t * 500.0) * exp(-t * 40.0) * 0.42
+		# Envelope geral para evitar cliques + limitador suave contra estouro
 		v *= minf(1.0, t * 400.0) * minf(1.0, (dur - t) * 250.0)
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 26000.0))
+		v = _soft_clip(v)
+		data.encode_s16(i * 2, int(v * 26000.0))
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE
 	s.stereo = false
 	s.data = data
 	return s
+
+static func _generate(kind: String) -> AudioStreamWAV:
+	match kind:
+		"ambient":
+			return _generate_ambient()
+		"tension":
+			return _generate_tension()
+		"heartbeat":
+			return _generate_heartbeat()
+		"step":
+			return _generate_step(0)
+		"step_2":
+			return _generate_step(1)
+		"step_3":
+			return _generate_step(2)
+		"alert":
+			return _generate_alert()
+	return _generate_oneshot(kind)

@@ -12,6 +12,8 @@ const WorldBuilder = preload("res://scripts/world/world_builder.gd")
 const SfxPlayer = preload("res://scripts/world/sfx_player.gd")
 const GameHud = preload("res://scripts/ui/hud.gd")
 const Ui = preload("res://scripts/ui/ui_theme.gd")
+const CharacterRig = preload("res://scripts/world/character_rig.gd")
+const ViewmodelScript = preload("res://scripts/firstperson/viewmodel.gd")
 
 var session = null
 var is_online := false
@@ -52,7 +54,7 @@ var guard_light: SpotLight3D
 var guard_lamp_light: OmniLight3D
 var guard_base_mat: StandardMaterial3D
 var guard_stun_mat: StandardMaterial3D
-var guard_rig: Dictionary = {}
+var guard_rig = null
 var guard_body_meshes: Array = []
 var guard_anim: Dictionary = {}
 var item_nodes: Dictionary = {}
@@ -184,246 +186,10 @@ func _label3d(text: String, font_size: int, pixel_size: float, color: Color) -> 
 	return lbl
 
 func _build_viewmodel() -> void:
-	viewmodel = Node3D.new()
+	viewmodel = ViewmodelScript.new()
 	viewmodel.name = "Viewmodel"
-	viewmodel.visible = false
-	camera.add_child(viewmodel)
-	var sway := Node3D.new()
-	sway.name = "Sway"
-	sway.scale = Vector3(0.74, 0.74, 0.74)
-	sway.position = Vector3(0.0, -0.05, -0.06)
-	viewmodel.add_child(sway)
-	var sleeve_mat := _mat(CFG.PLAYER_COLORS[0], 0.7)
-	var skin_mat := _mat(Color(0.86, 0.68, 0.54), 0.75)
-	var dark_mat := _mat(Color(0.10, 0.11, 0.14), 0.6)
-
-	var arms: Array = []
-	for sx in [-1.0, 1.0]:
-		var ap := Node3D.new()
-		ap.position = Vector3(0.30 * sx, -0.36, -0.18)
-		ap.rotation = Vector3(0.55, 0.32 * sx, 0.16 * sx)
-		ap.add_child(_box(Vector3(0.066, 0.066, 0.36), sleeve_mat, Vector3(0.0, 0.0, -0.19)))
-		ap.add_child(_sphere(0.052, skin_mat, Vector3(0.0, 0.0, -0.40)))
-		sway.add_child(ap)
-		arms.append(ap)
-
-	var item_pivot := Node3D.new()
-	item_pivot.name = "Item"
-	item_pivot.position = Vector3(0.27, -0.25, -0.52)
-	item_pivot.rotation = Vector3(0.05, -0.22, 0.18)
-	sway.add_child(item_pivot)
-
-	var items := {}
-	var crow := Node3D.new()
-	crow.name = "CrowbarVM"
-	crow.add_child(_box(Vector3(0.045, 0.045, 0.62), item_mats["crowbar"], Vector3(0.0, 0.0, -0.20)))
-	crow.add_child(_box(Vector3(0.045, 0.13, 0.055), item_mats["crowbar"], Vector3(0.0, -0.05, -0.52)))
-	crow.add_child(_box(Vector3(0.045, 0.045, 0.14), item_mats["crowbar"], Vector3(0.0, -0.105, -0.58)))
-	# Apontada na diagonal (para cima e para a esquerda) para aparecer no viewmodel.
-	crow.rotation = Vector3(0.38, 0.55, 0.12)
-	items["crowbar"] = crow
-	var bottle := Node3D.new()
-	bottle.name = "BottleVM"
-	bottle.add_child(_cyl(0.035, 0.055, 0.27, item_mats["bottle"], Vector3.ZERO, 10))
-	bottle.add_child(_cyl(0.018, 0.024, 0.10, item_mats["bottle"], Vector3(0.0, 0.18, 0.0), 8))
-	bottle.rotation = Vector3(0.25, 0.0, 0.0)
-	items["bottle"] = bottle
-	var key := Node3D.new()
-	key.name = "KeyVM"
-	key.add_child(_box(Vector3(0.17, 0.03, 0.055), item_mats["key"], Vector3.ZERO))
-	key.add_child(_box(Vector3(0.042, 0.03, 0.11), item_mats["key"], Vector3(0.065, 0.0, 0.06)))
-	key.add_child(_box(Vector3(0.085, 0.03, 0.085), item_mats["key"], Vector3(-0.10, 0.0, 0.0)))
-	key.rotation = Vector3(0.15, 0.35, -0.45)
-	key.position = Vector3(-0.02, 0.03, -0.04)
-	items["key"] = key
-	for k in items.keys():
-		var inode: Node3D = items[k]
-		inode.visible = false
-		item_pivot.add_child(inode)
-
-	vm_parts = {
-		"sway": sway,
-		"arm_l": arms[0], "arm_r": arms[1],
-		"arm_l_pos": arms[0].position, "arm_r_pos": arms[1].position,
-		"arm_l_rot": arms[0].rotation, "arm_r_rot": arms[1].rotation,
-		"item_pivot": item_pivot,
-		"item_pos": item_pivot.position, "item_rot": item_pivot.rotation,
-		"items": items,
-		"sleeve_mat": sleeve_mat,
-	}
-
-## Cria um personagem estilizado de primitivas: cabeça com olhos, tronco,
-## braços e pernas articulados em pivôs (para animação procedural).
-func _build_player_character(idx: int) -> Dictionary:
-	var base: Color = CFG.PLAYER_COLORS[idx % CFG.PLAYER_COLORS.size()]
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = base
-	body_mat.roughness = 0.55
-	var skin_mat := _mat(base.lightened(0.45), 0.7)
-	var dark_mat := _mat(Color(0.09, 0.10, 0.14), 0.6)
-	var eye_mat := _mat(Color(0.97, 0.97, 1.0), 0.3, Color(0.75, 0.82, 1.0), 0.35)
-
-	var rig := Node3D.new()
-	rig.name = "Rig"
-
-	var legs: Array = []
-	for sx in [-1.0, 1.0]:
-		var lp := Node3D.new()
-		lp.position = Vector3(0.115 * sx, 0.86, 0.0)
-		lp.add_child(_box(Vector3(0.15, 0.78, 0.17), body_mat, Vector3(0.0, -0.39, 0.0)))
-		lp.add_child(_box(Vector3(0.17, 0.10, 0.28), dark_mat, Vector3(0.0, -0.80, -0.05)))
-		rig.add_child(lp)
-		legs.append(lp)
-
-	var body := Node3D.new()
-	body.name = "Body"
-	body.position = Vector3(0.0, 0.88, 0.0)
-	rig.add_child(body)
-	var torso := _box(Vector3(0.44, 0.62, 0.27), body_mat, Vector3(0.0, 0.31, 0.0))
-	body.add_child(torso)
-	body.add_child(_box(Vector3(0.46, 0.07, 0.29), dark_mat, Vector3(0.0, 0.05, 0.0)))
-
-	var head := Node3D.new()
-	head.name = "Head"
-	head.position = Vector3(0.0, 0.64, 0.0)
-	body.add_child(head)
-	head.add_child(_sphere(0.18, skin_mat, Vector3(0.0, 0.11, 0.0)))
-	# Olhos (brancos + pupilas escuras) virados para -Z (frente do personagem).
-	for sx in [-1.0, 1.0]:
-		head.add_child(_sphere(0.045, eye_mat, Vector3(0.072 * sx, 0.14, -0.155)))
-		head.add_child(_sphere(0.024, dark_mat, Vector3(0.072 * sx, 0.14, -0.192)))
-
-	var arms: Array = []
-	for sx in [-1.0, 1.0]:
-		var ap := Node3D.new()
-		ap.position = Vector3(0.30 * sx, 0.53, 0.0)
-		ap.add_child(_box(Vector3(0.115, 0.36, 0.125), body_mat, Vector3(0.0, -0.18, 0.0)))
-		ap.add_child(_sphere(0.07, skin_mat, Vector3(0.0, -0.40, 0.0)))
-		body.add_child(ap)
-		arms.append(ap)
-
-	return {
-		"rig": rig, "body": body, "torso": torso, "head": head,
-		"arm_l": arms[0], "arm_r": arms[1], "leg_l": legs[0], "leg_r": legs[1],
-		"mat": body_mat,
-	}
-
-## Vigia com silhueta distinta: casaco longo, chapéu de aba, lanterna e olhos brilhantes.
-func _build_guard_character() -> void:
-	guard_node = Node3D.new()
-	guard_node.name = "Guard"
-	guard_base_mat = StandardMaterial3D.new()
-	guard_base_mat.albedo_color = Color(0.13, 0.15, 0.22)
-	guard_base_mat.roughness = 0.5
-	guard_stun_mat = StandardMaterial3D.new()
-	guard_stun_mat.albedo_color = Color(0.42, 0.62, 0.98)
-	guard_stun_mat.emission_enabled = true
-	guard_stun_mat.emission = Color(0.3, 0.5, 0.9)
-	guard_stun_mat.emission_energy_multiplier = 0.6
-	guard_body_meshes.clear()
-	var dark_mat := _mat(Color(0.055, 0.06, 0.085), 0.55)
-	var coat_mat := _mat(Color(0.10, 0.11, 0.17), 0.55)
-	var skin_mat := _mat(Color(0.60, 0.56, 0.54), 0.7)
-	var eye_mat := _mat(Color(1.0, 0.93, 0.6), 0.3, Color(1.0, 0.82, 0.32), 2.4)
-	var lamp_mat := _mat(Color(1.0, 0.78, 0.36), 0.35, Color(1.0, 0.68, 0.22), 2.4)
-	guard_anim = {
-		"yaw": 0.0, "phase": 0.0, "speed": 0.0, "last_x": 0.0, "last_z": 0.0, "last_valid": false,
-		"stun_w": 0.0, "indicator": "", "pop": 0.0,
-	}
-
-	var rig := Node3D.new()
-	rig.name = "Rig"
-	guard_node.add_child(rig)
-
-	var legs: Array = []
-	for sx in [-1.0, 1.0]:
-		var lp := Node3D.new()
-		lp.position = Vector3(0.15 * sx, 0.45, 0.0)
-		var leg_mi := _box(Vector3(0.16, 0.45, 0.19), guard_base_mat, Vector3(0.0, -0.22, 0.0))
-		lp.add_child(leg_mi)
-		lp.add_child(_box(Vector3(0.18, 0.11, 0.30), dark_mat, Vector3(0.0, -0.405, -0.055)))
-		rig.add_child(lp)
-		legs.append(lp)
-		guard_body_meshes.append(leg_mi)
-
-	var body := Node3D.new()
-	body.name = "Body"
-	body.position = Vector3(0.0, 0.95, 0.0)
-	rig.add_child(body)
-	var coat := _cyl(0.29, 0.47, 1.04, coat_mat, Vector3.ZERO)
-	body.add_child(coat)
-	guard_body_meshes.append(coat)
-	var shoulders := _box(Vector3(0.72, 0.20, 0.36), guard_base_mat, Vector3(0.0, 0.53, 0.0))
-	body.add_child(shoulders)
-	guard_body_meshes.append(shoulders)
-
-	var head := Node3D.new()
-	head.name = "Head"
-	head.position = Vector3(0.0, 0.63, 0.0)
-	body.add_child(head)
-	head.add_child(_sphere(0.18, skin_mat, Vector3(0.0, 0.12, 0.0)))
-	# Chapéu de aba larga
-	head.add_child(_cyl(0.39, 0.39, 0.035, dark_mat, Vector3(0.0, 0.29, 0.0), 16))
-	head.add_child(_cyl(0.20, 0.24, 0.20, dark_mat, Vector3(0.0, 0.40, 0.0), 14))
-	# Olhos brilhantes
-	for sx in [-1.0, 1.0]:
-		head.add_child(_sphere(0.045, eye_mat, Vector3(0.072 * sx, 0.14, -0.155)))
-
-	var arms: Array = []
-	for sx in [-1.0, 1.0]:
-		var ap := Node3D.new()
-		ap.position = Vector3(0.40 * sx, 0.48, 0.0)
-		var arm_mi := _box(Vector3(0.13, 0.44, 0.14), guard_base_mat, Vector3(0.0, -0.22, 0.0))
-		ap.add_child(arm_mi)
-		ap.add_child(_sphere(0.075, skin_mat, Vector3(0.0, -0.47, 0.0)))
-		body.add_child(ap)
-		arms.append(ap)
-		guard_body_meshes.append(arm_mi)
-
-	var gl := _label3d("VIGIA", 40, 0.008, Color(1.0, 0.38, 0.32))
-	gl.position = Vector3(0.0, 2.42, 0.0)
-	guard_node.add_child(gl)
-
-	var indicator := _label3d("?", 96, 0.009, Color(1.0, 0.86, 0.35))
-	indicator.name = "GuardIndicator"
-	indicator.position = Vector3(0.0, 2.86, 0.0)
-	indicator.outline_size = 16
-	guard_node.add_child(indicator)
-
-	# Lanterna/farol segurada à frente
-	var lantern := Node3D.new()
-	lantern.name = "Lantern"
-	lantern.position = Vector3(0.46, 1.02, -0.36)
-	lantern.add_child(_box(Vector3(0.15, 0.04, 0.15), dark_mat, Vector3(0.0, 0.11, 0.0)))
-	lantern.add_child(_box(Vector3(0.13, 0.03, 0.13), dark_mat, Vector3(0.0, -0.11, 0.0)))
-	lantern.add_child(_box(Vector3(0.11, 0.16, 0.11), lamp_mat, Vector3.ZERO))
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			lantern.add_child(_box(Vector3(0.022, 0.22, 0.022), dark_mat, Vector3(0.066 * sx, 0.0, 0.066 * sz)))
-	guard_node.add_child(lantern)
-	guard_lamp_light = OmniLight3D.new()
-	guard_lamp_light.name = "LanternLight"
-	guard_lamp_light.light_color = Color(1.0, 0.78, 0.45)
-	guard_lamp_light.light_energy = 1.0
-	guard_lamp_light.omni_range = 5.0
-	guard_lamp_light.shadow_enabled = false
-	lantern.add_child(guard_lamp_light)
-
-	guard_light = SpotLight3D.new()
-	guard_light.position = Vector3(0.0, 1.55, -0.45)
-	guard_light.light_color = Color(0.82, 0.9, 1.0)
-	guard_light.light_energy = 2.6
-	guard_light.spot_range = 15.0
-	guard_light.spot_angle = 30.0
-	guard_light.spot_angle_attenuation = 0.8
-	guard_light.shadow_enabled = false
-	guard_node.add_child(guard_light)
-
-	guard_rig = {
-		"rig": rig, "body": body, "head": head, "coat": coat,
-		"arm_l": arms[0], "arm_r": arms[1], "leg_l": legs[0], "leg_r": legs[1],
-		"lantern": lantern, "indicator": indicator, "label": gl,
-	}
+	if camera != null:
+		viewmodel.setup(camera, local_pid)
 
 func _build_actors() -> void:
 	var root: Node3D = world["root"]
@@ -433,27 +199,34 @@ func _build_actors() -> void:
 	player_rigs.clear()
 	player_anims.clear()
 	for i in CFG.PLAYER_COUNT:
-		var node := Node3D.new()
-		node.name = "Player_%d" % i
-		node.visible = false
-		var figure := _build_player_character(i)
-		node.add_child(figure["rig"])
-		var lbl := _label3d("", 40, 0.008, CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()])
-		lbl.position = Vector3(0.0, 2.15, 0.0)
-		lbl.outline_size = 8
-		node.add_child(lbl)
-		root.add_child(node)
-		player_nodes.append(node)
-		player_labels.append(lbl)
-		player_mats.append(figure["mat"])
-		player_rigs.append(figure)
+		var rig: Node3D = CharacterRig.new()
+		rig.name = "Player_%d" % i
+		root.add_child(rig)
+		rig.setup("fugitive", CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()])
+		rig.visible = false
+		player_nodes.append(rig)
+		player_rigs.append(rig)
 		player_anims.append({
-			"yaw": 0.0, "phase": 0.0, "speed": 0.0, "last_x": 0.0, "last_z": 0.0, "last_valid": false,
-			"air": false, "air_w": 0.0, "crouch_w": 0.0, "stun_w": 0.0, "detain_w": 0.0, "land": 0.0,
+			"yaw": 0.0, "speed": 0.0, "last_x": 0.0, "last_z": 0.0, "last_valid": false,
+			"air": false, "label": "",
 		})
 
-	_build_guard_character()
+	guard_node = CharacterRig.new()
+	guard_node.name = "Guard"
 	root.add_child(guard_node)
+	guard_node.setup("guard", Color(0.16, 0.18, 0.26))
+	guard_node.set_label("VIGIA", Color(1.0, 0.38, 0.32))
+	guard_light = SpotLight3D.new()
+	guard_light.position = Vector3(0.0, 1.55, -0.45)
+	guard_light.light_color = Color(0.82, 0.9, 1.0)
+	guard_light.light_energy = 2.6
+	guard_light.spot_range = 15.0
+	guard_light.spot_angle = 30.0
+	guard_light.spot_angle_attenuation = 0.8
+	guard_light.shadow_enabled = false
+	guard_node.add_child(guard_light)
+	guard_rig = guard_node
+	guard_anim = {"yaw": 0.0, "speed": 0.0, "last_x": 0.0, "last_z": 0.0, "last_valid": false, "indicator": ""}
 
 	# Materiais de itens
 	var m_crow := StandardMaterial3D.new()
@@ -850,7 +623,7 @@ func _process_events(events: Array) -> void:
 					sfx.play_at("throw_fly", pos, -4.0, 1.2)
 			"door":
 				sfx.play_at("door", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), -3.0)
-				if int(e.get("by", -1)) == local_pid and vm_item_key == "key":
+				if int(e.get("by", -1)) == local_pid and _selected_item() == "key":
 					_vm_play("door")
 			"door_force":
 				sfx.play_at("door_force", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
@@ -868,9 +641,18 @@ func _process_events(events: Array) -> void:
 				if int(e.get("pid", -1)) == local_pid:
 					sfx.play_ui("throw_fly", -8.0)
 					_vm_play("throw")
+			"jump":
+				if int(e.get("pid", -1)) == local_pid:
+					sfx.play_ui("jump", -9.0)
+				else:
+					sfx.play_at("jump", sim_pos_or_zero(e, "pos"), -10.0)
 			"land":
+				var land_pos := sim_pos_or_zero(e, "pos")
 				if int(e.get("pid", -1)) == local_pid:
 					_land_dip = maxf(_land_dip, clampf(absf(float(e.get("vy", 0.0))) / CFG.JUMP_SPEED, 0.35, 1.0))
+					sfx.play_ui("land", -6.0)
+				else:
+					sfx.play_at("land", land_pos, -7.0)
 			"pickup":
 				if int(e.get("pid", -1)) == local_pid:
 					sfx.play_ui("pickup", -5.0)
@@ -976,12 +758,11 @@ func _update_visuals(delta: float) -> void:
 	var dt := maxf(delta, 0.0001)
 	for i in snap.get("players", []).size():
 		var ps: Dictionary = snap["players"][i]
-		var node: Node3D = player_nodes[i]
-		var fig: Dictionary = player_rigs[i]
+		var rig: Node3D = player_rigs[i]
 		var a: Dictionary = player_anims[i]
 		var is_local := int(ps["id"]) == local_pid
 		var visible_now: bool = (ps["mode"] == "free" or ps["mode"] == "detained") and not bool(ps["hid"]) and not is_local
-		node.visible = visible_now
+		rig.visible = visible_now
 		var air := bool(ps.get("air", false))
 		if not visible_now:
 			a["last_valid"] = false
@@ -1003,111 +784,43 @@ func _update_visuals(delta: float) -> void:
 		a["last_x"] = px
 		a["last_z"] = pz
 		a["last_valid"] = true
-		if bool(a["air"]) and not air:
-			a["land"] = 1.0
 		a["air"] = air
-		a["land"] = maxf(0.0, float(a["land"]) - delta * 5.0)
 		var dyaw := wrapf(target_yaw - float(a["yaw"]), -PI, PI)
 		a["yaw"] = wrapf(float(a["yaw"]) + dyaw * minf(1.0, delta * 12.0), -PI, PI)
-		var is_crouching: bool = bool(ps["crouch"]) and ps["mode"] == "free" and not air
-		a["crouch_w"] = lerpf(float(a["crouch_w"]), 1.0 if is_crouching else 0.0, minf(1.0, delta * 10.0))
-		a["air_w"] = lerpf(float(a["air_w"]), 1.0 if air else 0.0, minf(1.0, delta * 11.0))
-		a["stun_w"] = lerpf(float(a["stun_w"]), 1.0 if bool(ps["stun"]) else 0.0, minf(1.0, delta * 9.0))
-		a["detain_w"] = lerpf(float(a["detain_w"]), 1.0 if ps["mode"] == "detained" else 0.0, minf(1.0, delta * 9.0))
-		node.position = Vector3(px, py, pz)
-		node.rotation.y = float(a["yaw"])
-		var mat: StandardMaterial3D = player_mats[i]
+		rig.position = Vector3(px, py, pz)
+		rig.rotation.y = float(a["yaw"])
+		rig.set_state({
+			"speed": float(a["speed"]),
+			"run": bool(ps.get("run", false)) or float(a["speed"]) > 3.9,
+			"crouch": bool(ps["crouch"]) and ps["mode"] == "free" and not air,
+			"air": air,
+			"vy": float(ps.get("vy", 0.0)),
+			"stunned": bool(ps["stun"]),
+			"detained": ps["mode"] == "detained",
+			"hidden": bool(ps["hid"]),
+		})
+		rig.update(delta)
 		var base: Color = CFG.PLAYER_COLORS[int(ps["id"]) % CFG.PLAYER_COLORS.size()]
-		if bool(ps["stun"]):
-			mat.albedo_color = Color(0.72, 0.72, 0.78)
-		elif bool(ps["slow"]):
-			mat.albedo_color = base.darkened(0.35)
-		else:
-			mat.albedo_color = base
-		_animate_player(fig, a, delta, t, i)
-		var lbl: Label3D = player_labels[i]
-		if ps["mode"] == "detained":
-			lbl.text = "%s · DETIDO" % str(ps["name"])
-			lbl.modulate = Color(1.0, 0.55, 0.3)
-		else:
-			lbl.text = str(ps["name"])
-			lbl.modulate = base
+		var label_text := "%s · DETIDO" % str(ps["name"]) if ps["mode"] == "detained" else str(ps["name"])
+		if label_text != str(a["label"]):
+			a["label"] = label_text
+			rig.set_label(label_text, Color(1.0, 0.55, 0.3) if ps["mode"] == "detained" else base)
 	# Vigia
 	var g: Dictionary = snap.get("guard", {})
-	if not g.is_empty() and not guard_rig.is_empty():
+	if not g.is_empty() and guard_rig != null:
 		_update_guard_visual(g, delta, t)
-
-## Animação procedural dos fugitivos: idle (respiração), andar/correr, agachar,
-## pulo (pernas dobradas), pouso (squash), atordoado (oscila) e detido (cabisbaixo).
-func _animate_player(rig: Dictionary, a: Dictionary, delta: float, t: float, idx: int) -> void:
-	var speed := float(a["speed"])
-	var moving := clampf(speed / 1.0, 0.0, 1.0)
-	var run_f := clampf((speed - 3.9) / 1.4, 0.0, 1.0)
-	var airw := float(a["air_w"])
-	var crouch := float(a["crouch_w"])
-	var stun := float(a["stun_w"])
-	var det := float(a["detain_w"])
-	var land := float(a["land"])
-	if speed > 0.25 and airw < 0.5:
-		a["phase"] = float(a["phase"]) + delta * (5.0 + speed * 1.75)
-	var phase := float(a["phase"])
-	var idle := (1.0 - moving) * (1.0 - airw) * (1.0 - det)
-	var breath := sin(t * 2.0 + idx * 1.7)
-
-	# Pernas
-	var amp := lerpf(0.42, 0.78, run_f) * moving * (1.0 - crouch * 0.4) * (1.0 - det)
-	var leg_l_x := sin(phase) * amp
-	var leg_r_x := -sin(phase) * amp
-	var leg_sy := 1.0 - 0.42 * crouch
-	leg_l_x = lerpf(leg_l_x, 0.62, airw)
-	leg_r_x = lerpf(leg_r_x, 0.28, airw)
-	leg_sy = lerpf(leg_sy, 0.78, airw)
-	leg_sy = lerpf(leg_sy, 0.94, det)
-	leg_l_x *= (1.0 - det)
-	leg_r_x *= (1.0 - det)
-	var leg_l: Node3D = rig["leg_l"]
-	var leg_r: Node3D = rig["leg_r"]
-	leg_l.rotation.x = leg_l_x
-	leg_r.rotation.x = leg_r_x
-	leg_l.scale.y = leg_sy
-	leg_r.scale.y = leg_sy
-
-	# Tronco
-	var body: Node3D = rig["body"]
-	body.rotation.x = -0.38 * crouch - 0.14 * run_f * moving - 0.34 * det - 0.05 * airw + 0.015 * breath * idle
-	body.rotation.y = sin(phase) * 0.09 * moving * (1.0 - det)
-	var torso: MeshInstance3D = rig["torso"]
-	torso.scale = Vector3(1.0 + 0.010 * breath * idle, 1.0 + 0.028 * breath * idle, 1.0)
-
-	# Cabeça
-	var head: Node3D = rig["head"]
-	head.rotation.x = 0.16 * crouch - 0.52 * det - 0.08 * airw + 0.03 * sin(t * 1.3 + idx * 2.0) * idle
-	head.rotation.y = sin(t * 0.7 + idx * 2.1) * 0.22 * idle - sin(phase) * 0.05 * moving
-	head.rotation.z = 0.25 * stun * sin(t * 9.0 + idx * 1.4)
-
-	# Braços
-	var arm_amp := lerpf(0.38, 0.72, run_f) * moving * (1.0 - det)
-	var al := -sin(phase) * arm_amp + 0.05 * sin(t * 1.8 + idx) * idle
-	var ar := sin(phase) * arm_amp + 0.05 * sin(t * 1.8 + idx + 1.0) * idle
-	al += 0.35 * crouch
-	ar += 0.35 * crouch
-	al = lerpf(al, -0.55, airw)
-	ar = lerpf(ar, -0.55, airw)
-	al = lerpf(al, 0.22 + 0.10 * sin(t * 7.0 + idx), stun)
-	ar = lerpf(ar, 0.22 + 0.10 * sin(t * 7.0 + idx + 1.0), stun)
-	var arm_out := 0.07 + 0.14 * crouch + 0.48 * airw + 0.06 * det
-	var arm_l: Node3D = rig["arm_l"]
-	var arm_r: Node3D = rig["arm_r"]
-	arm_l.rotation = Vector3(al, 0.0, -arm_out)
-	arm_r.rotation = Vector3(ar, 0.0, arm_out)
-
-	# Raiz: respiração/balanço, agachar, pouso (squash) e oscilação do atordoado
-	var rig_node: Node3D = rig["rig"]
-	var bob := absf(sin(phase)) * (0.03 + 0.03 * run_f) * moving * (1.0 - airw)
-	rig_node.position.y = bob - 0.35 * crouch - 0.10 * det - 0.05 * land
-	rig_node.scale = Vector3(1.0 + 0.10 * land, 1.0 - 0.17 * land, 1.0 + 0.10 * land)
-	rig_node.rotation.x = 0.07 * stun * sin(t * 6.7 + idx * 0.8)
-	rig_node.rotation.z = 0.16 * stun * sin(t * 8.5 + idx * 1.3)
+		# Áudio reativo: tensão + batimento pela proximidade do vigia.
+		var lp := _local_player()
+		if sfx != null:
+			if lp.is_empty() or lp["mode"] == "escaped":
+				sfx.set_guard_proximity(-1.0, false)
+				sfx.set_tension(false)
+			else:
+				var gst := str(g.get("state", ""))
+				var chasing := gst == "chase" or gst == "capture"
+				var gd := Geom.dxz(Vector3(float(lp["x"]), 0.0, float(lp["z"])), Vector3(float(g["x"]), 0.0, float(g["z"])))
+				sfx.set_guard_proximity(gd, chasing)
+				sfx.set_tension(chasing or gst == "investigate" or gst == "search")
 
 func _update_guard_visual(g: Dictionary, delta: float, t: float) -> void:
 	var gx := float(g["x"])
@@ -1127,79 +840,41 @@ func _update_guard_visual(g: Dictionary, delta: float, t: float) -> void:
 	guard_node.position = Vector3(gx, 0.0, gz)
 	guard_node.rotation.y = float(a["yaw"])
 	var gstun := bool(g["stun"])
-	a["stun_w"] = lerpf(float(a["stun_w"]), 1.0 if gstun else 0.0, minf(1.0, delta * 9.0))
-	var stun := float(a["stun_w"])
-	guard_light.visible = not gstun
-	guard_lamp_light.light_energy = (0.9 + 0.12 * sin(t * 6.5)) * (0.25 if gstun else 1.0)
-	guard_light.light_energy = 2.2 if bool(g["imm"]) else 2.6
-	var gmat: Material = guard_stun_mat if gstun else guard_base_mat
-	for m in guard_body_meshes:
-		(m as MeshInstance3D).material_override = gmat
-
-	# Indicador de estado acima da cabeça: ? (patrulha/investigação) e ! (perseguição)
+	if guard_light != null:
+		guard_light.visible = not gstun
+		guard_light.light_energy = 2.2 if bool(g["imm"]) else 2.6
 	var gstate := str(g["state"])
 	var ind := "!" if (gstate == "chase" or gstate == "capture") else "?"
 	if ind != str(a["indicator"]):
 		a["indicator"] = ind
-		a["pop"] = 1.0
-	a["pop"] = maxf(0.0, float(a["pop"]) - delta * 4.0)
-	var pop := float(a["pop"])
-	var indicator: Label3D = guard_rig["indicator"]
-	indicator.text = ind
-	indicator.modulate = Color(1.0, 0.30, 0.24) if ind == "!" else Color(1.0, 0.86, 0.35)
-	indicator.position = Vector3(0.0, 2.86 + 0.07 * sin(t * 4.0) + 0.14 * pop, 0.0)
-	indicator.scale = Vector3.ONE * (1.0 + 0.5 * pop)
-
-	# Ciclo de caminhada do vigia
-	var speed := float(a["speed"])
-	var moving := clampf(speed / 0.7, 0.0, 1.0) * (1.0 - stun * 0.7)
-	if speed > 0.15:
-		a["phase"] = float(a["phase"]) + delta * (4.2 + speed * 1.9)
-	var phase := float(a["phase"])
-	var amp := 0.42 * moving
-	var leg_l: Node3D = guard_rig["leg_l"]
-	var leg_r: Node3D = guard_rig["leg_r"]
-	leg_l.rotation.x = sin(phase) * amp
-	leg_r.rotation.x = -sin(phase) * amp
-	var body: Node3D = guard_rig["body"]
-	body.rotation.x = -0.07 * moving + 0.22 * stun
-	body.rotation.z = sin(phase) * 0.04 * moving + 0.05 * stun * sin(t * 8.0)
-	var head: Node3D = guard_rig["head"]
-	head.rotation.y = sin(t * 0.85) * 0.32 * (1.0 - moving * 0.75)
-	head.rotation.x = 0.35 * stun
-	var arm_l: Node3D = guard_rig["arm_l"]
-	var arm_r: Node3D = guard_rig["arm_r"]
-	arm_l.rotation = Vector3(-sin(phase) * 0.45 * moving + 0.08 * sin(t * 1.5) + 0.35 * stun, 0.0, -0.09 - 0.25 * stun)
-	arm_r.rotation = Vector3(0.95 + sin(phase) * 0.06 * moving - 0.25 * stun, 0.0, 0.12 + 0.2 * stun)
-	var lantern: Node3D = guard_rig["lantern"]
-	lantern.rotation = Vector3(0.10 + sin(phase) * 0.16 * moving + 0.1 * stun, 0.0, sin(t * 2.0) * 0.05)
-	var rig_node: Node3D = guard_rig["rig"]
-	rig_node.position.y = absf(sin(phase)) * 0.032 * moving - 0.05 * stun
-	rig_node.rotation.z = 0.10 * stun * sin(t * 7.0)
-	var coat: MeshInstance3D = guard_rig["coat"]
-	coat.scale = Vector3(1.0 + 0.03 * sin(phase * 2.0) * moving, 1.0, 1.0 + 0.03 * cos(phase * 2.0) * moving)
+		guard_rig.set_indicator(ind, Color(1.0, 0.30, 0.24) if ind == "!" else Color(1.0, 0.86, 0.35))
+		if ind == "!" and sfx != null:
+			sfx.play_ui("alert", -4.0)
+	guard_rig.set_state({
+		"speed": float(a["speed"]),
+		"run": gstate == "chase",
+		"stunned": gstun,
+		"guard_state": gstate,
+	})
+	guard_rig.update(delta)
 
 # ---------------------------------------------------------------------------
 # Viewmodel em primeira pessoa
 # ---------------------------------------------------------------------------
 
-func _vm_len(action: String) -> float:
-	match action:
-		"swing": return 0.5
-		"throw": return 0.45
-		"door": return 0.6
-	return 0.4
-
 func _vm_play(action: String) -> void:
-	if viewmodel == null:
-		return
-	if _time - _vm_last_start < 0.12:
-		return
-	_vm_last_start = _time
-	vm_action = action
-	vm_t = 0.0
+	if viewmodel != null:
+		viewmodel.play(action)
 
-## Reação imediata ao input local de uso, escolhendo a animação pelo item selecionado.
+func _selected_item() -> String:
+	var me := _local_player()
+	if me.is_empty():
+		return ""
+	var inv: Array = me.get("inv", [])
+	if inv.is_empty():
+		return ""
+	return str(inv[clampi(int(me.get("sel", 0)), 0, inv.size() - 1)])
+
 func _trigger_viewmodel_use() -> void:
 	var me := _local_player()
 	if me.is_empty():
@@ -1213,91 +888,28 @@ func _trigger_viewmodel_use() -> void:
 		"bottle": _vm_play("throw")
 		"key": _vm_play("door")
 
+var _vm_pid := -1
+
 func _update_viewmodel(delta: float, me: Dictionary) -> void:
 	if viewmodel == null:
 		return
-	if me.is_empty() or me["mode"] != "free" or bool(me["hid"]):
-		viewmodel.visible = false
-		return
-	viewmodel.visible = true
-	vm_parts["sleeve_mat"].albedo_color = CFG.PLAYER_COLORS[local_pid % CFG.PLAYER_COLORS.size()]
-	# Item selecionado vem do snapshot (inventário + seleção do jogador local).
-	var inv: Array = me.get("inv", [])
-	var want := ""
-	if not inv.is_empty():
-		want = str(inv[clampi(int(me.get("sel", 0)), 0, inv.size() - 1)])
-	var items: Dictionary = vm_parts["items"]
-	var keep_throwing: bool = vm_action == "throw" and vm_t < 0.28 and vm_item_key == "bottle"
-	if want != vm_item_key and not keep_throwing:
-		vm_item_key = want
-		vm_swap = 1.0
-	if not keep_throwing:
-		for k in items.keys():
-			(items[k] as Node3D).visible = (k == vm_item_key)
-	vm_swap = maxf(0.0, vm_swap - delta * 5.0)
-	if vm_action != "":
-		vm_t += delta
-		if vm_t >= _vm_len(vm_action):
-			vm_action = ""
-			vm_t = 0.0
-
-	# Balanço base (andar/correr) + respiração + queda/aterrissagem
-	var bob_amp := _cam_bob_amp
-	var run_f := clampf((_cam_speed - 3.9) / 1.3, 0.0, 1.0)
-	var airw := 1.0 if bool(me.get("air", false)) else 0.0
-	var sway: Node3D = vm_parts["sway"]
-	var bob_x := cos(_cam_bob_phase) * 0.020 * bob_amp * (1.0 + 0.6 * run_f)
-	var bob_y := absf(sin(_cam_bob_phase)) * 0.018 * bob_amp * (1.0 + 0.7 * run_f)
-	bob_y += sin(_time * 1.9) * 0.005
-	sway.position = Vector3(bob_x, bob_y + 0.05 * airw - 0.12 * vm_swap, 0.0)
-	sway.rotation = Vector3(0.0, 0.0, bob_x * 0.9)
-
-	var arm_l: Node3D = vm_parts["arm_l"]
-	var arm_r: Node3D = vm_parts["arm_r"]
-	var ip: Node3D = vm_parts["item_pivot"]
-	arm_l.position = vm_parts["arm_l_pos"]
-	arm_r.position = vm_parts["arm_r_pos"]
-	arm_l.rotation = vm_parts["arm_l_rot"]
-	arm_r.rotation = vm_parts["arm_r_rot"]
-	var ppos: Vector3 = vm_parts["item_pos"]
-	var prot: Vector3 = vm_parts["item_rot"]
-	var arm_off := 0.0
-	var arm_push := 0.0
-	if vm_action == "swing":
-		var p := clampf(vm_t / _vm_len("swing"), 0.0, 1.0)
-		var w := 0.0
-		if p < 0.28:
-			w = smoothstep(0.0, 1.0, p / 0.28)
-		elif p < 0.48:
-			w = lerpf(1.0, -1.0, (p - 0.28) / 0.20)
-		else:
-			w = lerpf(-1.0, 0.0, (p - 0.48) / 0.52)
-		prot.z += w * 1.15
-		prot.x += w * 0.55
-		prot.y += w * 0.35
-		ppos.z -= maxf(0.0, -w) * 0.22
-		ppos.y += maxf(0.0, w) * 0.05
-		arm_off = w * 0.35
-		arm_push = maxf(0.0, -w) * 0.12
-	elif vm_action == "throw":
-		var k := smoothstep(0.0, 0.55, clampf(vm_t / _vm_len("throw"), 0.0, 1.0))
-		ppos.y += k * 0.24
-		ppos.z -= k * 0.55
-		prot.x -= k * 0.75
-		arm_off = k * 0.85
-		arm_push = k * 0.10
-	elif vm_action == "door":
-		var p := clampf(vm_t / _vm_len("door"), 0.0, 1.0)
-		var k := sin(p * PI)
-		prot.z += sin(p * PI * 2.0) * (1.0 - p * 0.4) * 0.85
-		prot.x += k * 0.22
-		ppos.z -= k * 0.12
-		ppos.x -= k * 0.05
-		arm_off = k * 0.25
-	ip.position = ppos
-	ip.rotation = prot
-	arm_r.rotation.x -= arm_off + arm_push * 0.4
-	arm_l.rotation.x -= arm_off * 0.45 + arm_push * 0.3
+	if _vm_pid != local_pid:
+		_vm_pid = local_pid
+		viewmodel.setup(camera, local_pid)
+	var vis: bool = not me.is_empty() and me["mode"] == "free" and not bool(me["hid"])
+	var item := ""
+	if vis:
+		var inv: Array = me.get("inv", [])
+		if not inv.is_empty():
+			item = str(inv[clampi(int(me.get("sel", 0)), 0, inv.size() - 1)])
+	viewmodel.set_state({
+		"visible": vis,
+		"item": item,
+		"crouch": bool(me.get("crouch", false)),
+		"speed": _cam_speed,
+		"air": bool(me.get("air", false)),
+	})
+	viewmodel.update(delta)
 
 func _update_camera(delta: float) -> void:
 	var me := _local_player()

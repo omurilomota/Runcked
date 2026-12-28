@@ -1,47 +1,108 @@
 extends CanvasLayer
-## HUD da partida: tempo, placar, inventário, prompt de interação,
-## mensagens, menu de pausa e tela de resultado.
+## HUD da partida "Perímetro Noturno": tempo, placar individual, mira, prompt
+## de interação, inventário, fôlego, toasts, feed de eventos, pausa, resultado,
+## conexão e sala de espera. Funciona com snapshots do offline e do online.
 
 signal resume_requested
 signal exit_requested
 signal restart_requested
 signal start_requested
 
-const Ui = preload("res://scripts/ui/ui_theme.gd")
+const D = preload("res://scripts/ui/design.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
+const W = preload("res://scripts/ui/hud_widgets.gd")
 
 var _root: Control
-var _timer_label: Label
-var _net_label: Label
-var _board_names: Array = []
-var _board_status: Array = []
-var _escaped_label: Label
-var _fps_label: Label
-var _crosshair: ColorRect
-var _prompt_label: Label
-var _status_label: Label
-var _progress: ProgressBar
-var _progress_label: Label
-var _alert_label: Label
-var _alert_time := 0.0
-var _toasts_box: VBoxContainer
-var _toasts: Array = []
-var _inv_slots: Array = []
-var _inv_names: Array = []
-var _inv_icons: Array = []
-var _icon_cache: Dictionary = {}
-var _stamina_bar: ProgressBar
-var _stamina_label: Label
-var _stamina_fill: StyleBoxFlat
-var _stamina_fill_low: StyleBoxFlat
-var _stamina_low := false
-var _hints_label: Label
-var _flash: ColorRect
+var _hud_root: Control
 var _dark: ColorRect
+var _flash: ColorRect
 var _flash_alpha := 0.0
 var _flash_color := Color(0.9, 0.15, 0.15)
+var _time := 0.0
+var _show_fps := false
+var _font_regular: Font
+var _font_semibold: Font
 
+# Topo
+var _timer_label: Label
+var _timer_sb: StyleBoxFlat
+var _timer_low := false
+var _time_bar
+var _escaped_label: Label
+var _board_rows: Array = []
+var _net_pill: PanelContainer
+var _net_dot: ColorRect
+var _net_label: Label
+var _fps_label: Label
+
+# Centro
+var _reticle
+var _prompt_wrap: CenterContainer
+var _prompt_card: PanelContainer
+var _prompt_hb: HBoxContainer
+var _prompt_key: PanelContainer
+var _prompt_key_lbl: Label
+var _prompt_icon
+var _prompt_text: Label
+var _chips_wrap: CenterContainer
+var _chips_box: HBoxContainer
+var _chips_sig := ""
+
+# Extração
+var _extract_wrap: CenterContainer
+var _extract_pct: Label
+var _extract_bar
+
+# Inventário e fôlego
+var _inv_bar: HBoxContainer
+var _inv_slots: Array = []
+var _icon_cache: Dictionary = {}
+var _stamina_bar
+var _stamina_label: Label
+var _stamina_pct: Label
+var _stamina_val := 1.0
+var _stamina_low := false
+var _hints_label: Label
+var _hints_panel: PanelContainer
+
+# Aviso do vigia
+var _guard_strip: PanelContainer
+var _guard_sb: StyleBoxFlat
+var _guard_arrow
+var _guard_label: Label
+var _guard_sub: Label
+var _guard_wanted := false
+var _guard_chasing := false
+var _guard_state := ""
+
+# Alertas, toasts e feed
+var _overlay_col: VBoxContainer
+var _alert_banner: PanelContainer
+var _alert_sb: StyleBoxFlat
+var _alert_icon
+var _alert_label: Label
+var _alert_time := 0.0
+var _alert_tween: Tween
+var _toasts_box: VBoxContainer
+var _toasts: Array = []
+var _feed_box: VBoxContainer
+var _feed_items: Array = []
+
+# Estatísticas acompanhadas nos snapshots
+var _local_pid := 0
+var _prev_modes: Dictionary = {}
+var _captures: Dictionary = {}
+var _escape_order: Array = []
+var _prev_guard_stun := false
+var _prev_players: Array = []
+var _last_left := 0.0
+var _last_t := 0.0
+var _last_winner := -1
+var _last_finished := false
+
+# Pausa
 var _pause_panel: Control
+var _pause_tag: Label
 var _pause_title: Label
 var _pause_hint: Label
 var _pause_btn_resume: Button
@@ -49,392 +110,586 @@ var _sens_slider: HSlider
 var _sens_value: Label
 var _fullscreen_check: Button
 var _pause_btn_exit: Button
+var _pause_foot_label: Label
 
+# Resultado
 var _result_panel: Control
+var _result_tag: Label
 var _result_title: Label
 var _result_sub: Label
 var _result_score: Label
+var _result_stats_wrap: HBoxContainer
+var _stat_time: Label
+var _stat_caps: Label
+var _stat_escaped: Label
+var _result_rank_wrap: VBoxContainer
+var _result_rank_box: VBoxContainer
 var _result_btn_again: Button
 var _result_btn_menu: Button
 
+# Conexão
 var _connect_panel: Control
+var _connect_spinner
+var _connect_heading: Label
 var _connect_label: Label
 var _connect_btn: Button
 
-var _top_bar: HBoxContainer
-var _inv_bar: HBoxContainer
+# Sala de espera
 var _lobby_panel: Control
 var _lobby_hint: Label
 var _lobby_slots_box: VBoxContainer
+var _lobby_btns: HBoxContainer
 var _lobby_status: Label
 var _lobby_btn_start: Button
 var _lobby_btn_leave: Button
-
-var _slot_style_normal: StyleBoxFlat
-var _slot_style_selected: StyleBoxFlat
-var _show_fps := false
+var _lobby_net_label: Label
+var _lobby_net_dot: ColorRect
 
 func _ready() -> void:
 	layer = 10
 	_show_fps = bool(Settings.show_fps)
 	_build()
+	set_process(true)
+
+# ---------------------------------------------------------------------------
+# Construção
+# ---------------------------------------------------------------------------
 
 func _build() -> void:
+	_font_regular = D.font_regular()
+	_font_semibold = D.font_semibold()
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.theme = Ui.make_theme()
 	add_child(_root)
 
-	# Overlays de tela cheia (atrás dos textos)
 	_dark = ColorRect.new()
 	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dark.color = Color(0.0, 0.0, 0.0, 0.0)
+	_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.0)
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_dark)
+
+	_hud_root = Control.new()
+	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hud_root)
+
+	_build_net()
+	_build_top()
+	_build_reticle()
+	_build_prompt()
+	_build_chips()
+	_build_extract()
+	_build_inventory()
+	_build_hints()
+	_build_overlay_column()
+	_build_feed()
+
 	_flash = ColorRect.new()
 	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_flash.color = Color(0.9, 0.15, 0.15, 0.0)
+	_flash.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, 0.0)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_flash)
-
-	# ---------------- Topo: placar ----------------
-	_top_bar = HBoxContainer.new()
-	_top_bar.anchor_left = 0.5
-	_top_bar.anchor_right = 0.5
-	_top_bar.offset_left = -460
-	_top_bar.offset_right = 460
-	_top_bar.offset_top = 10
-	_top_bar.offset_bottom = 64
-	_top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_top_bar.add_theme_constant_override("separation", 12)
-	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_top_bar)
-
-	var card_board := PanelContainer.new()
-	card_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var board_v := VBoxContainer.new()
-	board_v.add_theme_constant_override("separation", 2)
-	card_board.add_child(board_v)
-	for i in CFG.PLAYER_COUNT:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var dot := ColorRect.new()
-		dot.color = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
-		dot.custom_minimum_size = Vector2(10, 10)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(dot)
-		var nm_lbl := Ui.label("Fugitivo %d" % (i + 1), 15, Ui.COL_TEXT)
-		nm_lbl.custom_minimum_size = Vector2(120, 0)
-		nm_lbl.clip_text = true
-		row.add_child(nm_lbl)
-		var st_lbl := Ui.label("", 12, Ui.COL_MUTED)
-		st_lbl.custom_minimum_size = Vector2(66, 0)
-		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(st_lbl)
-		board_v.add_child(row)
-		_board_names.append(nm_lbl)
-		_board_status.append(st_lbl)
-	_top_bar.add_child(card_board)
-
-	var card_t := PanelContainer.new()
-	card_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 0)
-	var tl := Ui.label("TEMPO", 11, Ui.COL_MUTED)
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tv.add_child(tl)
-	_timer_label = Ui.label("08:00", 30, Ui.COL_TEXT)
-	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_label.custom_minimum_size = Vector2(120, 0)
-	tv.add_child(_timer_label)
-	card_t.add_child(tv)
-	_top_bar.add_child(card_t)
-
-	var card_r := PanelContainer.new()
-	card_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 0)
-	var rl := Ui.label("MODO", 11, Ui.COL_MUTED)
-	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(rl)
-	var rv2 := Ui.label("CADA UM POR SI", 13, Ui.COL_ACCENT)
-	rv2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(rv2)
-	_escaped_label = Ui.label("0 já escaparam", 12, Ui.COL_MUTED)
-	_escaped_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rv.add_child(_escaped_label)
-	card_r.add_child(rv)
-	_top_bar.add_child(card_r)
-
-	_net_label = Ui.label("OFFLINE · BOTS", 13, Ui.COL_MUTED)
-	_net_label.position = Vector2(16, 14)
-	_root.add_child(_net_label)
-
-	_fps_label = Ui.label("", 13, Ui.COL_MUTED)
-	_fps_label.anchor_left = 1.0
-	_fps_label.anchor_right = 1.0
-	_fps_label.offset_left = -140
-	_fps_label.offset_right = -14
-	_fps_label.offset_top = 14
-	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_root.add_child(_fps_label)
-
-	# ---------------- Mira ----------------
-	_crosshair = ColorRect.new()
-	_crosshair.color = Color(1, 1, 1, 0.8)
-	_crosshair.anchor_left = 0.5
-	_crosshair.anchor_right = 0.5
-	_crosshair.anchor_top = 0.5
-	_crosshair.anchor_bottom = 0.5
-	_crosshair.offset_left = -2
-	_crosshair.offset_right = 2
-	_crosshair.offset_top = -2
-	_crosshair.offset_bottom = 2
-	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_crosshair)
-
-	# ---------------- Alertas e toasts ----------------
-	_alert_label = Ui.label("", 30, Ui.COL_ACCENT)
-	_alert_label.anchor_left = 0.5
-	_alert_label.anchor_right = 0.5
-	_alert_label.offset_left = -500
-	_alert_label.offset_right = 500
-	_alert_label.offset_top = 84
-	_alert_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_alert_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_alert_label.add_theme_constant_override("outline_size", 8)
-	_alert_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_alert_label)
-
-	_toasts_box = VBoxContainer.new()
-	_toasts_box.anchor_left = 0.5
-	_toasts_box.anchor_right = 0.5
-	_toasts_box.offset_left = -360
-	_toasts_box.offset_right = 360
-	_toasts_box.offset_top = 132
-	_toasts_box.add_theme_constant_override("separation", 4)
-	_toasts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_toasts_box)
-
-	# ---------------- Centro: status, prompt, progresso ----------------
-	_status_label = Ui.label("", 22, Ui.COL_ACCENT)
-	_status_label.anchor_left = 0.5
-	_status_label.anchor_right = 0.5
-	_status_label.anchor_top = 0.5
-	_status_label.anchor_bottom = 0.5
-	_status_label.offset_left = -420
-	_status_label.offset_right = 420
-	_status_label.offset_top = 26
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_status_label.add_theme_constant_override("outline_size", 8)
-	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_status_label)
-
-	_prompt_label = Ui.label("", 22, Ui.COL_TEXT)
-	_prompt_label.anchor_left = 0.5
-	_prompt_label.anchor_right = 0.5
-	_prompt_label.anchor_top = 0.5
-	_prompt_label.anchor_bottom = 0.5
-	_prompt_label.offset_left = -440
-	_prompt_label.offset_right = 440
-	_prompt_label.offset_top = 62
-	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_prompt_label.add_theme_constant_override("outline_size", 8)
-	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_prompt_label)
-
-	_progress = ProgressBar.new()
-	_progress.anchor_left = 0.5
-	_progress.anchor_right = 0.5
-	_progress.anchor_top = 1.0
-	_progress.anchor_bottom = 1.0
-	_progress.offset_left = -170
-	_progress.offset_right = 170
-	_progress.offset_top = -156
-	_progress.offset_bottom = -134
-	_progress.min_value = 0.0
-	_progress.max_value = 1.0
-	_progress.show_percentage = false
-	_progress.visible = false
-	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_progress)
-
-	_progress_label = Ui.label("", 15, Ui.COL_TEXT)
-	_progress_label.anchor_left = 0.5
-	_progress_label.anchor_right = 0.5
-	_progress_label.anchor_top = 1.0
-	_progress_label.anchor_bottom = 1.0
-	_progress_label.offset_left = -220
-	_progress_label.offset_right = 220
-	_progress_label.offset_top = -182
-	_progress_label.offset_bottom = -158
-	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_progress_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_progress_label.add_theme_constant_override("outline_size", 6)
-	_progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_progress_label)
-
-	# ---------------- Inventário ----------------
-	_slot_style_normal = StyleBoxFlat.new()
-	_slot_style_normal.bg_color = Color(0.06, 0.075, 0.11, 0.86)
-	_slot_style_normal.border_color = Color(0.22, 0.26, 0.34)
-	_slot_style_normal.set_border_width_all(1)
-	_slot_style_normal.set_corner_radius_all(6)
-	_slot_style_normal.content_margin_left = 10
-	_slot_style_normal.content_margin_right = 10
-	_slot_style_normal.content_margin_top = 5
-	_slot_style_normal.content_margin_bottom = 5
-	_slot_style_selected = _slot_style_normal.duplicate()
-	_slot_style_selected.border_color = Ui.COL_ACCENT
-	_slot_style_selected.set_border_width_all(2)
-	_slot_style_selected.bg_color = Color(0.14, 0.11, 0.07, 0.9)
-
-	_stamina_fill = StyleBoxFlat.new()
-	_stamina_fill.bg_color = Ui.COL_ACCENT
-	_stamina_fill.set_corner_radius_all(4)
-	_stamina_fill_low = StyleBoxFlat.new()
-	_stamina_fill_low.bg_color = Ui.COL_DANGER
-	_stamina_fill_low.set_corner_radius_all(4)
-
-	_stamina_label = Ui.label("FÔLEGO", 11, Ui.COL_MUTED)
-	_stamina_label.anchor_left = 0.0
-	_stamina_label.anchor_top = 1.0
-	_stamina_label.anchor_bottom = 1.0
-	_stamina_label.offset_left = 16
-	_stamina_label.offset_top = -122
-	_stamina_label.offset_bottom = -104
-	_stamina_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_stamina_label)
-
-	_stamina_bar = ProgressBar.new()
-	_stamina_bar.anchor_left = 0.0
-	_stamina_bar.anchor_top = 1.0
-	_stamina_bar.anchor_bottom = 1.0
-	_stamina_bar.offset_left = 16
-	_stamina_bar.offset_right = 246
-	_stamina_bar.offset_top = -102
-	_stamina_bar.offset_bottom = -94
-	_stamina_bar.min_value = 0.0
-	_stamina_bar.max_value = 1.0
-	_stamina_bar.step = 0.001
-	_stamina_bar.value = 1.0
-	_stamina_bar.show_percentage = false
-	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stamina_bar.add_theme_stylebox_override("fill", _stamina_fill)
-	_root.add_child(_stamina_bar)
-
-	_inv_bar = HBoxContainer.new()
-	_inv_bar.anchor_left = 0.0
-	_inv_bar.anchor_right = 0.0
-	_inv_bar.anchor_top = 1.0
-	_inv_bar.anchor_bottom = 1.0
-	_inv_bar.offset_left = 16
-	_inv_bar.offset_right = 520
-	_inv_bar.offset_top = -92
-	_inv_bar.offset_bottom = -18
-	_inv_bar.add_theme_constant_override("separation", 8)
-	_inv_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_inv_bar)
-	for i in CFG.INVENTORY_SIZE:
-		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(124, 62)
-		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_theme_stylebox_override("panel", _slot_style_normal)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(26, 26)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.modulate = Color(1, 1, 1, 0)
-		row.add_child(icon)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var num := Ui.label(str(i + 1), 11, Ui.COL_MUTED)
-		v.add_child(num)
-		var nm := Ui.label("—", 15, Ui.COL_TEXT)
-		nm.clip_text = true
-		nm.custom_minimum_size = Vector2(78, 0)
-		v.add_child(nm)
-		row.add_child(v)
-		slot.add_child(row)
-		_inv_bar.add_child(slot)
-		_inv_slots.append(slot)
-		_inv_names.append(nm)
-		_inv_icons.append(icon)
-
-	_hints_label = Ui.label("WASD mover · Shift correr · Espaço pular · C agachar · E interagir · Clique usar · Q trocar · G descartar · Esc menu", 12, Ui.COL_MUTED)
-	_hints_label.anchor_left = 0.0
-	_hints_label.anchor_right = 1.0
-	_hints_label.anchor_top = 1.0
-	_hints_label.anchor_bottom = 1.0
-	_hints_label.offset_left = 160
-	_hints_label.offset_right = -16
-	_hints_label.offset_top = -26
-	_hints_label.offset_bottom = -8
-	_hints_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hints_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_hints_label.add_theme_constant_override("outline_size", 4)
-	_hints_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_hints_label)
 
 	_build_pause()
 	_build_result()
 	_build_connect()
 	_build_lobby()
+
 	_update_inventory([], 0)
+	_stamina_bar.set_value(1.0, D.AMBER)
+	_stamina_bar.snap_to(1.0)
+
+func _build_net() -> void:
+	_net_pill = PanelContainer.new()
+	_net_pill.position = Vector2(14, 12)
+	_net_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.8), 4, 1, 0)
+	sb.content_margin_left = 9
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	_net_pill.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_net_dot = D.dot(D.FAINT, 6.0)
+	hb.add_child(_net_dot)
+	_net_label = D.heading("OFFLINE · BOTS", D.FS_TINY, D.MUTED)
+	hb.add_child(_net_label)
+	_net_pill.add_child(hb)
+	_hud_root.add_child(_net_pill)
+
+	_fps_label = D.label("", D.FS_TINY, D.FAINT)
+	_fps_label.anchor_left = 1.0
+	_fps_label.anchor_right = 1.0
+	_fps_label.offset_left = -150
+	_fps_label.offset_right = -16
+	_fps_label.offset_top = 16
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_fps_label)
+
+func _build_top() -> void:
+	var top := HBoxContainer.new()
+	top.anchor_left = 0.5
+	top.anchor_right = 0.5
+	top.offset_left = -320
+	top.offset_right = 320
+	top.offset_top = 10
+	top.offset_bottom = 158
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 10)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(top)
+
+	# --- Placar individual dos 4 fugitivos ---
+	var card_board := PanelContainer.new()
+	card_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_board.custom_minimum_size = Vector2(252, 0)
+	card_board.add_theme_stylebox_override("panel", W.card_style())
+	var board_v := VBoxContainer.new()
+	board_v.add_theme_constant_override("separation", 3)
+	board_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b_head := W.section("FUGITIVOS")
+	board_v.add_child(b_head)
+	for i in CFG.PLAYER_COUNT:
+		var row_panel := PanelContainer.new()
+		row_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var row_sb := D.style_panel(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 3, 1, 0)
+		row_sb.content_margin_left = 4
+		row_sb.content_margin_right = 4
+		row_sb.content_margin_top = 1
+		row_sb.content_margin_bottom = 1
+		row_panel.add_theme_stylebox_override("panel", row_sb)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 6)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot: ColorRect = D.dot(D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()], 8.0)
+		hb.add_child(dot)
+		var nm_lbl := D.label("Fugitivo %d" % (i + 1), D.FS_SMALL, D.TEXT)
+		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_lbl.clip_text = true
+		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		hb.add_child(nm_lbl)
+		var you_chip := W.chip("VOCÊ", D.AMBER)
+		you_chip.visible = false
+		hb.add_child(you_chip)
+		var st_chip := PanelContainer.new()
+		st_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_chip.custom_minimum_size = Vector2(64, 0)
+		st_chip.visible = false
+		var st_sb := W.chip_style(D.MUTED)
+		st_chip.add_theme_stylebox_override("panel", st_sb)
+		var st_lbl := D.heading("", D.FS_TINY, D.MUTED)
+		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		st_chip.add_child(st_lbl)
+		hb.add_child(st_chip)
+		row_panel.add_child(hb)
+		board_v.add_child(row_panel)
+		_board_rows.append({"sb": row_sb, "dot": dot, "name": nm_lbl, "you": you_chip, "chip": st_chip, "chip_sb": st_sb, "chip_lbl": st_lbl})
+	card_board.add_child(board_v)
+	top.add_child(card_board)
+
+	# --- Cartão central de tempo ---
+	var card_t := PanelContainer.new()
+	card_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_t.custom_minimum_size = Vector2(148, 0)
+	_timer_sb = W.card_style()
+	card_t.add_theme_stylebox_override("panel", _timer_sb)
+	var tv := VBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 4)
+	tv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tl := W.section("TEMPO")
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(tl)
+	_timer_label = D.title("08:00", 32, D.TEXT)
+	_timer_label.custom_minimum_size = Vector2(120, 0)
+	tv.add_child(_timer_label)
+	_time_bar = W.SegmentBar.new(22, 7.0)
+	tv.add_child(_time_bar)
+	card_t.add_child(tv)
+	top.add_child(card_t)
+
+	# --- Cartão de modo ---
+	var card_m := PanelContainer.new()
+	card_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_m.custom_minimum_size = Vector2(162, 0)
+	card_m.add_theme_stylebox_override("panel", W.card_style())
+	var mv := VBoxContainer.new()
+	mv.alignment = BoxContainer.ALIGNMENT_CENTER
+	mv.add_theme_constant_override("separation", 5)
+	mv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ml := W.section("MODO")
+	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mv.add_child(ml)
+	var mode_lbl := D.heading("CADA UM POR SI", 14, D.AMBER)
+	mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mv.add_child(mode_lbl)
+	var div := D.divider(Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.8))
+	div.custom_minimum_size = Vector2(0, 1)
+	mv.add_child(div)
+	_escaped_label = D.label("0 já escaparam", D.FS_TINY, D.MUTED)
+	_escaped_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mv.add_child(_escaped_label)
+	card_m.add_child(mv)
+	top.add_child(card_m)
+
+func _build_reticle() -> void:
+	_reticle = W.Reticle.new()
+	_reticle.anchor_left = 0.5
+	_reticle.anchor_right = 0.5
+	_reticle.anchor_top = 0.5
+	_reticle.anchor_bottom = 0.5
+	_reticle.offset_left = -32
+	_reticle.offset_right = 32
+	_reticle.offset_top = -32
+	_reticle.offset_bottom = 32
+	_hud_root.add_child(_reticle)
+
+func _build_prompt() -> void:
+	_prompt_wrap = CenterContainer.new()
+	_prompt_wrap.anchor_left = 0.5
+	_prompt_wrap.anchor_right = 0.5
+	_prompt_wrap.anchor_top = 0.5
+	_prompt_wrap.anchor_bottom = 0.5
+	_prompt_wrap.offset_left = -440
+	_prompt_wrap.offset_right = 440
+	_prompt_wrap.offset_top = 38
+	_prompt_wrap.offset_bottom = 84
+	_prompt_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_prompt_wrap)
+
+	_prompt_card = PanelContainer.new()
+	_prompt_card.visible = false
+	_prompt_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(D.AMBER))
+	_prompt_hb = HBoxContainer.new()
+	_prompt_hb.add_theme_constant_override("separation", 9)
+	_prompt_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_key = D.keycap("E", D.FS_SMALL)
+	_prompt_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_key_lbl = _prompt_key.get_child(0) as Label
+	_prompt_hb.add_child(_prompt_key)
+	_prompt_icon = W.Icon.new("info", D.INFO, 17.0)
+	_prompt_icon.visible = false
+	_prompt_hb.add_child(_prompt_icon)
+	_prompt_text = D.heading("", D.FS_BODY, D.TEXT)
+	_prompt_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_hb.add_child(_prompt_text)
+	_prompt_card.add_child(_prompt_hb)
+	_prompt_wrap.add_child(_prompt_card)
+
+func _build_chips() -> void:
+	_chips_wrap = CenterContainer.new()
+	_chips_wrap.anchor_left = 0.5
+	_chips_wrap.anchor_right = 0.5
+	_chips_wrap.anchor_top = 0.5
+	_chips_wrap.anchor_bottom = 0.5
+	_chips_wrap.offset_left = -360
+	_chips_wrap.offset_right = 360
+	_chips_wrap.offset_top = 90
+	_chips_wrap.offset_bottom = 124
+	_chips_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_chips_wrap)
+	_chips_box = HBoxContainer.new()
+	_chips_box.add_theme_constant_override("separation", 6)
+	_chips_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_chips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chips_wrap.add_child(_chips_box)
+
+func _build_extract() -> void:
+	_extract_wrap = CenterContainer.new()
+	_extract_wrap.anchor_left = 0.5
+	_extract_wrap.anchor_right = 0.5
+	_extract_wrap.anchor_top = 1.0
+	_extract_wrap.anchor_bottom = 1.0
+	_extract_wrap.offset_left = -210
+	_extract_wrap.offset_right = 210
+	_extract_wrap.offset_top = -170
+	_extract_wrap.offset_bottom = -122
+	_extract_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_extract_wrap.visible = false
+	_hud_root.add_child(_extract_wrap)
+	var card := PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.custom_minimum_size = Vector2(380, 0)
+	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.95), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.60), 5, 10, Color(D.AMBER, 0.20), 8)
+	card.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hl := D.heading("EXTRAINDO", D.FS_TINY, D.AMBER)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(hl)
+	_extract_pct = D.heading("0%", D.FS_TINY, D.AMBER_GLOW)
+	hb.add_child(_extract_pct)
+	v.add_child(hb)
+	_extract_bar = W.SegmentBar.new(24, 9.0)
+	v.add_child(_extract_bar)
+	card.add_child(v)
+	_extract_wrap.add_child(card)
+
+func _build_inventory() -> void:
+	var wrap := Control.new()
+	wrap.anchor_left = 0.0
+	wrap.anchor_right = 0.0
+	wrap.anchor_top = 1.0
+	wrap.anchor_bottom = 1.0
+	wrap.offset_left = 16
+	wrap.offset_right = 528
+	wrap.offset_top = -116
+	wrap.offset_bottom = -16
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(wrap)
+
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 8)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(v)
+
+	var st_row := HBoxContainer.new()
+	st_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamina_label = D.heading("FÔLEGO", D.FS_TINY, D.MUTED)
+	_stamina_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_row.add_child(_stamina_label)
+	_stamina_pct = D.heading("100%", D.FS_TINY, D.MUTED)
+	st_row.add_child(_stamina_pct)
+	v.add_child(st_row)
+
+	_stamina_bar = W.SegmentBar.new(14, 10.0)
+	v.add_child(_stamina_bar)
+
+	_inv_bar = HBoxContainer.new()
+	_inv_bar.add_theme_constant_override("separation", 10)
+	_inv_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_inv_bar)
+
+	for i in CFG.INVENTORY_SIZE:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(164, 64)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := D.style_panel(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92), D.LINE, 5, 1, 8)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		slot.add_theme_stylebox_override("panel", sb)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(28, 28)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.modulate = Color(1, 1, 1, 0)
+		hb.add_child(icon)
+		var vv := VBoxContainer.new()
+		vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vv.alignment = BoxContainer.ALIGNMENT_CENTER
+		vv.add_theme_constant_override("separation", 1)
+		vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 6)
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var kc := D.keycap(str(i + 1), D.FS_TINY)
+		kc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(kc)
+		var sub := D.label("VAZIO", D.FS_TINY, D.FAINT)
+		sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top_row.add_child(sub)
+		vv.add_child(top_row)
+		var nm := D.heading("—", D.FS_SMALL, D.MUTED)
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		vv.add_child(nm)
+		hb.add_child(vv)
+		slot.add_child(hb)
+		_inv_bar.add_child(slot)
+		_inv_slots.append({
+			"panel": slot, "sb": sb, "icon": icon, "name": nm, "sub": sub,
+			"key_lbl": kc.get_child(0) as Label, "key_sb": kc.get_theme_stylebox("panel") as StyleBoxFlat,
+			"state": "",
+		})
+
+func _build_hints() -> void:
+	_hints_panel = PanelContainer.new()
+	_hints_panel.anchor_left = 1.0
+	_hints_panel.anchor_right = 1.0
+	_hints_panel.anchor_top = 1.0
+	_hints_panel.anchor_bottom = 1.0
+	_hints_panel.offset_left = -14
+	_hints_panel.offset_right = -14
+	_hints_panel.offset_top = -10
+	_hints_panel.offset_bottom = -10
+	_hints_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hints_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hints_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.55), Color(0, 0, 0, 0), 3, 0, 0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	_hints_panel.add_theme_stylebox_override("panel", sb)
+	_hints_label = D.label("WASD mover · Shift correr · Espaço pular · C agachar · E interagir · Clique usar · Q trocar · G descartar · Esc menu", D.FS_TINY, D.MUTED)
+	_hints_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hints_panel.add_child(_hints_label)
+	_hud_root.add_child(_hints_panel)
+
+func _build_overlay_column() -> void:
+	_overlay_col = VBoxContainer.new()
+	_overlay_col.anchor_left = 0.5
+	_overlay_col.anchor_right = 0.5
+	_overlay_col.offset_left = -400
+	_overlay_col.offset_right = 400
+	_overlay_col.offset_top = 166
+	_overlay_col.offset_bottom = 460
+	_overlay_col.add_theme_constant_override("separation", 8)
+	_overlay_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_overlay_col)
+
+	# Banner de alerta
+	_alert_banner = PanelContainer.new()
+	_alert_banner.visible = false
+	_alert_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_alert_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_sb = W.banner_style(D.AMBER)
+	_alert_banner.add_theme_stylebox_override("panel", _alert_sb)
+	var ahb := HBoxContainer.new()
+	ahb.add_theme_constant_override("separation", 10)
+	ahb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_icon = W.Icon.new("alert", D.AMBER, 18.0)
+	ahb.add_child(_alert_icon)
+	_alert_label = D.heading("", D.FS_H2, D.AMBER)
+	ahb.add_child(_alert_label)
+	_alert_banner.add_child(ahb)
+	_overlay_col.add_child(_alert_banner)
+
+	# Aviso direcional do vigia
+	_guard_strip = PanelContainer.new()
+	_guard_strip.visible = false
+	_guard_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_guard_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guard_sb = D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.DANGER.r, D.DANGER.g, D.DANGER.b, 0.55), 4, 1, 0)
+	_guard_sb.border_width_left = 3
+	_guard_sb.border_color = D.DANGER
+	_guard_sb.content_margin_left = 12
+	_guard_sb.content_margin_right = 16
+	_guard_sb.content_margin_top = 5
+	_guard_sb.content_margin_bottom = 5
+	_guard_strip.add_theme_stylebox_override("panel", _guard_sb)
+	var ghb := HBoxContainer.new()
+	ghb.add_theme_constant_override("separation", 9)
+	ghb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guard_arrow = W.Icon.new("arrow", D.DANGER, 18.0)
+	_guard_arrow.pivot_offset = Vector2(9, 9)
+	ghb.add_child(_guard_arrow)
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 0)
+	gv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guard_label = D.heading("VIGIA EM PERSEGUIÇÃO", D.FS_SMALL, D.DANGER)
+	gv.add_child(_guard_label)
+	_guard_sub = D.label("", D.FS_TINY, D.MUTED)
+	gv.add_child(_guard_sub)
+	ghb.add_child(gv)
+	_guard_strip.add_child(ghb)
+	_overlay_col.add_child(_guard_strip)
+
+	# Toasts
+	_toasts_box = VBoxContainer.new()
+	_toasts_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_toasts_box.add_theme_constant_override("separation", 6)
+	_toasts_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay_col.add_child(_toasts_box)
+
+func _build_feed() -> void:
+	_feed_box = VBoxContainer.new()
+	_feed_box.anchor_left = 1.0
+	_feed_box.anchor_right = 1.0
+	_feed_box.offset_left = -312
+	_feed_box.offset_right = -14
+	_feed_box.offset_top = 54
+	_feed_box.offset_bottom = 320
+	_feed_box.add_theme_constant_override("separation", 4)
+	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_feed_box)
 
 # ---------------------------------------------------------------------------
-# Construção dos painéis
+# Overlays: pausa, resultado, conexão, sala de espera
 # ---------------------------------------------------------------------------
 
-func _fullscreen_dim() -> ColorRect:
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.025, 0.04, 0.82)
-	return dim
-
-func _build_pause() -> void:
-	_pause_panel = Control.new()
-	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_panel.visible = false
-	_root.add_child(_pause_panel)
-	_pause_panel.add_child(_fullscreen_dim())
+func _overlay_base() -> Control:
+	var panel := Control.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.visible = false
+	_root.add_child(panel)
+	panel.add_child(W.dim_layer(0.72))
 	var cc := CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_pause_panel.add_child(cc)
-	var panel := PanelContainer.new()
-	cc.add_child(panel)
+	panel.add_child(cc)
+	return panel
+
+func _center_cc(panel: Control) -> CenterContainer:
+	for c in panel.get_children():
+		if c is CenterContainer:
+			return c
+	return null
+
+func _build_pause() -> void:
+	_pause_panel = _overlay_base()
+	var cc := _center_cc(_pause_panel)
+	var card := PanelContainer.new()
+	var sb := D.style_glow(D.PANEL, D.LINE_HI, 8, 1, 0, Color(0, 0, 0, 0.55), 26)
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
-	v.custom_minimum_size = Vector2(460, 0)
-	panel.add_child(v)
-	_pause_title = Ui.title_label("PAUSA", 40, Ui.COL_ACCENT)
+	v.add_theme_constant_override("separation", 13)
+	v.custom_minimum_size = Vector2(470, 0)
+	card.add_child(v)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var bar := ColorRect.new()
+	bar.color = D.AMBER
+	bar.custom_minimum_size = Vector2(3, 14)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(bar)
+	_pause_tag = D.heading("PARTIDA PAUSADA", D.FS_TINY, D.AMBER)
+	head.add_child(_pause_tag)
+	v.add_child(head)
+	_pause_title = D.title("PAUSA", 40, D.AMBER)
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	v.add_child(_pause_title)
-	_pause_hint = Ui.label("", 14, Ui.COL_MUTED)
-	_pause_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_hint = D.label("", D.FS_SMALL, D.MUTED)
 	_pause_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_pause_hint)
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(0, 6)
-	v.add_child(sep)
-	_pause_btn_resume = Ui.button("Continuar", 420, 46)
+	v.add_child(D.divider())
+	_pause_btn_resume = W.button("Continuar", "primary", 470, 48)
 	_pause_btn_resume.pressed.connect(func(): resume_requested.emit())
 	v.add_child(_pause_btn_resume)
+
+	var settings := PanelContainer.new()
+	settings.add_theme_stylebox_override("panel", W.soft_style(12))
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 10)
+	settings.add_child(sv)
+	sv.add_child(W.section("AJUSTES RÁPIDOS"))
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 10)
-	var sl := Ui.label("Sensibilidade do mouse", 15, Ui.COL_TEXT)
-	sl.custom_minimum_size = Vector2(190, 0)
+	var sl := D.label("Sensibilidade", D.FS_SMALL, D.TEXT)
+	sl.custom_minimum_size = Vector2(140, 0)
 	srow.add_child(sl)
 	_sens_slider = HSlider.new()
 	_sens_slider.min_value = 0.0004
@@ -443,118 +698,247 @@ func _build_pause() -> void:
 	_sens_slider.value = Settings.mouse_sensitivity
 	_sens_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sens_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sens_slider.custom_minimum_size = Vector2(0, 22)
+	_sens_slider.focus_mode = Control.FOCUS_ALL
+	W.style_slider(_sens_slider)
 	_sens_slider.value_changed.connect(_on_sens_changed)
 	srow.add_child(_sens_slider)
-	_sens_value = Ui.label("%.1f" % (Settings.mouse_sensitivity * 1000.0), 14, Ui.COL_MUTED)
+	_sens_value = D.heading("%.1f" % (Settings.mouse_sensitivity * 1000.0), D.FS_SMALL, D.AMBER_GLOW)
 	_sens_value.custom_minimum_size = Vector2(44, 0)
+	_sens_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	srow.add_child(_sens_value)
-	v.add_child(srow)
-	_fullscreen_check = Ui.toggle("Tela cheia", Settings.fullscreen, 420.0)
+	sv.add_child(srow)
+	_fullscreen_check = W.toggle_button("Tela cheia", 40)
 	_fullscreen_check.toggled.connect(_on_fullscreen_toggled)
-	v.add_child(_fullscreen_check)
-	_pause_btn_exit = Ui.button("Sair para o menu", 420, 46)
+	sv.add_child(_fullscreen_check)
+	v.add_child(settings)
+
+	_pause_btn_exit = W.button("Sair para o menu", "danger", 470, 46)
 	_pause_btn_exit.pressed.connect(func(): exit_requested.emit())
 	v.add_child(_pause_btn_exit)
 
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 6)
+	var kc := D.keycap("ESC", D.FS_TINY)
+	foot.add_child(kc)
+	_pause_foot_label = D.label("continuar", D.FS_TINY, D.FAINT)
+	foot.add_child(_pause_foot_label)
+	v.add_child(foot)
+
+func _stat_tile(caption: String) -> Dictionary:
+	var tile := PanelContainer.new()
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.add_theme_stylebox_override("panel", W.soft_style(8))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tile.add_child(tv)
+	var val := D.title("—", 26, D.TEXT)
+	tv.add_child(val)
+	var cap := W.section(caption)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(cap)
+	return {"tile": tile, "value": val}
+
 func _build_result() -> void:
-	_result_panel = Control.new()
-	_result_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_result_panel.visible = false
-	_root.add_child(_result_panel)
-	_result_panel.add_child(_fullscreen_dim())
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_result_panel.add_child(cc)
-	var panel := PanelContainer.new()
-	cc.add_child(panel)
+	_result_panel = _overlay_base()
+	var cc := _center_cc(_result_panel)
+	var card := PanelContainer.new()
+	var sb := D.style_glow(D.PANEL, D.LINE_HI, 8, 1, 0, Color(0, 0, 0, 0.55), 26)
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 11)
 	v.custom_minimum_size = Vector2(560, 0)
-	panel.add_child(v)
-	_result_title = Ui.title_label("VITÓRIA", 56, Ui.COL_OK)
+	card.add_child(v)
+
+	_result_tag = W.section("FIM DE PARTIDA")
+	_result_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_result_tag)
+	_result_title = D.title("", 42, D.AMBER)
+	_result_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_result_title)
-	_result_sub = Ui.label("", 20, Ui.COL_TEXT)
+	_result_sub = D.label("", D.FS_BODY, D.TEXT)
 	_result_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_result_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_result_sub)
-	_result_score = Ui.label("", 18, Ui.COL_MUTED)
+	_result_score = D.label("", D.FS_SMALL, D.MUTED)
 	_result_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_result_score)
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(0, 6)
-	v.add_child(sep)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	v.add_child(row)
-	_result_btn_again = Ui.button("Jogar novamente", 230, 48)
+	v.add_child(D.divider())
+
+	_result_stats_wrap = HBoxContainer.new()
+	_result_stats_wrap.add_theme_constant_override("separation", 10)
+	v.add_child(_result_stats_wrap)
+	var t1 := _stat_tile("TEMPO")
+	_stat_time = t1["value"]
+	_result_stats_wrap.add_child(t1["tile"])
+	var t2 := _stat_tile("CAPTURAS")
+	_stat_caps = t2["value"]
+	_result_stats_wrap.add_child(t2["tile"])
+	var t3 := _stat_tile("ESCAPARAM")
+	_stat_escaped = t3["value"]
+	_result_stats_wrap.add_child(t3["tile"])
+
+	_result_rank_wrap = VBoxContainer.new()
+	_result_rank_wrap.add_theme_constant_override("separation", 6)
+	v.add_child(_result_rank_wrap)
+	var rhead := HBoxContainer.new()
+	rhead.add_theme_constant_override("separation", 8)
+	var h0 := W.section("")
+	h0.custom_minimum_size = Vector2(22, 0)
+	rhead.add_child(h0)
+	var h1 := W.section("")
+	h1.custom_minimum_size = Vector2(8, 0)
+	rhead.add_child(h1)
+	var h2 := W.section("FUGITIVO")
+	h2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rhead.add_child(h2)
+	var h3 := W.section("CAPTURAS")
+	h3.custom_minimum_size = Vector2(78, 0)
+	h3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rhead.add_child(h3)
+	var h4 := W.section("STATUS")
+	h4.custom_minimum_size = Vector2(92, 0)
+	h4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rhead.add_child(h4)
+	_result_rank_wrap.add_child(rhead)
+	_result_rank_box = VBoxContainer.new()
+	_result_rank_box.add_theme_constant_override("separation", 4)
+	_result_rank_wrap.add_child(_result_rank_box)
+
+	var bdiv := D.divider()
+	v.add_child(bdiv)
+	var bts := HBoxContainer.new()
+	bts.add_theme_constant_override("separation", 10)
+	v.add_child(bts)
+	_result_btn_again = W.button("Jogar novamente", "primary", 0, 48)
+	_result_btn_again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_result_btn_again.pressed.connect(func(): restart_requested.emit())
-	row.add_child(_result_btn_again)
-	_result_btn_menu = Ui.button("Menu principal", 230, 48)
+	bts.add_child(_result_btn_again)
+	_result_btn_menu = W.button("Menu principal", "secondary", 0, 48)
+	_result_btn_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_result_btn_menu.pressed.connect(func(): exit_requested.emit())
-	row.add_child(_result_btn_menu)
+	bts.add_child(_result_btn_menu)
 
 func _build_connect() -> void:
-	_connect_panel = Control.new()
-	_connect_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_connect_panel.visible = false
-	_root.add_child(_connect_panel)
-	_connect_panel.add_child(_fullscreen_dim())
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_connect_panel.add_child(cc)
-	var panel := PanelContainer.new()
-	cc.add_child(panel)
+	_connect_panel = _overlay_base()
+	var cc := _center_cc(_connect_panel)
+	var card := PanelContainer.new()
+	var sb := D.style_glow(D.PANEL, D.LINE_HI, 8, 1, 0, Color(0, 0, 0, 0.55), 26)
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 24
+	sb.content_margin_bottom = 24
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
-	v.custom_minimum_size = Vector2(480, 0)
-	panel.add_child(v)
-	_connect_label = Ui.label("Conectando...", 20, Ui.COL_TEXT)
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(400, 0)
+	card.add_child(v)
+	_connect_spinner = W.Icon.new("spinner", D.AMBER, 36.0)
+	v.add_child(_connect_spinner)
+	_connect_heading = D.heading("CONECTANDO", D.FS_SMALL, D.AMBER)
+	_connect_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_connect_heading)
+	_connect_label = D.label("Conectando...", D.FS_BODY, D.TEXT)
 	_connect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_connect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_connect_label)
-	_connect_btn = Ui.button("Voltar", 300, 46)
+	v.add_child(D.divider())
+	_connect_btn = W.button("Voltar", "secondary", 400, 46)
 	_connect_btn.pressed.connect(func(): exit_requested.emit())
 	v.add_child(_connect_btn)
 
 func _build_lobby() -> void:
-	_lobby_panel = Control.new()
-	_lobby_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_lobby_panel.visible = false
-	_root.add_child(_lobby_panel)
-	_lobby_panel.add_child(_fullscreen_dim())
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_lobby_panel.add_child(cc)
-	var panel := PanelContainer.new()
-	cc.add_child(panel)
+	_lobby_panel = _overlay_base()
+	var cc := _center_cc(_lobby_panel)
+	var card := PanelContainer.new()
+	var sb := D.style_glow(D.PANEL, D.LINE_HI, 8, 1, 0, Color(0, 0, 0, 0.55), 26)
+	sb.content_margin_left = 24
+	sb.content_margin_right = 24
+	sb.content_margin_top = 22
+	sb.content_margin_bottom = 22
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	v.custom_minimum_size = Vector2(560, 0)
-	panel.add_child(v)
-	v.add_child(Ui.title_label("SALA DE ESPERA", 40, Ui.COL_ACCENT))
-	_lobby_hint = Ui.label("", 14, Ui.COL_MUTED)
-	_lobby_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 12)
+	v.custom_minimum_size = Vector2(568, 0)
+	card.add_child(v)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 2)
+	var tag_row := HBoxContainer.new()
+	tag_row.add_theme_constant_override("separation", 8)
+	var bar := ColorRect.new()
+	bar.color = D.AMBER
+	bar.custom_minimum_size = Vector2(3, 14)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_row.add_child(bar)
+	tag_row.add_child(W.section("SALA PRIVADA", D.AMBER))
+	hv.add_child(tag_row)
+	var title := D.title("SALA DE ESPERA", 34, D.AMBER)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hv.add_child(title)
+	head.add_child(hv)
+	var pill := PanelContainer.new()
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pill_sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), D.LINE, 4, 1, 0)
+	pill_sb.content_margin_left = 9
+	pill_sb.content_margin_right = 10
+	pill_sb.content_margin_top = 4
+	pill_sb.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", pill_sb)
+	var pill_hb := HBoxContainer.new()
+	pill_hb.add_theme_constant_override("separation", 6)
+	_lobby_net_dot = D.dot(D.INFO, 6.0)
+	pill_hb.add_child(_lobby_net_dot)
+	_lobby_net_label = D.heading("ONLINE · SALA PRIVADA", D.FS_TINY, D.MUTED)
+	pill_hb.add_child(_lobby_net_label)
+	pill.add_child(pill_hb)
+	head.add_child(pill)
+	v.add_child(head)
+
+	_lobby_hint = D.label("", D.FS_SMALL, D.MUTED)
 	_lobby_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_lobby_hint)
-	var sep := Control.new()
-	sep.custom_minimum_size = Vector2(0, 4)
-	v.add_child(sep)
+	v.add_child(D.divider())
 	_lobby_slots_box = VBoxContainer.new()
 	_lobby_slots_box.add_theme_constant_override("separation", 6)
 	v.add_child(_lobby_slots_box)
-	_lobby_status = Ui.label("", 16, Ui.COL_TEXT)
-	_lobby_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	var status_panel := PanelContainer.new()
+	status_panel.add_theme_stylebox_override("panel", W.soft_style(10))
+	var shb := HBoxContainer.new()
+	shb.add_theme_constant_override("separation", 8)
+	var sdot := D.dot(D.AMBER, 7.0)
+	shb.add_child(sdot)
+	_lobby_status = D.label("", D.FS_SMALL, D.TEXT)
+	_lobby_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lobby_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_lobby_status)
-	_lobby_btn_start = Ui.button("Iniciar partida", 420, 48)
-	_lobby_btn_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	shb.add_child(_lobby_status)
+	status_panel.add_child(shb)
+	v.add_child(status_panel)
+
+	var bts := HBoxContainer.new()
+	bts.add_theme_constant_override("separation", 10)
+	v.add_child(bts)
+	_lobby_btns = bts
+	_lobby_btn_start = W.button("Iniciar partida", "primary", 0, 48)
+	_lobby_btn_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lobby_btn_start.pressed.connect(func(): start_requested.emit())
-	v.add_child(_lobby_btn_start)
-	_lobby_btn_leave = Ui.button("Sair da sala", 420, 42)
-	_lobby_btn_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	bts.add_child(_lobby_btn_start)
+	_lobby_btn_leave = W.button("Sair da sala", "secondary", 170, 48)
 	_lobby_btn_leave.pressed.connect(func(): exit_requested.emit())
-	v.add_child(_lobby_btn_leave)
+	bts.add_child(_lobby_btn_leave)
 
 # ---------------------------------------------------------------------------
 # Sinais internos
@@ -569,6 +953,13 @@ func _on_fullscreen_toggled(on: bool) -> void:
 	Settings.fullscreen = on
 	Settings.save_settings()
 	Settings.apply_fullscreen()
+	_refresh_fullscreen_text()
+
+func _refresh_fullscreen_text() -> void:
+	if _fullscreen_check == null:
+		return
+	var on := bool(Settings.fullscreen)
+	_fullscreen_check.text = "Tela cheia    ·    %s" % ("ATIVADA" if on else "DESATIVADA")
 
 # ---------------------------------------------------------------------------
 # API chamada pelo GameView
@@ -577,26 +968,47 @@ func _on_fullscreen_toggled(on: bool) -> void:
 func show_pause(on: bool, online: bool = false, title: String = "PAUSA") -> void:
 	_pause_panel.visible = on
 	_pause_title.text = title
+	_pause_tag.text = "PARTIDA ONLINE" if online else "PARTIDA PAUSADA"
 	if online:
 		_pause_hint.text = "Partida online em andamento — o jogo continua enquanto este menu está aberto."
 		_pause_btn_resume.text = "Fechar menu"
 		_pause_btn_exit.text = "Sair da partida"
+		_pause_foot_label.text = "fechar menu"
 	else:
 		_pause_hint.text = "A partida está pausada."
 		_pause_btn_resume.text = "Continuar"
 		_pause_btn_exit.text = "Sair para o menu"
+		_pause_foot_label.text = "continuar"
 	if on:
-		_sens_slider.value = Settings.mouse_sensitivity
-		_fullscreen_check.button_pressed = Settings.fullscreen
+		_sens_slider.set_value_no_signal(Settings.mouse_sensitivity)
+		_sens_value.text = "%.1f" % (Settings.mouse_sensitivity * 1000.0)
+		_fullscreen_check.set_pressed_no_signal(Settings.fullscreen)
+		_refresh_fullscreen_text()
+		_pause_panel.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_pause_panel, "modulate:a", 1.0, D.T_BASE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_pause_btn_resume.grab_focus.call_deferred()
+	else:
+		_pause_panel.modulate.a = 1.0
 
 func show_result(data: Dictionary) -> void:
+	var was_visible := _result_panel.visible
 	_result_panel.visible = true
 	_result_title.text = str(data.get("title", ""))
-	_result_title.add_theme_color_override("font_color", data.get("color", Ui.COL_TEXT))
+	_result_title.add_theme_color_override("font_color", data.get("color", D.TEXT))
 	_result_sub.text = str(data.get("subtitle", ""))
-	_result_score.text = str(data.get("score", ""))
+	var score := str(data.get("score", ""))
+	_result_score.text = score
+	_result_score.visible = score != ""
 	_result_btn_again.visible = bool(data.get("can_restart", false))
 	_result_btn_menu.text = str(data.get("menu_text", "Menu principal"))
+	_fill_result()
+	if not was_visible:
+		_result_panel.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_result_panel, "modulate:a", 1.0, D.T_BASE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_result_panel.modulate.a = 1.0
 
 func hide_result() -> void:
 	_result_panel.visible = false
@@ -605,25 +1017,25 @@ func show_connection(text: String, button_text: String = "Voltar") -> void:
 	_connect_panel.visible = true
 	_connect_label.text = text
 	_connect_btn.text = button_text
+	var lower := text.to_lower()
+	var is_error := lower.contains("tentar novamente") or lower.contains("erro") or lower.contains("falha") or lower.contains("recus")
+	if is_error:
+		_connect_spinner.set_kind("alert", D.DANGER)
+		_connect_heading.text = "CONEXÃO INTERROMPIDA"
+		_connect_heading.add_theme_color_override("font_color", D.DANGER)
+	else:
+		_connect_spinner.set_kind("spinner", D.AMBER)
+		_connect_heading.text = "CONECTANDO"
+		_connect_heading.add_theme_color_override("font_color", D.AMBER)
 
 func hide_connection() -> void:
 	_connect_panel.visible = false
 
 func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
 	_lobby_panel.visible = true
-	_top_bar.visible = false
-	_inv_bar.visible = false
-	_stamina_bar.visible = false
-	_stamina_label.visible = false
-	_crosshair.visible = false
-	_hints_label.visible = false
-	_prompt_label.visible = false
-	_status_label.visible = false
-	_progress.visible = false
-	_progress_label.visible = false
-	_alert_label.visible = false
-	_toasts_box.visible = false
-	_net_label.text = "ONLINE · SALA PRIVADA · HOST" if is_host else "ONLINE · SALA PRIVADA"
+	_hud_root.visible = false
+	_lobby_net_label.text = "ONLINE · SALA PRIVADA · HOST" if is_host else "ONLINE · SALA PRIVADA"
+	_lobby_net_dot.color = D.INFO
 	for c in _lobby_slots_box.get_children():
 		_lobby_slots_box.remove_child(c)
 		c.queue_free()
@@ -636,25 +1048,34 @@ func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
 		if human:
 			humans += 1
 		var row := PanelContainer.new()
+		row.custom_minimum_size = Vector2(0, 46)
+		var row_bg := D.PANEL_HI if human else Color(D.PANEL_LO.r, D.PANEL_LO.g, D.PANEL_LO.b, 0.65)
+		var row_border := D.LINE_HI if human else Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.6)
+		var row_sb := D.style_panel(row_bg, row_border, 5, 1, 0)
+		row_sb.content_margin_left = 12
+		row_sb.content_margin_right = 12
+		row_sb.content_margin_top = 7
+		row_sb.content_margin_bottom = 7
+		row.add_theme_stylebox_override("panel", row_sb)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 10)
-		row.add_child(hb)
-		var dot := ColorRect.new()
-		dot.color = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
-		dot.custom_minimum_size = Vector2(12, 12)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var dot: ColorRect = D.dot(D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()], 10.0)
+		if not human:
+			dot.modulate.a = 0.45
 		hb.add_child(dot)
-		var pos_lbl := Ui.label("Fugitivo %d" % (i + 1), 15, Ui.COL_MUTED)
-		pos_lbl.custom_minimum_size = Vector2(96, 0)
+		var pos_lbl := D.heading("Fugitivo %d" % (i + 1), D.FS_SMALL, D.MUTED)
+		pos_lbl.custom_minimum_size = Vector2(86, 0)
 		hb.add_child(pos_lbl)
-		var name_text := str(s.get("name", "")) if human else "Bot (vaga livre)"
-		var name_lbl := Ui.label(name_text, 16, Ui.COL_TEXT if human else Ui.COL_MUTED)
+		var name_text := str(s.get("name", "")) if human else "Vaga livre · bot assume"
+		var name_lbl := D.heading(name_text, D.FS_BODY, D.TEXT) if human else D.label(name_text, D.FS_BODY, D.FAINT)
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		hb.add_child(name_lbl)
 		if human and i == host_pid:
-			hb.add_child(Ui.label("ANFITRIÃO", 12, Ui.COL_ACCENT))
+			hb.add_child(W.chip("ANFITRIÃO", D.AMBER))
 		if human and i == local_pid:
-			hb.add_child(Ui.label("VOCÊ", 12, Ui.COL_OK))
+			hb.add_child(W.chip("VOCÊ", D.OK))
 		row.add_child(hb)
 		_lobby_slots_box.add_child(row)
 	_lobby_hint.text = "Compartilhe o endereço e a senha com seus amigos. Vagas vazias são preenchidas por bots. (%d/%d humanos)" % [humans, CFG.NET_MAX_PLAYERS]
@@ -662,48 +1083,89 @@ func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
 		_lobby_status.text = "Você é o anfitrião. Inicie a partida quando estiver pronto."
 		_lobby_btn_start.visible = true
 		_lobby_btn_start.disabled = false
+		_lobby_btn_start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_lobby_btn_leave.size_flags_horizontal = Control.SIZE_FILL
+		_lobby_btn_leave.custom_minimum_size = Vector2(170, 48)
+		_lobby_btns.alignment = BoxContainer.ALIGNMENT_BEGIN
 		_lobby_btn_start.grab_focus.call_deferred()
 	else:
 		_lobby_status.text = "Aguardando o anfitrião iniciar a partida..."
 		_lobby_btn_start.visible = false
+		_lobby_btn_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_lobby_btn_leave.custom_minimum_size = Vector2(280, 48)
+		_lobby_btns.alignment = BoxContainer.ALIGNMENT_CENTER
 
 func hide_lobby() -> void:
 	_lobby_panel.visible = false
-	_top_bar.visible = true
-	_inv_bar.visible = true
-	_stamina_bar.visible = true
-	_stamina_label.visible = true
-	_hints_label.visible = true
-	_prompt_label.visible = true
-	_status_label.visible = true
-	_alert_label.visible = true
-	_toasts_box.visible = true
+	_hud_root.visible = true
 
-func set_menu_visible(any: bool) -> void:
+func set_menu_visible(_any: bool) -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func add_toast(text: String, color: Color = Ui.COL_TEXT) -> void:
-	# Evita repetir o mesmo texto empilhado.
+func add_toast(text: String, color: Color = D.TEXT) -> void:
+	if text == "":
+		return
 	for t in _toasts:
-		if t["text"] == text and float(t["time"]) > 0.6:
+		if str(t["text"]) == text and float(t["time"]) > 0.6 and not bool(t["closing"]):
 			t["time"] = 3.4
 			return
-	var l := Ui.label(text, 17, color)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	l.add_theme_constant_override("outline_size", 6)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toasts_box.add_child(l)
-	_toasts.append({"label": l, "text": text, "time": 3.4})
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.add_theme_stylebox_override("panel", W.toast_style(color))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 9)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(W.Icon.new(_toast_icon(color), color, 16.0))
+	var lbl := D.label(text, D.FS_SMALL, D.TEXT)
+	var text_w := 0.0
+	if _font_regular != null:
+		text_w = _font_regular.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, D.FS_SMALL).x
+	var max_w := 560.0
+	if text_w > max_w:
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size = Vector2(max_w, 0)
+	hb.add_child(lbl)
+	panel.add_child(hb)
+	_toasts_box.add_child(panel)
+	panel.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(panel, "modulate:a", 1.0, D.T_FAST + 0.02).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_toasts.append({"panel": panel, "text": text, "time": 3.4, "closing": false})
 	while _toasts.size() > 5:
 		var old = _toasts.pop_front()
-		old["label"].queue_free()
+		if is_instance_valid(old["panel"]):
+			old["panel"].queue_free()
 
-func show_alert(text: String, color: Color = Ui.COL_ACCENT, duration: float = 3.0) -> void:
+func show_alert(text: String, color: Color = D.AMBER, duration: float = 3.0) -> void:
+	if text == "":
+		_hide_alert()
+		return
+	_alert_time = duration
 	_alert_label.text = text
 	_alert_label.add_theme_color_override("font_color", color)
-	_alert_time = duration
+	_alert_icon.set_kind(_alert_icon_for(color), color)
+	var sb := W.banner_style(color)
+	_alert_banner.add_theme_stylebox_override("panel", sb)
+	_alert_sb = sb
+	if _alert_tween != null and _alert_tween.is_valid():
+		_alert_tween.kill()
+	if not _alert_banner.visible:
+		_alert_banner.visible = true
+		_alert_banner.modulate.a = 0.0
+		_alert_tween = create_tween()
+		_alert_tween.tween_property(_alert_banner, "modulate:a", 1.0, D.T_FAST + 0.03).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_alert_banner.modulate.a = 1.0
+	_guard_strip.visible = false
+
+func _hide_alert() -> void:
+	_alert_time = 0.0
+	if _alert_tween != null and _alert_tween.is_valid():
+		_alert_tween.kill()
+	if _alert_banner.visible:
+		_alert_banner.visible = false
+	_guard_strip.visible = _guard_wanted
 
 func flash(color: Color = Color(0.9, 0.15, 0.15), alpha: float = 0.35) -> void:
 	_flash_color = color
@@ -714,88 +1176,349 @@ func update_view(info: Dictionary) -> void:
 	if snap.is_empty():
 		return
 	var pid: int = int(info.get("pid", 0))
+	_local_pid = pid
 	var ps: Array = snap.get("players", [])
 	var me: Dictionary = {}
 	for p in ps:
 		if int(p["id"]) == pid:
 			me = p
 			break
-	# Placar e tempo
+	_track_events(snap, ps)
+
+	# --- Placar e tempo ---
 	var left: float = float(snap.get("left", 0.0))
 	var secs := int(ceil(left))
-	_timer_label.text = "%02d:%02d" % [secs / 60, secs % 60]
-	if secs <= 30:
-		_timer_label.add_theme_color_override("font_color", Ui.COL_DANGER)
-	else:
-		_timer_label.add_theme_color_override("font_color", Ui.COL_TEXT)
+	var tstr := "%02d:%02d" % [secs / 60, secs % 60]
+	if _timer_label.text != tstr:
+		_timer_label.text = tstr
+	var low := secs <= 30
+	if low != _timer_low:
+		_timer_low = low
+		if low:
+			_timer_sb.border_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.75)
+			_timer_sb.shadow_color = Color(D.AMBER, 0.18)
+			_timer_sb.shadow_size = 9
+			_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.DANGER)
+		else:
+			_timer_sb.border_color = D.LINE
+			_timer_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+			_timer_sb.shadow_size = 10
+			_timer_label.add_theme_color_override("font_color", D.TEXT)
+			_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.AMBER)
+	_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.DANGER if low else D.AMBER)
+
 	var escaped_n := 0
 	for p in ps:
 		var i := int(p["id"])
-		if i < 0 or i >= _board_names.size():
+		if i < 0 or i >= _board_rows.size():
 			continue
-		if p["mode"] == "escaped":
-			escaped_n += 1
-		var nm: String = str(p["name"])
-		if i == pid:
-			nm = nm + " (você)"
-		_board_names[i].text = nm
-		_board_names[i].add_theme_color_override("font_color", CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()] if i == pid else Ui.COL_TEXT)
+		var row: Dictionary = _board_rows[i]
+		var is_me: bool = i == pid
+		var mode := _mode_of(p)
+		var nm := _player_name(p)
+		(row["name"] as Label).text = nm
+		var f := _font_semibold if is_me else _font_regular
+		if f != null:
+			(row["name"] as Label).add_theme_font_override("font", f)
+		var nm_col: Color = D.AMBER_GLOW if is_me else D.TEXT
+		if mode == "detained":
+			nm_col = D.MUTED
+		elif mode == "escaped":
+			nm_col = D.OK if not is_me else D.AMBER_GLOW
+		(row["name"] as Label).add_theme_color_override("font_color", nm_col)
+		(row["you"] as Control).visible = is_me
+		var row_sb: StyleBoxFlat = row["sb"]
+		row_sb.bg_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.10) if is_me else Color(0, 0, 0, 0)
+		row_sb.border_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.34) if is_me else Color(0, 0, 0, 0)
+		(row["dot"] as ColorRect).modulate.a = 0.40 if (mode == "detained" or mode == "escaped") else 1.0
 		var st := ""
-		var st_col: Color = Ui.COL_MUTED
-		if p["mode"] == "escaped":
+		var st_col: Color = D.MUTED
+		if mode == "escaped":
 			st = "ESCAPOU"
-			st_col = Ui.COL_OK
-		elif p["mode"] == "detained":
+			st_col = D.OK
+			escaped_n += 1
+		elif mode == "detained":
 			st = "DETIDO"
-			st_col = Ui.COL_DANGER
+			st_col = D.DANGER
 		elif bool(p.get("stun", false)):
 			st = "ATORDADO"
-			st_col = Ui.COL_ACCENT
-		_board_status[i].text = st
-		_board_status[i].add_theme_color_override("font_color", st_col)
+			st_col = D.AMBER
+		_set_board_chip(row, st, st_col)
 	_escaped_label.text = "%d já escaparam" % escaped_n
+
 	var online: bool = bool(info.get("online", false))
 	_net_label.text = str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
-	if _show_fps:
-		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
-	else:
-		_fps_label.text = ""
-	# Inventário e fôlego
+	_net_dot.color = D.INFO if online else D.FAINT
+	_fps_label.text = ("%d FPS" % Engine.get_frames_per_second()) if _show_fps else ""
+
+	# --- Inventário e fôlego ---
 	if not me.is_empty():
 		_update_inventory(me.get("inv", []), int(me.get("sel", 0)))
 		var stam := clampf(float(me.get("stam", 1.0)), 0.0, 1.0)
-		_stamina_bar.value = stam
-		var low := stam < 0.25
-		if low != _stamina_low:
-			_stamina_low = low
-			_stamina_bar.add_theme_stylebox_override("fill", _stamina_fill_low if low else _stamina_fill)
-		_stamina_label.add_theme_color_override("font_color", Ui.COL_DANGER if low else Ui.COL_MUTED)
-	# Prompt e progresso
+		_stamina_val = stam
+		_stamina_pct.text = "%d%%" % int(round(stam * 100.0))
+		var is_low := stam < 0.25
+		if is_low != _stamina_low:
+			_stamina_low = is_low
+			var col: Color = D.DANGER if is_low else D.AMBER
+			_stamina_bar.set_value(stam, col)
+			_stamina_label.add_theme_color_override("font_color", D.DANGER if is_low else D.MUTED)
+			_stamina_pct.add_theme_color_override("font_color", D.DANGER if is_low else D.MUTED)
+			if not is_low:
+				_stamina_label.modulate.a = 1.0
+				_stamina_bar.set_value(stam, D.AMBER, 0.0)
+		else:
+			_stamina_bar.set_value(stam, D.DANGER if is_low else D.AMBER, 0.0)
+		if not is_low:
+			_stamina_label.modulate.a = 1.0
+
+	# --- Prompt, mira e chips ---
 	var prompt: String = str(info.get("prompt", ""))
-	_prompt_label.text = prompt
-	_prompt_label.add_theme_color_override("font_color", Ui.COL_ACCENT if prompt != "" else Ui.COL_TEXT)
-	var has_prompt := prompt != ""
-	var ch_half := 4.0 if has_prompt else 2.0
-	_crosshair.offset_left = -ch_half
-	_crosshair.offset_right = ch_half
-	_crosshair.offset_top = -ch_half
-	_crosshair.offset_bottom = ch_half
-	_crosshair.color = Ui.COL_ACCENT if has_prompt else Color(1, 1, 1, 0.8)
-	_status_label.text = str(info.get("status", ""))
+	_set_prompt(prompt)
+	_reticle.active = prompt != ""
+	_update_chips(me)
+
+	# --- Extração ---
 	var prog: float = float(info.get("progress", -1.0))
 	if prog >= 0.0:
-		_progress.visible = true
-		_progress.value = clampf(prog, 0.0, 1.0)
-		_progress_label.text = str(info.get("progress_text", ""))
+		_extract_wrap.visible = true
+		_extract_bar.set_value(clampf(prog, 0.0, 1.0), D.AMBER)
+		_extract_pct.text = "%d%%" % int(round(clampf(prog, 0.0, 1.0) * 100.0))
 	else:
-		_progress.visible = false
-		_progress_label.text = ""
-	# Overlays
+		_extract_wrap.visible = false
+
+	# --- Aviso direcional do vigia ---
+	var guard: Dictionary = snap.get("guard", {})
+	_update_guard(guard, me)
+
+	# --- Overlays de tela ---
 	var hide_amt: float = 0.62 if bool(info.get("hidden", false)) else 0.0
-	_dark.color = Color(0.01, 0.015, 0.03, hide_amt)
-	_crosshair.visible = not bool(info.get("spectator", false)) and not bool(info.get("hidden", false))
-	var paused: bool = bool(info.get("paused", false))
-	_hints_label.visible = not paused
+	_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, hide_amt)
+	var spectator := bool(info.get("spectator", false))
+	_reticle.visible = not spectator and not bool(info.get("hidden", false))
+	_hints_panel.visible = not bool(info.get("paused", false))
+
+# ---------------------------------------------------------------------------
+# Atualizações internas
+# ---------------------------------------------------------------------------
+
+func _mode_of(p: Dictionary) -> String:
+	var mode := str(p.get("mode", "free"))
+	if mode == "free" and _last_finished and _last_winner >= 0 and int(p.get("id", -1)) == _last_winner:
+		return "escaped"
+	return mode
+
+func _player_name(p: Dictionary) -> String:
+	var nm := str(p.get("name", ""))
+	if nm == "":
+		var i := int(p.get("id", 0)) + 1
+		nm = ("Bot %d" % i) if bool(p.get("bot", false)) else ("Fugitivo %d" % i)
+	return nm
+
+func _set_board_chip(row: Dictionary, text: String, color: Color) -> void:
+	var chip: PanelContainer = row["chip"]
+	if text == "":
+		chip.visible = false
+		return
+	chip.visible = true
+	var lbl: Label = row["chip_lbl"]
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", color)
+	var sb: StyleBoxFlat = row["chip_sb"]
+	sb.bg_color = Color(color.r, color.g, color.b, 0.15)
+	sb.border_color = Color(color.r, color.g, color.b, 0.58)
+
+func _reset_match_stats() -> void:
+	_prev_modes.clear()
+	_captures.clear()
+	_escape_order.clear()
+	_prev_guard_stun = false
+
+func _track_events(snap: Dictionary, ps: Array) -> void:
+	var t: float = float(snap.get("t", 0.0))
+	var left: float = float(snap.get("left", 0.0))
+	if t + 0.01 < _last_t or left > _last_left + 5.0:
+		_reset_match_stats()
+	_last_t = t
+	_last_left = left
+	_last_winner = int(snap.get("winner", -1))
+	_last_finished = bool(snap.get("finished", false))
+	var first := _prev_modes.is_empty()
+	for p in ps:
+		var id := int(p["id"])
+		var mode := str(p.get("mode", "free"))
+		if _prev_modes.has(id):
+			var prev := str(_prev_modes[id])
+			if prev == "free" and mode == "detained":
+				_captures[id] = int(_captures.get(id, 0)) + 1
+				_push_feed("%s foi capturado" % _player_name(p), D.DANGER, "lock")
+			elif prev == "detained" and mode == "free":
+				_push_feed("%s foi libertado" % _player_name(p), D.AMBER, "check")
+			elif prev != "escaped" and mode == "escaped":
+				if not _escape_order.has(id):
+					_escape_order.append(id)
+				_push_feed("%s escapou" % _player_name(p), D.OK, "arrow")
+		if not _captures.has(id):
+			_captures[id] = 0
+		_prev_modes[id] = mode
+	var guard: Dictionary = snap.get("guard", {})
+	var gstun := bool(guard.get("stun", false))
+	if not first and gstun and not _prev_guard_stun:
+		_push_feed("Vigia atordoado", D.OK, "bolt")
+	_prev_guard_stun = gstun
+	_prev_players = ps.duplicate(true)
+
+func _parse_prompt(p: String) -> Dictionary:
+	var sp := p.find("  ")
+	if sp == 1:
+		var key := p.substr(0, 1)
+		if key == key.to_upper() and key != key.to_lower():
+			return {"kind": "action", "key": key, "text": p.substr(sp + 2).strip_edges()}
+	var upper := p.to_upper()
+	if upper.begins_with("TRANCADA") or upper.begins_with("ROTA FECHADA"):
+		return {"kind": "locked", "key": "", "text": p}
+	return {"kind": "notice", "key": "", "text": p}
+
+func _set_prompt(prompt: String) -> void:
+	if prompt == "":
+		if _prompt_card.visible:
+			_prompt_card.visible = false
+		return
+	var parsed := _parse_prompt(prompt)
+	var kind := str(parsed["kind"])
+	var text := str(parsed["text"])
+	if _prompt_text.text != text or not _prompt_card.visible:
+		_prompt_text.text = text
+	var col: Color = D.AMBER
+	if kind == "action":
+		_prompt_key.visible = true
+		_prompt_icon.visible = false
+		_prompt_key_lbl.text = str(parsed["key"])
+		_prompt_text.add_theme_color_override("font_color", D.TEXT)
+		col = D.AMBER
+	elif kind == "locked":
+		_prompt_key.visible = false
+		_prompt_icon.visible = true
+		_prompt_icon.set_kind("lock", D.DANGER)
+		_prompt_text.add_theme_color_override("font_color", D.TEXT)
+		col = D.DANGER
+	else:
+		_prompt_key.visible = false
+		_prompt_icon.visible = true
+		_prompt_icon.set_kind("info", D.INFO)
+		_prompt_text.add_theme_color_override("font_color", D.TEXT)
+		col = D.INFO
+	if not _prompt_card.visible:
+		_prompt_card.visible = true
+		_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(col, kind == "action"))
+		_prompt_card.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(_prompt_card, "modulate:a", 1.0, D.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(col, kind == "action"))
+
+func _update_chips(me: Dictionary) -> void:
+	var chips: Array = []
+	if not me.is_empty():
+		var mode := str(me.get("mode", "free"))
+		if mode == "escaped":
+			chips.append({"t": "ESCAPOU · ASSISTINDO", "c": D.OK})
+		elif mode == "detained":
+			var left := int(ceil(float(me.get("det", 0.0))))
+			chips.append({"t": ("DETIDO · %ds" % left) if left > 0 else "DETIDO", "c": D.DANGER})
+		if bool(me.get("stun", false)):
+			chips.append({"t": "ATORDADO", "c": D.AMBER})
+		if bool(me.get("slow", false)) and mode == "free":
+			chips.append({"t": "CANSAÇO", "c": D.AMBER})
+		if bool(me.get("hid", false)):
+			chips.append({"t": "ESCONDIDO", "c": D.INFO})
+		if bool(me.get("crouch", false)) and not bool(me.get("hid", false)):
+			chips.append({"t": "AGACHADO", "c": D.INFO})
+	var sig := ""
+	for c in chips:
+		sig += str(c["t"]) + "|" + str(c["c"]) + ";"
+	if sig == _chips_sig:
+		return
+	_chips_sig = sig
+	for c in _chips_box.get_children():
+		_chips_box.remove_child(c)
+		c.queue_free()
+	for c in chips:
+		_chips_box.add_child(W.chip(str(c["t"]), c["c"], D.FS_TINY))
+
+func _update_guard(g: Dictionary, me: Dictionary) -> void:
+	var gstate := str(g.get("state", ""))
+	var active: bool = (gstate == "chase" or gstate == "investigate") and not me.is_empty()
+	_guard_wanted = active
+	if not active:
+		_guard_strip.visible = false
+		_guard_state = ""
+		return
+	var chasing := gstate == "chase"
+	var col: Color = D.DANGER if chasing else D.AMBER
+	if gstate != _guard_state:
+		_guard_state = gstate
+		_guard_chasing = chasing
+		_guard_label.text = "VIGIA EM PERSEGUIÇÃO" if chasing else "VIGIA INVESTIGANDO"
+		_guard_label.add_theme_color_override("font_color", col)
+		_guard_arrow.set_kind("arrow", col)
+		_guard_sb.bg_color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.88)
+		_guard_sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	if _alert_time > 0.0:
+		_guard_strip.visible = false
+		return
+	_guard_strip.visible = true
+	var dx := float(g.get("x", 0.0)) - float(me.get("x", 0.0))
+	var dz := float(g.get("z", 0.0)) - float(me.get("z", 0.0))
+	var rel: float = wrapf(atan2(-dx, -dz) - float(me.get("yaw", 0.0)), -PI, PI)
+	_guard_arrow.rotation = -rel
+	var deg := rad_to_deg(rel)
+	var adeg := absf(deg)
+	var dir_text := "À frente"
+	if adeg >= 145.0:
+		dir_text = "Atrás de você"
+	elif adeg > 35.0:
+		dir_text = "À sua esquerda" if deg > 0.0 else "À sua direita"
+	_guard_sub.text = dir_text
+
+func _toast_icon(color: Color) -> String:
+	if color.g > color.r * 1.05:
+		return "check"
+	if color.r > 0.85 and color.g < 0.5 and color.b < 0.5:
+		return "alert"
+	if color.r > color.b + 0.15:
+		return "bolt"
+	return "info"
+
+func _alert_icon_for(color: Color) -> String:
+	if color.g > color.r * 1.05:
+		return "check"
+	if color.r > 0.85 and color.g < 0.62:
+		return "alert"
+	return "bolt"
+
+func _push_feed(text: String, color: Color, icon_kind: String) -> void:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_horizontal = Control.SIZE_SHRINK_END
+	row.add_theme_stylebox_override("panel", W.feed_style(color))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(W.Icon.new(icon_kind, color, 12.0))
+	var lbl := D.label(text, D.FS_SMALL, D.TEXT)
+	hb.add_child(lbl)
+	row.add_child(hb)
+	_feed_box.add_child(row)
+	_feed_box.move_child(row, 0)
+	row.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(row, "modulate:a", 1.0, D.T_FAST + 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_feed_items.push_front({"panel": row, "time": 5.5, "closing": false})
+	while _feed_items.size() > 6:
+		var old = _feed_items.pop_back()
+		if is_instance_valid(old["panel"]):
+			old["panel"].queue_free()
 
 func _item_icon(type: String) -> Texture2D:
 	if _icon_cache.has(type):
@@ -807,45 +1530,284 @@ func _item_icon(type: String) -> Texture2D:
 	_icon_cache[type] = tex
 	return tex
 
+func _item_kind_label(type: String) -> String:
+	match type:
+		"crowbar":
+			return "FERRAMENTA"
+		"bottle":
+			return "DISTRAÇÃO"
+		"key":
+			return "CHAVE"
+	return "ITEM"
+
 func _update_inventory(inv: Array, sel: int) -> void:
+	var counts: Dictionary = {}
+	for t in inv:
+		counts[t] = int(counts.get(t, 0)) + 1
 	for i in _inv_slots.size():
-		var name_text := "—"
-		var icon: TextureRect = _inv_icons[i]
-		if i < inv.size():
+		var s: Dictionary = _inv_slots[i]
+		var has_item := i < inv.size()
+		var selected := has_item and i == sel
+		var icon: TextureRect = s["icon"]
+		var nm_lbl: Label = s["name"]
+		var sub_lbl: Label = s["sub"]
+		if has_item:
 			var type := str(inv[i])
-			name_text = str(CFG.ITEM_NAMES.get(type, type))
+			var nm := str(CFG.ITEM_NAMES.get(type, type))
 			if type == "bottle":
-				var n := 0
-				for t in inv:
-					if t == "bottle":
-						n += 1
-				name_text = "Garrafa x%d" % n
+				nm = "Garrafa x%d" % int(counts.get("bottle", 1))
+			nm_lbl.text = nm
+			sub_lbl.text = _item_kind_label(type)
 			var tex := _item_icon(type)
 			icon.texture = tex
 			icon.modulate = Color(1, 1, 1, 1) if tex != null else Color(1, 1, 1, 0)
 		else:
+			nm_lbl.text = "—"
+			sub_lbl.text = "VAZIO"
 			icon.texture = null
 			icon.modulate = Color(1, 1, 1, 0)
-		_inv_names[i].text = name_text
-		_inv_slots[i].add_theme_stylebox_override("panel", _slot_style_selected if (i == sel and i < inv.size()) else _slot_style_normal)
-		_inv_names[i].add_theme_color_override("font_color", Ui.COL_ACCENT if (i == sel and i < inv.size()) else (Ui.COL_TEXT if i < inv.size() else Ui.COL_MUTED))
-		var num_lbl := _inv_slots[i].get_child(0).get_child(1).get_child(0) as Label
-		if num_lbl != null:
-			num_lbl.text = "▶ %d" % (i + 1) if (i == sel and i < inv.size()) else str(i + 1)
+		var state := "empty" if not has_item else ("sel" if selected else "idle")
+		if str(s["state"]) == state:
+			continue
+		s["state"] = state
+		_style_slot(s, state)
+
+func _style_slot(s: Dictionary, state: String) -> void:
+	var sb: StyleBoxFlat = s["sb"]
+	var nm: Label = s["name"]
+	var sub: Label = s["sub"]
+	var key_lbl: Label = s["key_lbl"]
+	var key_sb: StyleBoxFlat = s["key_sb"]
+	var icon: TextureRect = s["icon"]
+	var target_bg := Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92)
+	var target_border := D.LINE
+	var border_w := 1
+	var glow := Color(0, 0, 0, 0)
+	var glow_size := 0
+	var name_col := D.TEXT
+	var sub_col := D.MUTED
+	var key_col := D.AMBER_GLOW
+	var key_border := D.AMBER_DIM
+	var icon_tint := Color(1, 1, 1, 1)
+	match state:
+		"sel":
+			target_bg = Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.97).lerp(D.AMBER, 0.13)
+			target_border = D.AMBER
+			border_w = 2
+			glow = Color(D.AMBER, 0.28)
+			glow_size = 7
+			name_col = D.AMBER_GLOW
+			sub_col = D.AMBER
+			key_col = D.AMBER_GLOW
+			key_border = D.AMBER
+			icon_tint = Color(1.0, 0.90, 0.66, 1.0)
+		"idle":
+			name_col = D.TEXT
+			sub_col = D.MUTED
+			key_col = D.AMBER_GLOW
+			key_border = D.AMBER_DIM
+		_:
+			name_col = D.FAINT
+			sub_col = D.FAINT
+			key_col = D.FAINT
+			key_border = D.LINE
+			icon_tint = Color(1, 1, 1, 1)
+	sb.set_border_width_all(border_w)
+	sb.shadow_color = glow
+	sb.shadow_size = glow_size
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(sb, "bg_color", target_bg, D.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sb, "border_color", target_border, D.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	nm.add_theme_color_override("font_color", name_col)
+	sub.add_theme_color_override("font_color", sub_col)
+	key_lbl.add_theme_color_override("font_color", key_col)
+	key_sb.border_color = key_border
+	icon.self_modulate = icon_tint
+
+# ---------------------------------------------------------------------------
+# Resultado: estatísticas e ranking
+# ---------------------------------------------------------------------------
+
+func _fill_result() -> void:
+	var has_snap := not _prev_players.is_empty()
+	_result_stats_wrap.visible = has_snap
+	_result_rank_wrap.visible = has_snap
+	for c in _result_rank_box.get_children():
+		_result_rank_box.remove_child(c)
+		c.queue_free()
+	if not has_snap:
+		return
+	var elapsed := clampf(CFG.MATCH_TIME - _last_left, 0.0, CFG.MATCH_TIME)
+	var esecs := int(round(elapsed))
+	_stat_time.text = "%02d:%02d" % [esecs / 60, esecs % 60]
+	var total_caps := 0
+	for k in _captures.keys():
+		total_caps += int(_captures[k])
+	_stat_caps.text = str(total_caps)
+	var escaped := 0
+	for p in _prev_players:
+		if _mode_of(p) == "escaped":
+			escaped += 1
+	_stat_escaped.text = "%d/%d" % [escaped, CFG.PLAYER_COUNT]
+	_stat_caps.add_theme_color_override("font_color", D.AMBER_GLOW if total_caps > 0 else D.TEXT)
+	_stat_escaped.add_theme_color_override("font_color", D.OK if escaped > 0 else D.TEXT)
+
+	var ps: Array = _prev_players.duplicate(true)
+	ps.sort_custom(func(a, b): return _rank_key(a) < _rank_key(b))
+	var place := 1
+	for p in ps:
+		_result_rank_box.add_child(_make_rank_row(p, place))
+		place += 1
+
+func _rank_key(p: Dictionary) -> String:
+	var id := int(p.get("id", 0))
+	var mode := _mode_of(p)
+	var group := 0
+	if mode == "escaped":
+		group = 0
+	elif mode == "free":
+		group = 1
+	else:
+		group = 2
+	var esc_idx := 99
+	if group == 0:
+		if id == _last_winner:
+			esc_idx = 0
+		else:
+			var found := _escape_order.find(id)
+			esc_idx = (found + 1) if found >= 0 else 98
+	var caps := int(_captures.get(id, 0))
+	return "%d-%03d-%03d-%03d" % [group, esc_idx, caps, id]
+
+func _make_rank_row(p: Dictionary, place: int) -> Control:
+	var id := int(p.get("id", 0))
+	var is_me := id == _local_pid
+	var mode := _mode_of(p)
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.custom_minimum_size = Vector2(0, 36)
+	var bg: Color = Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.95) if is_me else Color(D.PANEL_LO.r, D.PANEL_LO.g, D.PANEL_LO.b, 0.85)
+	var border: Color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.55) if is_me else D.LINE
+	var sb := D.style_panel(bg, border, 4, 1, 0)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	row.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pos_lbl := D.heading("%dº" % place, D.FS_SMALL, D.AMBER if place == 1 else D.MUTED)
+	pos_lbl.custom_minimum_size = Vector2(22, 0)
+	hb.add_child(pos_lbl)
+	var dot: ColorRect = D.dot(D.PLAYER_COLORS[id % D.PLAYER_COLORS.size()], 8.0)
+	if mode == "detained" or mode == "escaped":
+		dot.modulate.a = 0.55
+	hb.add_child(dot)
+	var nm := _player_name(p)
+	if is_me and nm.to_lower() != "você":
+		nm += "  ·  você"
+	var name_lbl := D.heading(nm, D.FS_SMALL, D.AMBER_GLOW if is_me else D.TEXT)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hb.add_child(name_lbl)
+	var caps := int(_captures.get(id, 0))
+	var caps_lbl := D.heading(str(caps), D.FS_SMALL, D.AMBER_GLOW if caps > 0 else D.FAINT)
+	caps_lbl.custom_minimum_size = Vector2(78, 0)
+	caps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hb.add_child(caps_lbl)
+	var st := "NÃO ESCAPOU"
+	var st_col: Color = D.MUTED
+	if mode == "escaped":
+		st = "ESCAPOU"
+		st_col = D.OK
+	elif mode == "detained":
+		st = "DETIDO"
+		st_col = D.DANGER
+	var chip := PanelContainer.new()
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.custom_minimum_size = Vector2(92, 0)
+	chip.add_theme_stylebox_override("panel", W.chip_style(st_col))
+	var st_lbl := D.heading(st, D.FS_TINY, st_col)
+	st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(st_lbl)
+	hb.add_child(chip)
+	row.add_child(hb)
+	return row
+
+# ---------------------------------------------------------------------------
+# Processo (animações e temporizadores)
+# ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_time += delta
 	if _alert_time > 0.0:
 		_alert_time -= delta
 		if _alert_time <= 0.0:
-			_alert_label.text = ""
+			_hide_alert()
+	if _timer_low:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 6.0)
+		_timer_label.add_theme_color_override("font_color", D.AMBER.lerp(D.AMBER_GLOW, pulse))
+	if _stamina_low:
+		var sp: float = 0.5 + 0.5 * sin(_time * 7.5)
+		_stamina_bar.set_value(_stamina_val, D.DANGER, sp)
+		_stamina_label.modulate.a = 0.62 + 0.38 * sp
+		_stamina_pct.modulate.a = 0.62 + 0.38 * sp
+	elif _stamina_label.modulate.a != 1.0:
+		_stamina_label.modulate.a = 1.0
+		_stamina_pct.modulate.a = 1.0
+	if _guard_strip.visible and _guard_chasing:
+		_guard_arrow.modulate.a = 0.70 + 0.30 * (0.5 + 0.5 * sin(_time * 8.0))
+	elif _guard_arrow.modulate.a != 1.0:
+		_guard_arrow.modulate.a = 1.0
+	# Toasts
 	for i in range(_toasts.size() - 1, -1, -1):
 		var t: Dictionary = _toasts[i]
+		if bool(t["closing"]):
+			continue
 		t["time"] = float(t["time"]) - delta
 		if float(t["time"]) <= 0.0:
-			t["label"].queue_free()
-			_toasts.remove_at(i)
+			_close_toast(t)
+	# Feed de eventos
+	for i in range(_feed_items.size() - 1, -1, -1):
+		var f: Dictionary = _feed_items[i]
+		if bool(f["closing"]):
+			continue
+		f["time"] = float(f["time"]) - delta
+		if float(f["time"]) <= 0.0:
+			_close_feed(f)
+	# Flash de dano
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
 		_flash.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
 	elif _flash.color.a != 0.0:
 		_flash.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, 0.0)
+
+func _close_toast(t: Dictionary) -> void:
+	t["closing"] = true
+	var panel: Control = t["panel"]
+	if not is_instance_valid(panel):
+		_toasts.erase(t)
+		return
+	var tw := create_tween()
+	tw.tween_property(panel, "modulate:a", 0.0, D.T_BASE - 0.02).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		_toasts.erase(t)
+		if is_instance_valid(panel):
+			panel.queue_free()
+	)
+
+func _close_feed(f: Dictionary) -> void:
+	f["closing"] = true
+	var row: Control = f["panel"]
+	if not is_instance_valid(row):
+		_feed_items.erase(f)
+		return
+	var tw := create_tween()
+	tw.tween_property(row, "modulate:a", 0.0, D.T_BASE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		_feed_items.erase(f)
+		if is_instance_valid(row):
+			row.queue_free()
+	)

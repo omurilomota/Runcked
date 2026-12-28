@@ -5,14 +5,23 @@ extends Node
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Ui = preload("res://scripts/ui/ui_theme.gd")
+const D = preload("res://scripts/ui/design.gd")
+const MenuBg = preload("res://scripts/ui/menu_bg.gd")
 const OfflineSession = preload("res://scripts/net/offline_session.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
+const APP_VERSION := "v0.3.0"
+const LOGO_PATH := "res://assets/icons/logo.svg"
+
 var ui_layer: CanvasLayer
 var screen_root: Control
+var _bg: ColorRect
 var _game_view: Node = null
+var _screen_tween: Tween
+var _main_buttons: Array = []
+var _current_screen := "main"
 
 func _ready() -> void:
 	if _is_server_mode():
@@ -20,6 +29,15 @@ func _ready() -> void:
 		return
 	_build_menu_ui()
 	_show_main()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _game_view != null or ui_layer == null or not ui_layer.visible:
+		return
+	if event.is_action_pressed("ui_cancel") and _current_screen != "main":
+		get_viewport().set_input_as_handled()
+		if _current_screen == "settings":
+			Settings.save_settings()
+		_show_main()
 
 # ---------------------------------------------------------------------------
 # Modo servidor dedicado (headless)
@@ -85,11 +103,9 @@ func _build_menu_ui() -> void:
 	ui_layer.name = "MenuLayer"
 	ui_layer.layer = 5
 	add_child(ui_layer)
-	var bg := ColorRect.new()
-	bg.color = Ui.COL_BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui_layer.add_child(bg)
+	_bg = MenuBg.new()
+	_bg.name = "MenuBg"
+	ui_layer.add_child(_bg)
 	screen_root = Control.new()
 	screen_root.name = "Screens"
 	screen_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,38 +113,42 @@ func _build_menu_ui() -> void:
 	ui_layer.add_child(screen_root)
 
 func _clear_screen() -> void:
+	if _screen_tween != null and _screen_tween.is_valid():
+		_screen_tween.kill()
 	if screen_root == null:
 		return
 	for c in screen_root.get_children():
 		screen_root.remove_child(c)
 		c.queue_free()
 
-func _new_screen(scroll: bool = false, panel_w: float = 720.0, scroll_h: float = 560.0) -> VBoxContainer:
-	_clear_screen()
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 24)
-	margin.add_theme_constant_override("margin_right", 24)
-	margin.add_theme_constant_override("margin_top", 18)
-	margin.add_theme_constant_override("margin_bottom", 18)
-	screen_root.add_child(margin)
-	var center := CenterContainer.new()
-	margin.add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(panel_w, 0)
-	center.add_child(panel)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 12)
-	if scroll:
-		var sc := ScrollContainer.new()
-		sc.custom_minimum_size = Vector2(panel_w - 36, scroll_h)
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		panel.add_child(sc)
-		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sc.add_child(body)
-	else:
-		panel.add_child(body)
-	return body
+func _capture_mouse_off() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+# ---------------------------------------------------------------------------
+# Blocos visuais reutilizáveis
+# ---------------------------------------------------------------------------
+
+func _with_margins(sb: StyleBoxFlat, pad_h: int, pad_v: int) -> StyleBoxFlat:
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
+
+func _frame_style(pad_h: int = 22, pad_v: int = 18) -> StyleBoxFlat:
+	return _with_margins(D.style_panel(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.94), D.LINE, 6, 1, 0), pad_h, pad_v)
+
+func _card(parent: Control, bg: Color = D.PANEL_LO, border: Color = D.LINE, pad_h: int = 16, pad_v: int = 12) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _with_margins(D.style_panel(bg, border, 4, 1, 0), pad_h, pad_v))
+	if parent is HBoxContainer:
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	p.add_child(v)
+	return v
 
 func _text(text_value: String, size: int = 16, color: Color = Ui.COL_TEXT, wrap_w: float = 0.0) -> Label:
 	var l := Ui.label(text_value, size, color)
@@ -138,75 +158,396 @@ func _text(text_value: String, size: int = 16, color: Color = Ui.COL_TEXT, wrap_
 	return l
 
 func _spacer(h: float = 4.0) -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(0, h)
-	return c
+	return D.spacer(h)
 
-func _capture_mouse_off() -> void:
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _hint_group(keys: Array, caption: String) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	for k in keys:
+		var kc := D.keycap(str(k), D.FS_TINY)
+		kc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(kc)
+	var cap := Ui.label(caption, D.FS_TINY, D.FAINT)
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(cap)
+	return hb
+
+func _build_top_bar(kicker_text: String) -> HBoxContainer:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 10)
+	var brand := HBoxContainer.new()
+	brand.add_theme_constant_override("separation", 8)
+	if ResourceLoader.exists(LOGO_PATH):
+		var logo := TextureRect.new()
+		logo.texture = load(LOGO_PATH)
+		logo.custom_minimum_size = Vector2(28, 28)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brand.add_child(logo)
+	var brand_lbl := D.kicker("FUGA", D.AMBER, 3)
+	brand_lbl.add_theme_font_size_override("font_size", 16)
+	brand_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand.add_child(brand_lbl)
+	var vline := D.vline(16)
+	brand.add_child(vline)
+	var k := D.kicker(kicker_text, D.MUTED, 2)
+	k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand.add_child(k)
+	bar.add_child(brand)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(sp)
+	var ver := D.tag(APP_VERSION, D.AMBER)
+	ver.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(ver)
+	return bar
+
+func _build_footer(show_back_hint: bool) -> HBoxContainer:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 14)
+	var left := Ui.label("Protótipo %s · Furtividade competitiva — cada um por si" % APP_VERSION, D.FS_SMALL, D.MUTED)
+	left.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(left)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(sp)
+	bar.add_child(_hint_group(["↑", "↓"], "navegar"))
+	bar.add_child(_hint_group(["Enter"], "selecionar"))
+	if show_back_hint:
+		bar.add_child(_hint_group(["Esc"], "voltar"))
+	return bar
+
+## Cria o esqueleto padrão de tela (barra superior, slot central, rodapé) e
+## devolve o slot central, que expande para preencher o quadro.
+func _new_frame(kicker_text: String, show_back_hint: bool = true) -> CenterContainer:
+	_clear_screen()
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_bottom", 12)
+	screen_root.add_child(margin)
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", 10)
+	margin.add_child(frame)
+	frame.add_child(_build_top_bar(kicker_text))
+	var slot := CenterContainer.new()
+	slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.add_child(slot)
+	frame.add_child(_build_footer(show_back_hint))
+	# Entrada: fade + slide curto (ease-out, ~200 ms).
+	margin.modulate.a = 0.0
+	margin.position = Vector2(0, 10)
+	if _screen_tween != null and _screen_tween.is_valid():
+		_screen_tween.kill()
+	_screen_tween = create_tween().set_parallel(true).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_screen_tween.tween_property(margin, "modulate:a", 1.0, 0.2)
+	_screen_tween.tween_property(margin, "position", Vector2.ZERO, 0.2)
+	return slot
+
+func _stagger(nodes: Array, step: float = 0.04, dur: float = 0.16) -> void:
+	for i in nodes.size():
+		var n: Control = nodes[i]
+		n.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(step * i)
+		tw.tween_property(n, "modulate:a", 1.0, dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		n.set_meta("reveal_tween", tw)
+
+func _wire_lift(b: Control, amount: float = 1.025) -> void:
+	b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+	b.focus_entered.connect(func(): _lift_to(b, amount))
+	b.focus_exited.connect(func(): _lift_to(b, 1.0))
+	b.mouse_entered.connect(func():
+		if not b.has_focus():
+			b.grab_focus()
+	)
+
+func _lift_to(b: Control, target: float) -> void:
+	if b.pivot_offset == Vector2.ZERO:
+		b.pivot_offset = b.size * 0.5
+	if b.has_meta("lift_tween"):
+		var prev = b.get_meta("lift_tween")
+		if prev is Tween and prev.is_valid():
+			prev.kill()
+	var tw := b.create_tween()
+	tw.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(b, "scale", Vector2(target, target), D.T_FAST)
+	b.set_meta("lift_tween", tw)
+
+func _chain_focus(buttons: Array, wrap: bool = true) -> void:
+	var n := buttons.size()
+	for i in n:
+		var b: Control = buttons[i]
+		if wrap or i > 0:
+			var prev: Control = buttons[(i - 1 + n) % n]
+			b.focus_neighbor_top = b.get_path_to(prev)
+		if wrap or i < n - 1:
+			var next: Control = buttons[(i + 1) % n]
+			b.focus_neighbor_bottom = b.get_path_to(next)
+
+func _screen_header(kicker_text: String, title_text: String, desc_text: String = "", wrap_w: float = 0.0) -> VBoxContainer:
+	var h := VBoxContainer.new()
+	h.add_theme_constant_override("separation", 5)
+	var tag_row := HBoxContainer.new()
+	var tag := D.tag(kicker_text, D.AMBER)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	tag_row.add_child(tag)
+	h.add_child(tag_row)
+	var t := Ui.title_label(title_text, D.FS_H1, D.TEXT)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	h.add_child(t)
+	if desc_text != "":
+		h.add_child(_text(desc_text, D.FS_BODY, D.MUTED, wrap_w))
+	return h
+
+func _field_row(parent: Control, label_text: String, label_w: float = 150.0, placeholder: String = "", value: String = "", max_len: int = 0, secret: bool = false) -> LineEdit:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var l := Ui.label(label_text, D.FS_BODY, D.MUTED)
+	l.custom_minimum_size = Vector2(label_w, 40)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	var e := LineEdit.new()
+	e.text = value
+	e.max_length = max_len
+	e.placeholder_text = placeholder
+	e.secret = secret
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.custom_minimum_size = Vector2(0, 40)
+	row.add_child(e)
+	parent.add_child(row)
+	return e
+
+func _slider_row(parent: Control, label_text: String, slider: HSlider, value_text: String, label_w: float = 100.0) -> Label:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var l := Ui.label(label_text, D.FS_BODY - 1, D.MUTED)
+	l.custom_minimum_size = Vector2(label_w, 34)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size = Vector2(110, 28)
+	row.add_child(slider)
+	var val := D.value_chip(value_text, 46.0)
+	val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(val)
+	parent.add_child(row)
+	return val
+
+func _section_card(parent: Control, title_text: String, color: Color = D.AMBER, pad_h: int = 16, pad_v: int = 12) -> VBoxContainer:
+	var v := _card(parent, D.PANEL_LO, D.LINE, pad_h, pad_v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var dot := D.dot(color, 8.0)
+	row.add_child(dot)
+	var h := D.heading(title_text, D.FS_H2 - 4, color)
+	row.add_child(h)
+	v.add_child(row)
+	return v
+
+func _control_row(parent: Control, keys: Array, desc: String, wrap_w: float = 620.0) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var key_box := HBoxContainer.new()
+	key_box.add_theme_constant_override("separation", 4)
+	key_box.custom_minimum_size = Vector2(178, 0)
+	key_box.alignment = BoxContainer.ALIGNMENT_END
+	key_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	for k in keys:
+		var kc := D.keycap(str(k), D.FS_TINY + 1)
+		key_box.add_child(kc)
+	row.add_child(key_box)
+	var l := _text(desc, D.FS_BODY - 1, D.TEXT, wrap_w)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	parent.add_child(row)
+
+func _bullet_row(parent: Control, desc: String, wrap_w: float = 840.0) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var bullet := Ui.label("›", D.FS_BODY, D.AMBER)
+	var f := D.font_bold()
+	if f != null:
+		bullet.add_theme_font_override("font", f)
+	bullet.custom_minimum_size = Vector2(12, 0)
+	row.add_child(bullet)
+	var l := _text(desc, D.FS_BODY - 1, D.TEXT, wrap_w)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	parent.add_child(row)
+
+func _tagged_row(parent: Control, tag_text: String, color: Color, desc: String, wrap_w: float = 690.0, tag_w: float = 160.0) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var holder := HBoxContainer.new()
+	holder.custom_minimum_size = Vector2(tag_w, 0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var tg := D.tag(tag_text, color)
+	tg.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	holder.add_child(tg)
+	row.add_child(holder)
+	var l := _text(desc, D.FS_BODY - 1, D.TEXT, wrap_w)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	parent.add_child(row)
+
+func _code_block(parent: Control, code_text: String) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _with_margins(D.style_panel(D.INK_DEEP, D.LINE, 4, 1, 0), 12, 9))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var l := Ui.label(code_text, D.FS_SMALL + 1, D.AMBER_GLOW)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.add_theme_constant_override("line_spacing", 3)
+	p.add_child(l)
+
+func _step_card(parent: Control, num_text: String, title_text: String) -> VBoxContainer:
+	var v := _card(parent, D.PANEL_LO, D.LINE, 16, 12)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var num := D.tag(num_text, D.AMBER)
+	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(num)
+	row.add_child(D.heading(title_text, D.FS_H2 - 4, D.TEXT))
+	v.add_child(row)
+	return v
 
 # ---------------------------------------------------------------------------
 # Menu principal
 # ---------------------------------------------------------------------------
 
-func _show_main() -> void:
-	_capture_mouse_off()
-	var v := _new_screen(false, 760.0)
+func _menu_section(title_text: String, top_gap: float = 10.0) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	if top_gap > 0.0:
+		v.add_child(D.spacer(top_gap))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(D.kicker(title_text, D.MUTED, 2))
+	var line := D.divider(D.LINE)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(line)
+	v.add_child(row)
+	return v
+
+func _row_button(text_value: String, callback: Callable, variant: String = "row") -> Button:
+	var b := Ui.button(text_value, 0, 40, variant, D.FS_BODY + 1)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(callback)
+	_wire_lift(b)
+	return b
+
+func _build_hero() -> VBoxContainer:
+	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	if ResourceLoader.exists("res://assets/icons/logo.svg"):
+	v.custom_minimum_size = Vector2(600, 0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	if ResourceLoader.exists(LOGO_PATH):
 		var logo := TextureRect.new()
-		logo.texture = load("res://assets/icons/logo.svg")
-		logo.custom_minimum_size = Vector2(72, 72)
+		logo.texture = load(LOGO_PATH)
+		logo.custom_minimum_size = Vector2(92, 92)
 		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(logo)
-	var title := Ui.title_label("FUGA", 72, Ui.COL_ACCENT)
-	v.add_child(title)
-	var sub := Ui.label("Furtividade · sabotagem · fuga competitiva", 20, Ui.COL_MUTED)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(logo)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", -4)
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
+	hv.add_child(D.kicker("Perímetro noturno", D.AMBER_GLOW, 3))
+	var title := Ui.title_label("FUGA", D.FS_DISPLAY, D.AMBER)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	D.tracked(title, 3)
+	hv.add_child(title)
+	head.add_child(hv)
+	v.add_child(head)
+	var sub := D.kicker("Furtividade · sabotagem · fuga competitiva", D.TEXT, 2)
+	sub.add_theme_font_size_override("font_size", D.FS_SMALL)
 	v.add_child(sub)
-	var desc := _text("Quatro fugitivos. Um bairro abandonado. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", 16, Ui.COL_TEXT, 600.0)
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(D.divider(Color(D.AMBER, 0.45)))
+	var desc := _text("Quatro fugitivos. Um bairro abandonado. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", D.FS_BODY, D.TEXT, 560.0)
+	desc.add_theme_constant_override("line_spacing", 4)
 	v.add_child(desc)
-	v.add_child(_spacer(8.0))
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(col)
+	var tags := HFlowContainer.new()
+	tags.add_theme_constant_override("h_separation", 6)
+	tags.add_theme_constant_override("v_separation", 6)
+	tags.add_child(D.tag("CADA UM POR SI", D.AMBER))
+	tags.add_child(D.tag("4 FUGITIVOS", D.PLAYER_COLORS[0]))
+	tags.add_child(D.tag("1 VIGIA", D.DANGER))
+	tags.add_child(D.tag("PRIMEIRA EXTRAÇÃO VENCE", D.OK))
+	v.add_child(tags)
+	return v
 
-	var b_play := Ui.button("Jogar agora", 420.0, 48.0)
-	b_play.add_theme_font_size_override("font_size", 22)
+func _build_main_menu() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(396, 0)
+	panel.add_theme_stylebox_override("panel", _frame_style(18, 16))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	panel.add_child(v)
+	_main_buttons.clear()
+
+	v.add_child(_menu_section("Jogar", 0.0))
+	var b_play := Ui.button("▶   Jogar agora", 0, 54, "primary", 20)
+	b_play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_play.pressed.connect(_on_play_now)
-	col.add_child(b_play)
+	_wire_lift(b_play)
+	v.add_child(b_play)
+	_main_buttons.append(b_play)
+	var play_cap := Ui.label("Partida individual: você + 3 bots rivais + vigia", D.FS_TINY, D.MUTED)
+	play_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(play_cap)
+	var b_friends := _row_button("Jogar com amigos", _show_join)
+	v.add_child(b_friends)
+	_main_buttons.append(b_friends)
 
-	var b_friends := Ui.button("Jogar com amigos", 420.0, 46.0)
-	b_friends.pressed.connect(_show_join)
-	col.add_child(b_friends)
+	v.add_child(_menu_section("Aprender"))
+	var b_how := _row_button("Como jogar", _show_how)
+	v.add_child(b_how)
+	_main_buttons.append(b_how)
+	var b_host := _row_button("Como hospedar uma partida", _show_hosting)
+	v.add_child(b_host)
+	_main_buttons.append(b_host)
 
-	var b_how := Ui.button("Como jogar", 420.0, 46.0)
-	b_how.pressed.connect(_show_how)
-	col.add_child(b_how)
-
-	var b_host := Ui.button("Como hospedar uma partida", 420.0, 46.0)
-	b_host.pressed.connect(_show_hosting)
-	col.add_child(b_host)
-
-	var b_cfg := Ui.button("Configurações", 420.0, 46.0)
-	b_cfg.pressed.connect(_show_settings)
-	col.add_child(b_cfg)
-
+	v.add_child(_menu_section("Ajustes"))
+	var b_cfg := _row_button("Configurações", _show_settings)
+	v.add_child(b_cfg)
+	_main_buttons.append(b_cfg)
 	if not OS.has_feature("web"):
-		var b_quit := Ui.button("Sair", 420.0, 40.0)
-		b_quit.pressed.connect(func(): get_tree().quit())
-		col.add_child(b_quit)
+		var b_quit := _row_button("Sair", func(): get_tree().quit(), "ghost")
+		v.add_child(b_quit)
+		_main_buttons.append(b_quit)
+	return panel
 
-	v.add_child(_spacer(6.0))
-	var foot := Ui.label("Protótipo v0.2 · partida individual: você + 3 bots rivais + vigia", 13, Ui.COL_MUTED)
-	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(foot)
-	b_play.grab_focus.call_deferred()
+func _show_main() -> void:
+	_current_screen = "main"
+	_capture_mouse_off()
+	if _bg != null:
+		_bg.set_glow(Vector2(0.30, 0.44), 1.0, 0.3)
+	var slot := _new_frame("Menu principal", false)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 36)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	slot.add_child(row)
+	var hero := _build_hero()
+	row.add_child(hero)
+	var panel := _build_main_menu()
+	row.add_child(panel)
+	_chain_focus(_main_buttons, true)
+	_stagger([hero, panel], 0.04, 0.15)
+	if _main_buttons.size() > 0:
+		var first: Button = _main_buttons[0]
+		first.grab_focus.call_deferred()
 
 # ---------------------------------------------------------------------------
 # Jogar agora (offline)
@@ -259,58 +600,43 @@ func _normalize_url(raw: String) -> String:
 	return s
 
 func _show_join() -> void:
-	var v := _new_screen(false, 760.0)
-	v.add_child(Ui.title_label("JOGAR COM AMIGOS", 44, Ui.COL_ACCENT))
-	v.add_child(_text("Um amigo (ou você) precisa hospedar o servidor em uma VPS simples. Quem hospeda compartilha o endereço e a senha; todos entram por aqui, direto no navegador — ninguém precisa instalar o jogo. As vagas que sobrarem são completadas por bots.", 16, Ui.COL_MUTED, 640.0))
-	v.add_child(_spacer(4.0))
+	_current_screen = "join"
+	_capture_mouse_off()
+	if _bg != null:
+		_bg.set_glow(Vector2(0.5, 0.30), 0.9, 0.3)
+	var slot := _new_frame("Jogar com amigos")
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(800, 0)
+	panel.add_theme_stylebox_override("panel", _frame_style())
+	slot.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	v.add_child(_screen_header("Sala privada · online", "Jogar com amigos",
+		"Um amigo (ou você) precisa hospedar o servidor em uma VPS simples. Quem hospeda compartilha o endereço e a senha; todos entram por aqui, direto no navegador — ninguém precisa instalar o jogo. As vagas que sobrarem são completadas por bots.", 716.0))
+	v.add_child(D.divider())
 
-	var row_name := HBoxContainer.new()
-	row_name.add_theme_constant_override("separation", 10)
-	var l_name := Ui.label("Seu nome", 16, Ui.COL_TEXT)
-	l_name.custom_minimum_size = Vector2(170, 0)
-	row_name.add_child(l_name)
-	var e_name := LineEdit.new()
-	e_name.text = str(Settings.player_name)
-	e_name.max_length = 16
-	e_name.placeholder_text = "Fugitivo"
-	e_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row_name.add_child(e_name)
-	v.add_child(row_name)
+	var card := _card(v, D.PANEL_LO, D.LINE, 16, 14)
+	var e_name := _field_row(card, "Seu nome", 132.0, "Fugitivo", str(Settings.player_name), 16)
+	var e_url := _field_row(card, "Endereço", 132.0, "wss://jogo.seudominio.com  ou  localhost:9000")
+	var e_pw := _field_row(card, "Senha da sala", 132.0, "senha combinada com o anfitrião", "", 0, true)
 
-	var row_url := HBoxContainer.new()
-	row_url.add_theme_constant_override("separation", 10)
-	var l_url := Ui.label("Endereço", 16, Ui.COL_TEXT)
-	l_url.custom_minimum_size = Vector2(170, 0)
-	row_url.add_child(l_url)
-	var e_url := LineEdit.new()
-	e_url.placeholder_text = "wss://jogo.seudominio.com  ou  localhost:9000"
-	e_url.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row_url.add_child(e_url)
-	v.add_child(row_url)
+	var hint_row := HBoxContainer.new()
+	hint_row.add_theme_constant_override("separation", 8)
+	var hint_tag := D.tag("DICA", D.INFO)
+	hint_tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	hint_row.add_child(hint_tag)
+	hint_row.add_child(_text("Em páginas HTTPS (o jogo no navegador) use wss://. Em teste local use localhost:9000 com o servidor em ws://.", D.FS_SMALL, D.MUTED, 660.0))
+	v.add_child(hint_row)
 
-	var row_pw := HBoxContainer.new()
-	row_pw.add_theme_constant_override("separation", 10)
-	var l_pw := Ui.label("Senha da sala", 16, Ui.COL_TEXT)
-	l_pw.custom_minimum_size = Vector2(170, 0)
-	row_pw.add_child(l_pw)
-	var e_pw := LineEdit.new()
-	e_pw.secret = true
-	e_pw.placeholder_text = "senha combinada com o anfitrião"
-	e_pw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row_pw.add_child(e_pw)
-	v.add_child(row_pw)
-
-	var hint := _text("Dica: em páginas HTTPS (o jogo no navegador) use wss://. Em teste local use localhost:9000 com o servidor em ws://.", 13, Ui.COL_MUTED, 640.0)
-	v.add_child(hint)
-
-	var err := Ui.label("", 15, Ui.COL_DANGER)
+	var err := Ui.label("", D.FS_SMALL + 1, D.DANGER)
 	err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	err.custom_minimum_size = Vector2(640, 0)
+	err.custom_minimum_size = Vector2(716, 0)
 	v.add_child(err)
 
-	v.add_child(_spacer(4.0))
-	var b_join := Ui.button("Entrar na partida", 340.0, 48.0)
+	var b_join := Ui.button("Entrar na partida", 340, 50, "primary", 19)
 	b_join.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_wire_lift(b_join)
 	v.add_child(b_join)
 	b_join.pressed.connect(func():
 		var url := _normalize_url(e_url.text)
@@ -330,42 +656,111 @@ func _show_join() -> void:
 		_start_game(session, true)
 	)
 
-	var b_tut := Ui.button("Ver tutorial completo para hospedar (VPS)", 340.0, 42.0)
-	b_tut.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	var b_tut := Ui.button("Ver tutorial completo para hospedar (VPS)", 360, 42)
 	b_tut.pressed.connect(_show_hosting)
-	v.add_child(b_tut)
-
-	var b_back := Ui.button("Voltar", 340.0, 42.0)
-	b_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	actions.add_child(b_tut)
+	var b_back := Ui.button("Voltar", 150, 42)
 	b_back.pressed.connect(_show_main)
-	v.add_child(b_back)
+	actions.add_child(b_back)
+	v.add_child(actions)
+	_chain_focus([b_join, b_tut, b_back], true)
 	b_join.grab_focus.call_deferred()
+	e_url.text_submitted.connect(func(_t): b_join.grab_focus())
 
 # ---------------------------------------------------------------------------
 # Como jogar
 # ---------------------------------------------------------------------------
 
 func _show_how() -> void:
-	var v := _new_screen(true, 940.0, 580.0)
-	var w := 840.0
-	v.add_child(Ui.title_label("COMO JOGAR", 44, Ui.COL_ACCENT))
-	v.add_child(_text("OBJETIVO", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Você é um dos 4 fugitivos — cada um por si. O vigia (escuro, com lanterna) é uma ameaça neutra: ele prende qualquer um que vir ou ouvir. Quem escapar primeiro vence. Se o tempo acabar sem ninguém escapar, o vigia vence.", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("CONTROLES", 18, Ui.COL_ACCENT))
-	v.add_child(_text("WASD  mover   ·   Mouse  olhar\nShift  correr (faz barulho e gasta fôlego)   ·   C  agachar (silencioso e mais difícil de ver)\nE  interagir (portas, itens, esconderijos)   ·   Clique esquerdo  usar o item selecionado\n1  2  3  selecionar item   ·   Q  trocar de item   ·   G  descartar\nEsc  menu de pausa (no navegador, Esc também solta o mouse; um clique na tela prende de novo)", 15, Ui.COL_TEXT, w))
-	v.add_child(_text("FERRAMENTAS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Pé de Cabra — abre portas e passagens trancadas com o pé de cabra e atordoa o vigia (ou outro fugitivo) por alguns segundos. Faz barulho. Depois de um atordoamento, o alvo fica imune por um tempo.\nGarrafa — clique para arremessar; ao quebrar, faz ruído e atrai o vigia até o local. Arremessar com a mira inclinada para baixo joga perto.\nChave do Portão — destranca o Portão Principal (rota A).", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("DUAS ROTAS DE FUGA", 18, Ui.COL_ACCENT))
-	v.add_child(_text("ROTA A — Portão Principal (oeste da rua principal): use a Chave no portão. A extração é rápida, mas dispara o alarme e leva o vigia até a região.\nROTA B — Portão de Serviço (canto nordeste, atrás do mercado): use o Pé de Cabra. Não precisa de chave nem dispara alarme, mas a extração é mais demorada.\nPara extrair, fique dentro da zona marcada no chão (verde quando o portão está aberto) até a barra completar.", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("VIGIA, CAPTURA E FUGA", 18, Ui.COL_ACCENT))
-	v.add_child(_text("O vigia patrulha o bairro, investiga barulhos e persegue quem enxerga. Ele não sabe onde você está: use becos, agache, feche portas e esconda-se em armários/caixas (E) para quebrar a linha de visão.\nSe for capturado, você fica detido no posto da guarita e é libertado automaticamente depois de alguns segundos, mas perde os itens e fica mais lento por um período.\nDistrações repetidas no mesmo lugar ensinam o vigia a desconfiar: varie o local.", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("DICAS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("· Andar agachado é quase silencioso; correr é bem audível.\n· Abrir e forçar portas faz barulho — o vigia investiga a origem.\n· Você pode atirar uma garrafa para longe e levar o vigia até lá — inclusive para cima de outro fugitivo.\n· Quem escapar primeiro vence: não deixe outro fugitivo abrir a rota sozinho.\n· Depois de escapar, você vira espectador até o resultado (a câmera mostra o bairro de cima).", 16, Ui.COL_TEXT, w))
-	v.add_child(_spacer(6.0))
-	var b_back := Ui.button("Voltar", 300.0, 44.0)
-	b_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_current_screen = "how"
+	_capture_mouse_off()
+	if _bg != null:
+		_bg.set_glow(Vector2(0.5, 0.26), 0.85, 0.3)
+	var slot := _new_frame("Como jogar")
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(960, 0)
+	panel.add_theme_stylebox_override("panel", _frame_style())
+	slot.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	panel.add_child(outer)
+	outer.add_child(_screen_header("Guia rápido", "Como jogar"))
+
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 434)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	sc.add_child(v)
+	var w := 850.0
+
+	var c_goal := _section_card(v, "Objetivo")
+	c_goal.add_child(_text("Você é um dos 4 fugitivos — cada um por si. O vigia (escuro, com lanterna) é uma ameaça neutra: ele prende qualquer um que vir ou ouvir. Quem escapar primeiro vence. Se o tempo acabar sem ninguém escapar, o vigia vence.", D.FS_BODY, D.TEXT, w))
+
+	var c_ctl := _section_card(v, "Controles")
+	_control_row(c_ctl, ["W", "A", "S", "D"], "Mover", w - 210.0)
+	_control_row(c_ctl, ["Mouse"], "Olhar", w - 210.0)
+	_control_row(c_ctl, ["Shift"], "Correr — faz barulho e gasta fôlego", w - 210.0)
+	_control_row(c_ctl, ["C"], "Agachar — silencioso e mais difícil de ver", w - 210.0)
+	_control_row(c_ctl, ["E"], "Interagir — portas, itens, esconderijos", w - 210.0)
+	_control_row(c_ctl, ["Clique esq."], "Usar o item selecionado", w - 210.0)
+	_control_row(c_ctl, ["1", "2", "3"], "Selecionar item", w - 210.0)
+	_control_row(c_ctl, ["Q"], "Trocar de item", w - 210.0)
+	_control_row(c_ctl, ["G"], "Descartar", w - 210.0)
+	_control_row(c_ctl, ["Esc"], "Menu de pausa — no navegador, Esc também solta o mouse; um clique na tela prende de novo", w - 210.0)
+
+	var c_tools := _section_card(v, "Ferramentas")
+	_tagged_row(c_tools, "PÉ DE CABRA", D.AMBER, "Abre portas e passagens trancadas com o pé de cabra e atordoa o vigia (ou outro fugitivo) por alguns segundos. Faz barulho. Depois de um atordoamento, o alvo fica imune por um tempo.", w - 190.0, 156.0)
+	_tagged_row(c_tools, "GARRAFA", D.INFO, "Clique para arremessar; ao quebrar, faz ruído e atrai o vigia até o local. Arremessar com a mira inclinada para baixo joga perto.", w - 190.0, 156.0)
+	_tagged_row(c_tools, "CHAVE DO PORTÃO", D.OK, "Destranca o Portão Principal (rota A).", w - 190.0, 156.0)
+
+	var c_routes := _section_card(v, "Duas rotas de fuga")
+	var route_row := HBoxContainer.new()
+	route_row.add_theme_constant_override("separation", 10)
+	c_routes.add_child(route_row)
+	var ra := _card(route_row, D.PANEL, D.AMBER_DIM, 14, 10)
+	var ra_top := HBoxContainer.new()
+	ra_top.add_theme_constant_override("separation", 8)
+	var ra_tag := D.tag("ROTA A", D.AMBER)
+	ra_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ra_top.add_child(ra_tag)
+	ra_top.add_child(D.heading("Portão Principal", D.FS_BODY, D.TEXT))
+	ra.add_child(ra_top)
+	ra.add_child(_text("Oeste da rua principal: use a Chave no portão. A extração é rápida, mas dispara o alarme e leva o vigia até a região.", D.FS_BODY - 1, D.TEXT, 392.0))
+	var rb := _card(route_row, D.PANEL, D.LINE_HI, 14, 10)
+	var rb_top := HBoxContainer.new()
+	rb_top.add_theme_constant_override("separation", 8)
+	var rb_tag := D.tag("ROTA B", D.OK)
+	rb_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rb_top.add_child(rb_tag)
+	rb_top.add_child(D.heading("Portão de Serviço", D.FS_BODY, D.TEXT))
+	rb.add_child(rb_top)
+	rb.add_child(_text("Canto nordeste, atrás do mercado: use o Pé de Cabra. Não precisa de chave nem dispara alarme, mas a extração é mais demorada.", D.FS_BODY - 1, D.TEXT, 392.0))
+	c_routes.add_child(_text("Para extrair, fique dentro da zona marcada no chão (verde quando o portão está aberto) até a barra completar.", D.FS_SMALL + 1, D.MUTED, w))
+
+	var c_watch := _section_card(v, "Vigia, captura e fuga")
+	c_watch.add_child(_text("O vigia patrulha o bairro, investiga barulhos e persegue quem enxerga. Ele não sabe onde você está: use becos, agache, feche portas e esconda-se em armários/caixas (E) para quebrar a linha de visão.", D.FS_BODY, D.TEXT, w))
+	c_watch.add_child(_text("Se for capturado, você fica detido no posto da guarita e é libertado automaticamente depois de alguns segundos, mas perde os itens e fica mais lento por um período.", D.FS_BODY, D.TEXT, w))
+	c_watch.add_child(_text("Distrações repetidas no mesmo lugar ensinam o vigia a desconfiar: varie o local.", D.FS_BODY, D.TEXT, w))
+
+	var c_tips := _section_card(v, "Dicas")
+	_bullet_row(c_tips, "Andar agachado é quase silencioso; correr é bem audível.", w - 20.0)
+	_bullet_row(c_tips, "Abrir e forçar portas faz barulho — o vigia investiga a origem.", w - 20.0)
+	_bullet_row(c_tips, "Você pode atirar uma garrafa para longe e levar o vigia até lá — inclusive para cima de outro fugitivo.", w - 20.0)
+	_bullet_row(c_tips, "Quem escapar primeiro vence: não deixe outro fugitivo abrir a rota sozinho.", w - 20.0)
+	_bullet_row(c_tips, "Depois de escapar, você vira espectador até o resultado (a câmera mostra o bairro de cima).", w - 20.0)
+
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	var b_back := Ui.button("Voltar", 300, 42)
 	b_back.pressed.connect(_show_main)
-	v.add_child(b_back)
+	foot.add_child(b_back)
+	outer.add_child(foot)
 	b_back.grab_focus.call_deferred()
 
 # ---------------------------------------------------------------------------
@@ -373,125 +768,176 @@ func _show_how() -> void:
 # ---------------------------------------------------------------------------
 
 func _show_hosting() -> void:
+	_current_screen = "hosting"
 	_capture_mouse_off()
-	var v := _new_screen(true, 960.0, 590.0)
-	var w := 860.0
-	v.add_child(Ui.title_label("HOSPEDAR UMA PARTIDA (VPS)", 40, Ui.COL_ACCENT))
-	v.add_child(_text("Uma instância do servidor dedicado = uma sala privada. Você aluga uma VPS Linux barata (1 vCPU e 512 MB–1 GB já bastam), roda o servidor em modo headless e compartilha o endereço e a senha com os amigos. O servidor é a autoridade: ele valida movimentos, itens, portas, capturas, o vigia e a vitória.", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("1) ENVIE O SERVIDOR PARA A VPS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Gere o binário Linux no seu computador (ou baixe o artefato da release):\ngodot --headless --path . --export-release \"Linux Server\" build/fuga-server-linux/fuga-server.x86_64\n\nCopie para a VPS:\nscp -r build/fuga-server-linux/* usuario@IP_DA_VPS:/opt/fuga/\n\nInstale a pasta deploy/ junto (deploy/fuga.env.example, deploy/fuga-server.service, deploy/Caddyfile.example, deploy/start-server.sh).", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("2) CONFIGURE PORTA, BIND E SENHA", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Crie /opt/fuga/fuga.env (baseado em deploy/fuga.env.example):\nFUGA_PORT=9000\nFUGA_BIND=127.0.0.1\nFUGA_PASSWORD=troque-por-uma-senha-forte\nFUGA_AUTOSTART=0\n\nFUGA_PASSWORD_FILE também é aceito (arquivo com chmod 600) — nunca coloque a senha no Git. FUGA_BIND=127.0.0.1 deixa o Godot acessível só localmente, atrás do Caddy; use 0.0.0.0 apenas se não houver proxy (ex.: testes na rede local). FUGA_AUTOSTART=1 inicia uma partida só-bots imediatamente e reinicia partidas sozinho.", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("3) INICIE O SERVIDOR EM MODO HEADLESS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Manual (para testar):\nset -a; . /opt/fuga/fuga.env; set +a\n/opt/fuga/fuga-server.x86_64 --headless -- --server\n\nOu use o script: ./start-server.sh (lê fuga.env e executa com --headless --server).\nO servidor escreve logs no stdout/stderr sem nunca imprimir a senha.", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("4) MANTENHA RODANDO E VEJA OS LOGS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("sudo cp /opt/fuga/fuga-server.service /etc/systemd/system/\nsudo systemctl daemon-reload\nsudo systemctl enable --now fuga-server\n\nLogs: sudo journalctl -u fuga-server -f\nReiniciar: sudo systemctl restart fuga-server\nAtualizar: substitua o binário e rode sudo systemctl restart fuga-server", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("5) FIREWALL E WSS COM CADDY (PARA NAVEGADORES)", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Páginas HTTPS só podem abrir conexões wss://. Aponte um subdomínio para o IP da VPS (registro A/AAAA), libere as portas 80 e 443 (TCP e UDP) no firewall e rode o Caddy com deploy/Caddyfile.example:\n\njogo.seudominio.com {\n    reverse_proxy 127.0.0.1:9000\n}\n\nO Caddy emite e renova o certificado sozinho e encaminha o WebSocket para o servidor Godot. Não exponha a porta 9000 na internet quando usar o proxy. Não desative a validação de certificados.", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("6) CONECTE OS AMIGOS PELO NAVEGADOR", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Cada amigo abre o jogo no navegador, entra em \"Jogar com amigos\", informa wss://jogo.seudominio.com, a senha e o nome, e clica em \"Entrar na partida\". O primeiro a entrar vira anfitrião e pode iniciar a partida (\"Iniciar partida\" aparece quando ele está na sala); vagas vazias são preenchidas por bots. Quem cair durante a partida é substituído por um bot.", 14, Ui.COL_TEXT, w))
-	v.add_child(_text("Tutorial completo e detalhado no repositório: docs/hosting-vps.md", 15, Ui.COL_ACCENT, w))
-	v.add_child(_spacer(6.0))
-	var b_back := Ui.button("Voltar", 300.0, 44.0)
-	b_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if _bg != null:
+		_bg.set_glow(Vector2(0.5, 0.26), 0.85, 0.3)
+	var slot := _new_frame("Como hospedar uma partida")
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(960, 0)
+	panel.add_theme_stylebox_override("panel", _frame_style())
+	slot.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	panel.add_child(outer)
+	outer.add_child(_screen_header("Servidor dedicado · VPS", "Hospedar uma partida"))
+
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 434)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	sc.add_child(v)
+	var w := 850.0
+
+	var c_intro := _section_card(v, "Visão geral")
+	c_intro.add_child(_text("Uma instância do servidor dedicado = uma sala privada. Você aluga uma VPS Linux barata (1 vCPU e 512 MB–1 GB já bastam), roda o servidor em modo headless e compartilha o endereço e a senha com os amigos. O servidor é a autoridade: ele valida movimentos, itens, portas, capturas, o vigia e a vitória.", D.FS_BODY, D.TEXT, w))
+
+	var s1 := _step_card(v, "01", "Envie o servidor para a VPS")
+	s1.add_child(_text("Gere o binário Linux no seu computador (ou baixe o artefato da release):", D.FS_BODY - 1, D.TEXT, w))
+	_code_block(s1, "godot --headless --path . --export-release \"Linux Server\" build/fuga-server-linux/fuga-server.x86_64")
+	s1.add_child(_text("Copie para a VPS:", D.FS_BODY - 1, D.TEXT, w))
+	_code_block(s1, "scp -r build/fuga-server-linux/* usuario@IP_DA_VPS:/opt/fuga/")
+	s1.add_child(_text("Instale a pasta deploy/ junto (deploy/fuga.env.example, deploy/fuga-server.service, deploy/Caddyfile.example, deploy/start-server.sh).", D.FS_BODY - 1, D.TEXT, w))
+
+	var s2 := _step_card(v, "02", "Configure porta, bind e senha")
+	s2.add_child(_text("Crie /opt/fuga/fuga.env (baseado em deploy/fuga.env.example):", D.FS_BODY - 1, D.TEXT, w))
+	_code_block(s2, "FUGA_PORT=9000\nFUGA_BIND=127.0.0.1\nFUGA_PASSWORD=troque-por-uma-senha-forte\nFUGA_AUTOSTART=0")
+	s2.add_child(_text("FUGA_PASSWORD_FILE também é aceito (arquivo com chmod 600) — nunca coloque a senha no Git. FUGA_BIND=127.0.0.1 deixa o Godot acessível só localmente, atrás do Caddy; use 0.0.0.0 apenas se não houver proxy (ex.: testes na rede local). FUGA_AUTOSTART=1 inicia uma partida só-bots imediatamente e reinicia partidas sozinho.", D.FS_BODY - 1, D.TEXT, w))
+
+	var s3 := _step_card(v, "03", "Inicie o servidor em modo headless")
+	s3.add_child(_text("Manual (para testar):", D.FS_BODY - 1, D.TEXT, w))
+	_code_block(s3, "set -a; . /opt/fuga/fuga.env; set +a\n/opt/fuga/fuga-server.x86_64 --headless -- --server")
+	s3.add_child(_text("Ou use o script: ./start-server.sh (lê fuga.env e executa com --headless --server).\nO servidor escreve logs no stdout/stderr sem nunca imprimir a senha.", D.FS_BODY - 1, D.TEXT, w))
+
+	var s4 := _step_card(v, "04", "Mantenha rodando e veja os logs")
+	_code_block(s4, "sudo cp /opt/fuga/fuga-server.service /etc/systemd/system/\nsudo systemctl daemon-reload\nsudo systemctl enable --now fuga-server")
+	s4.add_child(_kv_row("Logs", "sudo journalctl -u fuga-server -f", w - 110.0))
+	s4.add_child(_kv_row("Reiniciar", "sudo systemctl restart fuga-server", w - 110.0))
+	s4.add_child(_kv_row("Atualizar", "substitua o binário e rode sudo systemctl restart fuga-server", w - 110.0))
+
+	var s5 := _step_card(v, "05", "Firewall e WSS com Caddy (para navegadores)")
+	s5.add_child(_text("Páginas HTTPS só podem abrir conexões wss://. Aponte um subdomínio para o IP da VPS (registro A/AAAA), libere as portas 80 e 443 (TCP e UDP) no firewall e rode o Caddy com deploy/Caddyfile.example:", D.FS_BODY - 1, D.TEXT, w))
+	_code_block(s5, "jogo.seudominio.com {\n    reverse_proxy 127.0.0.1:9000\n}")
+	s5.add_child(_text("O Caddy emite e renova o certificado sozinho e encaminha o WebSocket para o servidor Godot. Não exponha a porta 9000 na internet quando usar o proxy. Não desative a validação de certificados.", D.FS_BODY - 1, D.TEXT, w))
+
+	var s6 := _step_card(v, "06", "Conecte os amigos pelo navegador")
+	s6.add_child(_text("Cada amigo abre o jogo no navegador, entra em \"Jogar com amigos\", informa wss://jogo.seudominio.com, a senha e o nome, e clica em \"Entrar na partida\". O primeiro a entrar vira anfitrião e pode iniciar a partida (\"Iniciar partida\" aparece quando ele está na sala); vagas vazias são preenchidas por bots. Quem cair durante a partida é substituído por um bot.", D.FS_BODY - 1, D.TEXT, w))
+
+	var docs_row := HBoxContainer.new()
+	docs_row.add_theme_constant_override("separation", 8)
+	var docs_tag := D.tag("DOCS", D.AMBER)
+	docs_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	docs_row.add_child(docs_tag)
+	docs_row.add_child(_text("Tutorial completo e detalhado no repositório: docs/hosting-vps.md", D.FS_SMALL + 1, D.AMBER_GLOW, w - 60.0))
+	v.add_child(docs_row)
+
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	var b_back := Ui.button("Voltar", 300, 42)
 	b_back.pressed.connect(_show_main_from_hosting)
-	v.add_child(b_back)
+	foot.add_child(b_back)
+	outer.add_child(foot)
 	b_back.grab_focus.call_deferred()
 
 func _show_main_from_hosting() -> void:
 	_show_main()
+
+func _kv_row(key_text: String, value_text: String, wrap_w: float) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var k := D.kicker(key_text, D.MUTED, 1)
+	k.custom_minimum_size = Vector2(82, 0)
+	k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(k)
+	var val := _text(value_text, D.FS_SMALL + 1, D.AMBER_GLOW, wrap_w)
+	val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(val)
+	return row
 
 # ---------------------------------------------------------------------------
 # Configurações
 # ---------------------------------------------------------------------------
 
 func _show_settings() -> void:
-	var v := _new_screen(false, 760.0)
-	v.add_child(Ui.title_label("CONFIGURAÇÕES", 44, Ui.COL_ACCENT))
-	v.add_child(_spacer(4.0))
+	_current_screen = "settings"
+	_capture_mouse_off()
+	if _bg != null:
+		_bg.set_glow(Vector2(0.5, 0.32), 0.9, 0.3)
+	var slot := _new_frame("Configurações")
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(840, 0)
+	panel.add_theme_stylebox_override("panel", _frame_style())
+	slot.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	v.add_child(_screen_header("Preferências", "Configurações"))
+	v.add_child(D.divider())
 
-	var row_n := HBoxContainer.new()
-	row_n.add_theme_constant_override("separation", 10)
-	var l_n := Ui.label("Seu nome", 16, Ui.COL_TEXT)
-	l_n.custom_minimum_size = Vector2(230, 0)
-	row_n.add_child(l_n)
-	var e_name := LineEdit.new()
-	e_name.text = str(Settings.player_name)
-	e_name.max_length = 16
-	e_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row_n.add_child(e_name)
-	v.add_child(row_n)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 12)
+	v.add_child(cols)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 12)
+	cols.add_child(left)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 12)
+	cols.add_child(right)
 
-	var row_s := HBoxContainer.new()
-	row_s.add_theme_constant_override("separation", 10)
-	var l_s := Ui.label("Sensibilidade do mouse", 16, Ui.COL_TEXT)
-	l_s.custom_minimum_size = Vector2(230, 0)
-	row_s.add_child(l_s)
+	var c_id := _section_card(left, "Jogador", D.AMBER, 14, 10)
+	var e_name := _field_row(c_id, "Seu nome", 92.0, "Fugitivo", str(Settings.player_name), 16)
+
+	var c_ctl := _section_card(right, "Controles e áudio", D.AMBER, 14, 10)
 	var s_slider := HSlider.new()
 	s_slider.min_value = 0.0004
 	s_slider.max_value = 0.008
 	s_slider.step = 0.0001
 	s_slider.value = float(Settings.mouse_sensitivity)
-	s_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row_s.add_child(s_slider)
-	var s_val := Ui.label("%.1f" % (float(Settings.mouse_sensitivity) * 1000.0), 14, Ui.COL_MUTED)
-	s_val.custom_minimum_size = Vector2(46, 0)
-	row_s.add_child(s_val)
+	var s_val := _slider_row(c_ctl, "Sensibilidade", s_slider, "%.1f" % (float(Settings.mouse_sensitivity) * 1000.0), 92.0)
 	s_slider.value_changed.connect(func(val: float):
 		Settings.mouse_sensitivity = val
 		s_val.text = "%.1f" % (val * 1000.0)
 		Settings.save_settings()
 	)
-	v.add_child(row_s)
-
-	var row_v := HBoxContainer.new()
-	row_v.add_theme_constant_override("separation", 10)
-	var l_v := Ui.label("Volume geral", 16, Ui.COL_TEXT)
-	l_v.custom_minimum_size = Vector2(230, 0)
-	row_v.add_child(l_v)
 	var v_slider := HSlider.new()
 	v_slider.min_value = 0.0
 	v_slider.max_value = 1.0
 	v_slider.step = 0.01
 	v_slider.value = float(Settings.master_volume)
-	v_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row_v.add_child(v_slider)
-	var v_val := Ui.label("%d%%" % int(float(Settings.master_volume) * 100.0), 14, Ui.COL_MUTED)
-	v_val.custom_minimum_size = Vector2(46, 0)
-	row_v.add_child(v_val)
+	var v_val := _slider_row(c_ctl, "Volume geral", v_slider, "%d%%" % int(float(Settings.master_volume) * 100.0), 92.0)
 	v_slider.value_changed.connect(func(val: float):
 		Settings.master_volume = val
 		v_val.text = "%d%%" % int(val * 100.0)
 		Settings.apply_audio()
 		Settings.save_settings()
 	)
-	v.add_child(row_v)
 
+	var c_screen := _section_card(left, "Tela", D.AMBER, 14, 10)
 	var c_full := Ui.toggle("Tela cheia", bool(Settings.fullscreen))
 	c_full.toggled.connect(func(on: bool):
 		Settings.fullscreen = on
 		Settings.save_settings()
 		Settings.apply_fullscreen()
 	)
-	v.add_child(c_full)
-
+	c_screen.add_child(c_full)
 	var c_fps := Ui.toggle("Mostrar FPS", bool(Settings.show_fps))
 	c_fps.toggled.connect(func(on: bool):
 		Settings.show_fps = on
 		Settings.save_settings()
 	)
-	v.add_child(c_fps)
-
+	c_screen.add_child(c_fps)
 	if OS.has_feature("web"):
-		v.add_child(_text("No navegador, a tela cheia e o som só são ativados após um clique na página. O mouse é preso à janela durante a partida (Esc solta).", 13, Ui.COL_MUTED, 640.0))
+		c_screen.add_child(_text("No navegador, a tela cheia e o som só são ativados após um clique na página. O mouse é preso à janela durante a partida (Esc solta).", D.FS_TINY, D.MUTED, 320.0))
 
-	v.add_child(_spacer(6.0))
 	var row_b := HBoxContainer.new()
 	row_b.alignment = BoxContainer.ALIGNMENT_CENTER
 	row_b.add_theme_constant_override("separation", 12)
-	var b_save := Ui.button("Salvar", 240.0, 46.0)
+	var b_save := Ui.button("Salvar", 220, 46, "primary")
 	b_save.pressed.connect(func():
 		var n := e_name.text.strip_edges()
 		if n != "":
@@ -499,12 +945,14 @@ func _show_settings() -> void:
 		Settings.save_settings()
 		_show_main()
 	)
+	_wire_lift(b_save)
 	row_b.add_child(b_save)
-	var b_back := Ui.button("Voltar", 240.0, 46.0)
+	var b_back := Ui.button("Voltar", 220, 46)
 	b_back.pressed.connect(func():
 		Settings.save_settings()
 		_show_main()
 	)
 	row_b.add_child(b_back)
 	v.add_child(row_b)
+	_chain_focus([b_save, b_back], true)
 	b_save.grab_focus.call_deferred()
