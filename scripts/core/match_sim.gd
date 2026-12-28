@@ -1,0 +1,1021 @@
+extends RefCounted
+## Simulação autoritativa da partida de FUGA.
+## Contém o estado verdadeiro e as regras. É usada igualmente no modo offline
+## (no cliente) e no servidor dedicado. A IA do vigia e dos bots também roda
+## aqui dentro, de modo que o cliente nunca decide o resultado das ações.
+
+const CFG = preload("res://scripts/autoload/game_config.gd")
+const MapDef = preload("res://scripts/core/map_def.gd")
+const Geom = preload("res://scripts/core/geom.gd")
+const NavGraph = preload("res://scripts/core/nav_graph.gd")
+const NavAgent = preload("res://scripts/core/nav_agent.gd")
+const GuardAI = preload("res://scripts/ai/guard_ai.gd")
+const BotAI = preload("res://scripts/ai/bot_ai.gd")
+
+const MAP_LIMIT_X := 31.5
+const MAP_LIMIT_Z := 27.5
+
+# --- Estado da partida ---
+var map: Dictionary = {}
+var static_boxes: Array = []
+var boxes_by_kind: Dictionary = {}
+var doors: Array = []
+var door_by_id: Dictionary = {}
+var hideouts: Array = []
+var hideout_by_id: Dictionary = {}
+var extraction: Array = []
+var waypoints: Dictionary = {}
+var nav
+var nav_blocked: Dictionary = {}
+var blocking: Array = []
+var patrol_routes: Array = []
+var item_points: Dictionary = {}
+var item_spawn: Dictionary = {} # type -> posição escolhida nesta partida
+var spawns: Dictionary = {}
+var detain_pos: Vector3 = Vector3.ZERO
+
+var rng := RandomNumberGenerator.new()
+var seed_used := 0
+
+var players: Array = []
+var guard: Dictionary = {}
+var items: Array = []
+var bottles: Array = []
+var noise_next_seq := 0
+var noises: Array = []
+var guard_noise_seq := 0
+var bot_noise_seq := 0
+var events: Array = []
+var drop_seq := 0
+
+var time := 0.0
+var time_left := CFG.MATCH_TIME
+var finished := false
+var winner := -1
+var finish_reason := ""
+var tick_count := 0
+
+var guard_ai
+var bot_ai
+
+# ---------------------------------------------------------------------------
+# Inicialização
+# ---------------------------------------------------------------------------
+
+func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
+	seed_used = seed_value
+	rng = RandomNumberGenerator.new()
+	rng.seed = seed_value
+	map = MapDef.build()
+	static_boxes = map["boxes"]
+	boxes_by_kind.clear()
+	for b in static_boxes:
+		var kind: String = b["kind"]
+		if not boxes_by_kind.has(kind):
+			boxes_by_kind[kind] = []
+		boxes_by_kind[kind].append(b)
+
+	doors.clear()
+	door_by_id.clear()
+	for d in map["doors"]:
+		var dd: Dictionary = d.duplicate()
+		dd["open"] = false
+		dd["locked"] = dd["type"] != "normal"
+		doors.append(dd)
+		door_by_id[dd["id"]] = dd
+
+	hideouts = map["hideouts"].duplicate(true)
+	hideout_by_id.clear()
+	for h in hideouts:
+		hideout_by_id[h["id"]] = h
+
+	extraction = map["extraction"].duplicate(true)
+	waypoints = map["waypoints"]
+	patrol_routes = map["patrol_routes"]
+	item_points = map["item_points"]
+	spawns = map["spawns"]
+	detain_pos = map["detain"]
+
+	nav = NavGraph.new()
+	nav.setup(waypoints, map["edges"])
+
+	# Itens: posições sorteadas entre pontos predefinidos.
+	items.clear()
+	item_spawn.clear()
+	var crowbar_pos: Vector3 = item_points["crowbar"][rng.randi() % item_points["crowbar"].size()]
+	item_spawn["crowbar"] = crowbar_pos
+	items.append({"id": "crowbar", "type": "crowbar", "pos": crowbar_pos, "available": true})
+	var key_pos: Vector3 = item_points["key"][rng.randi() % item_points["key"].size()]
+	item_spawn["key"] = key_pos
+	items.append({"id": "key", "type": "key", "pos": key_pos, "available": true})
+	var bpts: Array = item_points["bottle"].duplicate()
+	# Embaralhamento determinístico com o rng da partida.
+	for i in range(bpts.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var tmp = bpts[i]
+		bpts[i] = bpts[j]
+		bpts[j] = tmp
+	var bcount: int = min(int(map["bottle_count"]), bpts.size())
+	for i in bcount:
+		items.append({"id": "bottle_%d" % i, "type": "bottle", "pos": bpts[i], "available": true})
+
+	# Jogadores
+	players.clear()
+	for i in CFG.PLAYER_COUNT:
+		var team: int = i / CFG.TEAM_SIZE
+		var slot: int = i % CFG.TEAM_SIZE
+		var nm: String = names[i] if i < names.size() and str(names[i]) != "" else ("Bot %d" % (i + 1))
+		var p := _make_player(i, nm, team)
+		p["is_bot"] = not human_pids.has(i)
+		var team_spawns: Array = spawns["team%d" % team]
+		p["pos"] = team_spawns[slot % team_spawns.size()]
+		p["yaw"] = -PI * 0.5 if team == 0 else PI * 0.5
+		players.append(p)
+
+	# Vigia
+	guard = {
+		"state": "patrol", "pos": spawns["guard"], "yaw": float(map["guard_start_yaw"]),
+		"radius": CFG.GUARD_RADIUS, "turn_speed": 6.0,
+		"stun_until": 0.0, "immune_until": 0.0, "stun_prev": false,
+		"target_pid": -1, "last_seen_pos": Vector3.ZERO, "last_seen_time": -100.0,
+		"investigate_pos": Vector3.ZERO, "investigate_kind": "", "investigate_region": "",
+		"state_timer": 0.0, "patrol_idx": 0, "route_idx": 0, "pause_timer": 0.0, "scan_dir": 1.0,
+		"suspect_hideout": "", "suspect_until": 0.0,
+		"decoy_counts": {}, "decoy_ignore": {},
+		"search_center": Vector3.ZERO, "search_until": 0.0, "search_next": 0.0, "search_visited": [], "search_target": null,
+		"moving": false, "step_timer": 0.0,
+		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
+	}
+
+	bottles.clear()
+	noises.clear()
+	noise_next_seq = 0
+	guard_noise_seq = -1
+	bot_noise_seq = -1
+	events.clear()
+	time = 0.0
+	time_left = CFG.MATCH_TIME
+	finished = false
+	winner = -1
+	finish_reason = ""
+	tick_count = 0
+	drop_seq = 0
+
+	_rebuild_blocked()
+	_rebuild_blocking()
+
+	guard_ai = GuardAI.new()
+	guard_ai.init(self)
+	bot_ai = BotAI.new()
+	bot_ai.init(self)
+
+func _make_player(id: int, nm: String, team: int) -> Dictionary:
+	return {
+		"id": id, "name": nm, "team": team, "is_bot": false, "connected": true,
+		"pos": Vector3.ZERO, "yaw": 0.0, "radius": CFG.PLAYER_RADIUS, "turn_speed": 10.0,
+		"mode": "free", "hidden": -1, "hideout_id": "", "hide_return": Vector3.ZERO,
+		"inv": [], "sel": 0,
+		"stamina": 1.0, "stun_until": 0.0, "immune_until": 0.0, "slow_until": 0.0,
+		"detained_until": 0.0, "escape_progress": 0.0,
+		"rescue_target": -1, "rescue_progress": 0.0, "rescue_from": Vector3.ZERO,
+		"in_move": Vector2.ZERO, "in_run": false, "in_crouch": false, "in_interact": false,
+		"crouch": false, "run": false, "moving": false, "step_timer": 0.0,
+		"attack_cd": 0.0, "escaped_at": -1.0,
+		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
+	}
+
+## Transforma um slot humano em bot (usado em desconexões no servidor).
+func convert_to_bot(pid: int) -> void:
+	if pid < 0 or pid >= players.size():
+		return
+	var p: Dictionary = players[pid]
+	if p["is_bot"]:
+		return
+	p["is_bot"] = true
+	p["connected"] = false
+	if not p["name"].ends_with("(bot)"):
+		p["name"] = p["name"] + " (bot)"
+	p["in_move"] = Vector2.ZERO
+	p["in_run"] = false
+	p["in_crouch"] = false
+	p["in_interact"] = false
+	if bot_ai != null:
+		bot_ai.forget(pid)
+
+# ---------------------------------------------------------------------------
+# Consultas de estado
+# ---------------------------------------------------------------------------
+
+func _rebuild_blocked() -> void:
+	nav_blocked = {}
+	for d in doors:
+		if d["locked"] and not d["open"]:
+			nav_blocked[d["id"]] = true
+
+func blocked_doors() -> Dictionary:
+	return nav_blocked
+
+func _rebuild_blocking() -> void:
+	blocking = static_boxes.duplicate()
+	for d in doors:
+		if not d["open"]:
+			blocking.append(MapDef.door_box(d))
+
+func has_los(a: Vector3, b: Vector3) -> bool:
+	return Geom.los_clear(a, b, blocking)
+
+func door_is_open(door_id: String) -> bool:
+	return door_by_id.has(door_id) and door_by_id[door_id]["open"]
+
+func count_escaped(team: int) -> int:
+	var n := 0
+	for p in players:
+		if p["team"] == team and p["mode"] == "escaped":
+			n += 1
+	return n
+
+func count_bottles(inv: Array) -> int:
+	var n := 0
+	for t in inv:
+		if t == "bottle":
+			n += 1
+	return n
+
+func find_inv(p: Dictionary, type: String) -> int:
+	return p["inv"].find(type)
+
+func get_player(pid: int) -> Dictionary:
+	return players[pid]
+
+func player_by_id(pid: int) -> Dictionary:
+	if pid < 0 or pid >= players.size():
+		return {}
+	return players[pid]
+
+func route_open_for(team_route: String) -> bool:
+	var door_id := "portao_principal" if team_route == "A" else "portao_servico"
+	return door_is_open(door_id)
+
+func extraction_zone(zone_id: String) -> Dictionary:
+	for z in extraction:
+		if z["id"] == zone_id:
+			return z
+	return {}
+
+## Retorna o id da zona de extração aberta mais próxima de pos, ou "".
+func nearest_open_zone(pos: Vector3) -> String:
+	var best := ""
+	var best_d := INF
+	for z in extraction:
+		if not door_is_open(z["door"]):
+			continue
+		var cx: float = (float(z["x0"]) + float(z["x1"])) * 0.5
+		var cz: float = (float(z["z0"]) + float(z["z1"])) * 0.5
+		var d := Geom.dxz2(pos.x, pos.z, cx, cz)
+		if d < best_d:
+			best_d = d
+			best = z["id"]
+	return best
+
+func zone_center(zone_id: String) -> Vector3:
+	for z in extraction:
+		if z["id"] == zone_id:
+			return Vector3((float(z["x0"]) + float(z["x1"])) * 0.5, 0.0, (float(z["z0"]) + float(z["z1"])) * 0.5)
+	return Vector3.ZERO
+
+func in_zone(pos: Vector3, z: Dictionary) -> bool:
+	return pos.x >= float(z["x0"]) and pos.x <= float(z["x1"]) and pos.z >= float(z["z0"]) and pos.z <= float(z["z1"])
+
+# ---------------------------------------------------------------------------
+# Entradas / comandos
+# ---------------------------------------------------------------------------
+
+func set_input(pid: int, move: Vector2, run: bool, crouch: bool, interact_held: bool) -> void:
+	if pid < 0 or pid >= players.size():
+		return
+	var p: Dictionary = players[pid]
+	if p["mode"] != "free":
+		p["in_move"] = Vector2.ZERO
+		p["in_interact"] = false
+		return
+	var m := Vector2(clampf(move.x, -1.0, 1.0), clampf(move.y, -1.0, 1.0))
+	if m.length() > 1.0:
+		m = m.normalized()
+	p["in_move"] = m
+	p["in_run"] = run
+	p["in_crouch"] = crouch
+	p["in_interact"] = interact_held
+
+func set_look(pid: int, yaw: float) -> void:
+	if pid < 0 or pid >= players.size():
+		return
+	players[pid]["yaw"] = Geom.wrap_angle(yaw)
+
+func cmd_interact(pid: int) -> void:
+	if pid < 0 or pid >= players.size() or finished:
+		return
+	var p: Dictionary = players[pid]
+	if p["mode"] != "free" or time < float(p["stun_until"]):
+		return
+	if p["hidden"] >= 0:
+		_leave_hideout(p)
+		return
+	var it: Variant = _nearest_item(p["pos"], 1.9)
+	if it != null:
+		_pickup(p, it)
+		return
+	var d: Variant = _nearest_door(p["pos"], 2.1)
+	if d != null:
+		_toggle_door(p, d)
+		return
+	var h: Variant = _nearest_hideout(p["pos"], 1.8)
+	if h != null:
+		_enter_hideout(p, h)
+		return
+
+func cmd_use(pid: int, pitch: float = 0.0) -> void:
+	if pid < 0 or pid >= players.size() or finished:
+		return
+	var p: Dictionary = players[pid]
+	if p["mode"] != "free" or time < float(p["stun_until"]) or p["hidden"] >= 0:
+		return
+	if p["inv"].is_empty() or float(p["attack_cd"]) > 0.0:
+		return
+	var item: String = p["inv"][clampi(int(p["sel"]), 0, p["inv"].size() - 1)]
+	match item:
+		"crowbar":
+			var d: Variant = _nearest_locked_door(p["pos"], 2.6, "crowbar")
+			if d != null:
+				_force_door(p, d)
+			else:
+				_swing_crowbar(p)
+		"key":
+			var gd: Variant = _nearest_locked_door(p["pos"], 2.8, "key")
+			if gd != null:
+				_unlock_with_key(p, gd)
+			else:
+				_toast(pid, "Use a chave no Portão Principal (chegue perto dele).")
+		"bottle":
+			_throw_bottle(p, pitch)
+
+func cmd_select(pid: int, idx: int) -> void:
+	if pid < 0 or pid >= players.size():
+		return
+	var p: Dictionary = players[pid]
+	if p["inv"].is_empty():
+		p["sel"] = 0
+		return
+	p["sel"] = clampi(idx, 0, p["inv"].size() - 1)
+
+func cmd_cycle(pid: int) -> void:
+	if pid < 0 or pid >= players.size():
+		return
+	var p: Dictionary = players[pid]
+	if p["inv"].is_empty():
+		p["sel"] = 0
+		return
+	p["sel"] = (int(p["sel"]) + 1) % p["inv"].size()
+
+func cmd_drop(pid: int) -> void:
+	if pid < 0 or pid >= players.size() or finished:
+		return
+	var p: Dictionary = players[pid]
+	if p["mode"] != "free" or p["inv"].is_empty():
+		return
+	var idx := clampi(int(p["sel"]), 0, p["inv"].size() - 1)
+	var item: String = p["inv"][idx]
+	p["inv"].remove_at(idx)
+	p["sel"] = clampi(idx, 0, max(0, p["inv"].size() - 1))
+	var fwd := Geom.dir_from_yaw(p["yaw"])
+	var pos := move_pos(p["pos"], fwd * 0.9, 0.35)
+	_spawn_ground_item(item, pos)
+	events.append({"type": "drop", "pid": pid, "item": item})
+
+# ---------------------------------------------------------------------------
+# Ações internas
+# ---------------------------------------------------------------------------
+
+func _toast(pid: int, text: String) -> void:
+	events.append({"type": "toast", "pid": pid, "text": text})
+
+func _spawn_ground_item(type: String, pos: Vector3) -> Dictionary:
+	drop_seq += 1
+	var it := {"id": "drop_%d" % drop_seq, "type": type, "pos": pos, "available": true}
+	items.append(it)
+	return it
+
+func _nearest_item(pos: Vector3, max_dist: float) -> Variant:
+	var best = null
+	var best_d := max_dist
+	for it in items:
+		if not it["available"]:
+			continue
+		var d := Geom.dxz(pos, it["pos"])
+		if d <= best_d:
+			best_d = d
+			best = it
+	return best
+
+func _pickup(p: Dictionary, it: Dictionary) -> void:
+	var inv: Array = p["inv"]
+	if it["type"] == "bottle" and count_bottles(inv) >= CFG.MAX_BOTTLES:
+		_toast(int(p["id"]), "Você já carrega o máximo de garrafas (%d)." % CFG.MAX_BOTTLES)
+		return
+	if inv.size() >= CFG.INVENTORY_SIZE:
+		_toast(int(p["id"]), "Inventário cheio. Descarte um item com G.")
+		return
+	it["available"] = false
+	inv.append(it["type"])
+	p["sel"] = inv.size() - 1
+	events.append({"type": "pickup", "pid": p["id"], "item": it["type"], "item_id": it["id"]})
+	_toast(int(p["id"]), "Pegou: %s" % CFG.ITEM_NAMES.get(it["type"], it["type"]))
+
+func _nearest_door(pos: Vector3, max_dist: float) -> Variant:
+	var best = null
+	var best_d := max_dist
+	for d in doors:
+		var box := MapDef.door_box(d)
+		var dist := Geom.dist_to_box_xz(pos, box)
+		if dist <= best_d:
+			best_d = dist
+			best = d
+	return best
+
+func _nearest_locked_door(pos: Vector3, max_dist: float, type: String) -> Variant:
+	var best = null
+	var best_d := max_dist
+	for d in doors:
+		if not d["locked"] or d["type"] != type:
+			continue
+		var box := MapDef.door_box(d)
+		var dist := Geom.dist_to_box_xz(pos, box)
+		if dist <= best_d:
+			best_d = dist
+			best = d
+	return best
+
+func _nearest_hideout(pos: Vector3, max_dist: float) -> Variant:
+	var best = null
+	var best_d := max_dist
+	for h in hideouts:
+		if _hideout_occupant(h["id"]) != -1:
+			continue
+		var s: float = h["size"] * 0.5
+		var cx := clampf(pos.x, float(h["x"]) - s, float(h["x"]) + s)
+		var cz := clampf(pos.z, float(h["z"]) - s, float(h["z"]) + s)
+		var dist := Geom.dxz2(pos.x, pos.z, cx, cz)
+		if dist <= best_d:
+			best_d = dist
+			best = h
+	return best
+
+func _hideout_occupant(hideout_id: String) -> int:
+	for p in players:
+		if p["hidden"] >= 0 and p["hideout_id"] == hideout_id:
+			return int(p["id"])
+	return -1
+
+func _toggle_door(p: Dictionary, d: Dictionary) -> void:
+	if d["locked"]:
+		if d["type"] == "crowbar":
+			_toast(int(p["id"]), "Trancada. Selecione o Pé de Cabra e clique para arrombar.")
+		elif d["type"] == "key":
+			_toast(int(p["id"]), "Trancada. Selecione a Chave do Portão e clique para destrancar.")
+		return
+	d["open"] = not d["open"]
+	_rebuild_blocking()
+	var pos := Vector3(d["x"], 0.0, d["z"])
+	emit_noise(pos, CFG.NOISE_DOOR_OPEN if d["open"] else CFG.NOISE_DOOR_CLOSE, "door", int(p["id"]))
+	events.append({"type": "door", "door": d["id"], "open": d["open"], "pos": [pos.x, pos.z], "by": p["id"]})
+
+## Usado pela navegação (vigia/bots) para abrir portas normais que estejam no caminho.
+func force_open_door(door_id: String, source) -> void:
+	if not door_by_id.has(door_id):
+		return
+	var d: Dictionary = door_by_id[door_id]
+	if d["open"] or d["locked"]:
+		return
+	d["open"] = true
+	_rebuild_blocking()
+	var pos := Vector3(d["x"], 0.0, d["z"])
+	emit_noise(pos, CFG.NOISE_DOOR_OPEN * 0.6, "door", source)
+	events.append({"type": "door", "door": d["id"], "open": true, "pos": [pos.x, pos.z], "by": source})
+
+func _force_door(p: Dictionary, d: Dictionary) -> void:
+	d["locked"] = false
+	d["open"] = true
+	_rebuild_blocked()
+	_rebuild_blocking()
+	var pos := Vector3(d["x"], 0.0, d["z"])
+	emit_noise(pos, CFG.NOISE_DOOR_FORCE, "force", int(p["id"]))
+	events.append({"type": "door_force", "door": d["id"], "pos": [pos.x, pos.z], "by": p["id"]})
+	_toast(int(p["id"]), "Arrombou: %s (barulho alto!)" % d["name"])
+
+func _unlock_with_key(p: Dictionary, d: Dictionary) -> void:
+	d["locked"] = false
+	d["open"] = true
+	_rebuild_blocked()
+	_rebuild_blocking()
+	var idx := find_inv(p, "key")
+	if idx >= 0:
+		p["inv"].remove_at(idx)
+		p["sel"] = clampi(int(p["sel"]), 0, max(0, p["inv"].size() - 1))
+	var pos := Vector3(d["x"], 0.0, d["z"])
+	emit_noise(pos, CFG.NOISE_ALARM, "alarm", int(p["id"]))
+	events.append({"type": "alarm", "door": d["id"], "pos": [pos.x, pos.z], "by": p["id"]})
+	for q in players:
+		_toast(int(q["id"]), "ALARME! O Portão Principal foi destrancado.")
+
+func _swing_crowbar(p: Dictionary) -> void:
+	var pid: int = p["id"]
+	p["attack_cd"] = 0.7
+	emit_noise(p["pos"], CFG.NOISE_SWING, "swing", pid)
+	events.append({"type": "swing", "pid": pid})
+	var fwd := Geom.dir_from_yaw(p["yaw"])
+	var half_arc := deg_to_rad(CFG.CROWBAR_ARC_DEG) * 0.5
+	# Vigia
+	var gdir := Vector3(guard["pos"].x - p["pos"].x, 0.0, guard["pos"].z - p["pos"].z)
+	var gdist := gdir.length()
+	if gdist <= CFG.CROWBAR_RANGE + 0.5:
+		var ang := 0.0
+		if gdist > 0.001:
+			ang = absf(fwd.angle_to(gdir / gdist))
+		if ang <= half_arc and time >= float(guard["immune_until"]):
+			stun_guard(CFG.STUN_TIME_CROWBAR_GUARD, pid)
+	# Outros jogadores
+	for q in players:
+		if q["id"] == pid or q["mode"] != "free" or q["hidden"] >= 0:
+			continue
+		var qdir := Vector3(q["pos"].x - p["pos"].x, 0.0, q["pos"].z - p["pos"].z)
+		var qdist := qdir.length()
+		if qdist > CFG.CROWBAR_RANGE + 0.35:
+			continue
+		var qang := 0.0
+		if qdist > 0.001:
+			qang = absf(fwd.angle_to(qdir / qdist))
+		if qang <= half_arc and time >= float(q["immune_until"]):
+			_stun_player(q, CFG.STUN_TIME_CROWBAR_PLAYER, pid)
+
+func stun_guard(duration: float, by) -> void:
+	if time < float(guard["immune_until"]):
+		return
+	guard["stun_until"] = time + duration
+	guard["immune_until"] = time + CFG.STUN_IMMUNITY_GUARD
+	guard["target_pid"] = -1
+	events.append({"type": "stun_guard", "by": by, "pos": [guard["pos"].x, guard["pos"].z]})
+	if by is int and by >= 0 and by < players.size():
+		_toast(int(by), "Você atordoou o vigia!")
+
+func _stun_player(q: Dictionary, duration: float, by: int) -> void:
+	if time < float(q["immune_until"]):
+		return
+	q["stun_until"] = time + duration
+	q["immune_until"] = time + CFG.STUN_IMMUNITY_PLAYER
+	q["rescue_target"] = -1
+	q["rescue_progress"] = 0.0
+	events.append({"type": "stun_player", "pid": q["id"], "by": by})
+	if by >= 0 and by < players.size():
+		_toast(by, "Você atordoou %s!" % q["name"])
+	_toast(int(q["id"]), "Você foi atordoado por %s!" % (players[by]["name"] if by >= 0 and by < players.size() else "alguém"))
+
+func _throw_bottle(p: Dictionary, pitch: float) -> void:
+	var inv: Array = p["inv"]
+	var idx := find_inv(p, "bottle")
+	if idx < 0:
+		return
+	inv.remove_at(idx)
+	p["sel"] = clampi(int(p["sel"]), 0, max(0, inv.size() - 1))
+	var pt := clampf(pitch, -0.7, 0.7)
+	var eye_h: float = CFG.CROUCH_EYE_HEIGHT if p["crouch"] else CFG.EYE_HEIGHT
+	var dir := Vector3(-sin(p["yaw"]) * cos(pt), sin(pt), -cos(p["yaw"]) * cos(pt))
+	var horiz := Vector3(dir.x, 0.0, dir.z)
+	if horiz.length() > 0.001:
+		horiz = horiz.normalized()
+	var start: Vector3 = p["pos"] + Vector3(0.0, eye_h, 0.0) + horiz * 0.45
+	var vel: Vector3 = dir * CFG.BOTTLE_THROW_SPEED + Vector3(0.0, CFG.BOTTLE_UP_SPEED, 0.0)
+	bottles.append({"owner": int(p["id"]), "team": int(p["team"]), "pos": start, "vel": vel, "timer": CFG.BOTTLE_MAX_TIME})
+	events.append({"type": "throw", "pid": p["id"], "pos": [start.x, start.z]})
+
+func _enter_hideout(p: Dictionary, h: Dictionary) -> void:
+	# O vigia viu o jogador entrar? Então ele desconfia do esconderijo.
+	if guard_ai != null and guard_ai.guard_would_see(self, p["pos"], p["crouch"]):
+		guard["suspect_hideout"] = h["id"]
+		guard["suspect_until"] = time + 10.0
+	p["hidden"] = 1
+	p["hideout_id"] = h["id"]
+	p["hide_return"] = p["pos"]
+	p["rescue_target"] = -1
+	p["rescue_progress"] = 0.0
+	p["pos"] = Vector3(h["x"], 0.0, h["z"])
+	NavAgent.reset(p)
+	events.append({"type": "hide", "pid": p["id"], "hideout": h["id"]})
+	_toast(int(p["id"]), "Você se escondeu (%s). Pressione E para sair." % h["name"])
+
+func _leave_hideout(p: Dictionary) -> void:
+	var back: Vector3 = p["hide_return"]
+	p["hidden"] = -1
+	p["hideout_id"] = ""
+	p["pos"] = move_pos(back, Vector3.ZERO, p["radius"])
+	NavAgent.reset(p)
+	events.append({"type": "unhide", "pid": p["id"]})
+
+func capture_player(pid: int) -> void:
+	var p: Dictionary = players[pid]
+	if p["mode"] != "free" or p["hidden"] >= 0:
+		return
+	p["mode"] = "detained"
+	p["detained_until"] = time + CFG.DETAIN_TIME
+	p["hidden"] = -1
+	p["hideout_id"] = ""
+	p["stun_until"] = 0.0
+	p["escape_progress"] = 0.0
+	p["rescue_target"] = -1
+	p["rescue_progress"] = 0.0
+	p["in_move"] = Vector2.ZERO
+	p["in_interact"] = false
+	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"])
+	NavAgent.reset(p)
+	guard["target_pid"] = -1
+	guard["state"] = "capture"
+	guard["state_timer"] = 0.0
+	guard["suspect_hideout"] = ""
+	NavAgent.reset(guard)
+	emit_noise(detain_pos, CFG.NOISE_CAPTURE, "capture", "guard")
+	events.append({"type": "captured", "pid": pid, "by": "guard", "pos": [detain_pos.x, detain_pos.z]})
+	for q in players:
+		_toast(int(q["id"]), "%s foi capturado pelo vigia!" % p["name"])
+
+func _drop_all_items(p: Dictionary, at: Vector3) -> void:
+	var inv: Array = p["inv"]
+	var n := inv.size()
+	for i in n:
+		var ang := TAU * float(i) / float(max(1, n))
+		var off := Vector3(cos(ang), 0.0, sin(ang)) * 0.9
+		var pos := move_pos(at, off, 0.3)
+		_spawn_ground_item(inv[i], pos)
+	inv.clear()
+	p["sel"] = 0
+
+func _release_player(p: Dictionary, by_rescue: bool, rescuer = null) -> void:
+	p["mode"] = "free"
+	p["detained_until"] = 0.0
+	p["rescue_target"] = -1
+	p["rescue_progress"] = 0.0
+	NavAgent.reset(p)
+	var off := Vector3(0.0, 0.0, -1.3)
+	if rescuer != null:
+		var d: Vector3 = rescuer["pos"] - p["pos"]
+		d.y = 0.0
+		if d.length() > 0.1:
+			off = d.normalized() * 1.2
+	p["pos"] = move_pos(p["pos"], off, p["radius"])
+	if by_rescue and rescuer != null:
+		emit_noise(p["pos"], CFG.NOISE_RESCUE, "rescue", int(rescuer["id"]))
+		events.append({"type": "rescued", "pid": p["id"], "by": rescuer["id"]})
+		_toast(int(p["id"]), "Você foi resgatado por %s!" % rescuer["name"])
+		_toast(int(rescuer["id"]), "Você resgatou %s!" % p["name"])
+	else:
+		_drop_all_items(p, p["pos"])
+		p["slow_until"] = time + CFG.DETAIN_SLOW_TIME
+		events.append({"type": "auto_released", "pid": p["id"]})
+		_toast(int(p["id"]), "Libertação automática: você perdeu os itens e está lento por %ds." % int(CFG.DETAIN_SLOW_TIME))
+
+# ---------------------------------------------------------------------------
+# Ruído
+# ---------------------------------------------------------------------------
+
+func emit_noise(pos: Vector3, radius: float, kind: String, source) -> void:
+	noises.append({"pos": Vector3(pos.x, 0.0, pos.z), "radius": radius, "kind": kind, "source": source, "seq": noise_next_seq})
+	noise_next_seq += 1
+	events.append({"type": "noise", "pos": [pos.x, pos.z], "radius": radius, "kind": kind, "source": source})
+
+## Ruídos ainda não processados pelo vigia.
+func take_guard_noises() -> Array:
+	var out: Array = []
+	for n in noises:
+		if int(n["seq"]) > guard_noise_seq:
+			out.append(n)
+	if not noises.is_empty():
+		guard_noise_seq = maxi(guard_noise_seq, int(noises[noises.size() - 1]["seq"]))
+	return out
+
+## Ruídos ainda não processados pelos bots (chamado uma vez por tick).
+func take_bot_noises() -> Array:
+	var out: Array = []
+	for n in noises:
+		if int(n["seq"]) > bot_noise_seq:
+			out.append(n)
+	if not noises.is_empty():
+		bot_noise_seq = maxi(bot_noise_seq, int(noises[noises.size() - 1]["seq"]))
+	return out
+
+# ---------------------------------------------------------------------------
+# Movimento
+# ---------------------------------------------------------------------------
+
+func move_pos(pos: Vector3, delta: Vector3, radius: float) -> Vector3:
+	var p: Vector3 = pos + delta
+	p.y = 0.0
+	p = Geom.resolve_circle(p, radius, blocking)
+	p.x = clampf(p.x, -MAP_LIMIT_X, MAP_LIMIT_X)
+	p.z = clampf(p.z, -MAP_LIMIT_Z, MAP_LIMIT_Z)
+	return p
+
+func _move_human(p: Dictionary, dt: float) -> void:
+	var move: Vector2 = p["in_move"]
+	var want_run: bool = p["in_run"] and not p["in_crouch"] and move.length() > 0.1
+	var can_run: bool = float(p["stamina"]) > 0.0 or bool(p["run"] and float(p["stamina"]) > 0.0)
+	p["run"] = want_run and float(p["stamina"]) > CFG.STAMINA_RUN_MIN
+	p["crouch"] = bool(p["in_crouch"])
+	if move.length() <= 0.01:
+		p["run"] = false
+		p["moving"] = false
+		p["stamina"] = minf(1.0, float(p["stamina"]) + CFG.STAMINA_REGEN * dt)
+		return
+	var speed: float = CFG.CROUCH_SPEED if p["crouch"] else (CFG.RUN_SPEED if p["run"] else CFG.WALK_SPEED)
+	if time < float(p["slow_until"]):
+		speed *= CFG.DETAIN_SLOW_FACTOR
+	var yaw: float = p["yaw"]
+	var fwd := Geom.dir_from_yaw(yaw)
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var dir: Vector3 = right * move.x + fwd * move.y
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	var before: Vector3 = p["pos"]
+	p["pos"] = move_pos(p["pos"], dir * speed * dt, p["radius"])
+	p["moving"] = true
+	if p["run"]:
+		p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.STAMINA_DRAIN * dt)
+	else:
+		p["stamina"] = minf(1.0, float(p["stamina"]) + CFG.STAMINA_REGEN * dt)
+	if can_run and Geom.dxz(before, p["pos"]) <= 0.0001:
+		p["moving"] = false
+
+func _update_steps(p: Dictionary, dt: float) -> void:
+	if p["mode"] != "free" or p["hidden"] >= 0 or not p["moving"]:
+		p["step_timer"] = maxf(0.0, float(p["step_timer"]) - dt)
+		return
+	p["step_timer"] = float(p["step_timer"]) - dt
+	if float(p["step_timer"]) > 0.0:
+		return
+	if p["crouch"]:
+		emit_noise(p["pos"], CFG.NOISE_STEP_CROUCH, "step", int(p["id"]))
+		p["step_timer"] = CFG.STEP_INTERVAL_CROUCH
+	elif p["run"]:
+		emit_noise(p["pos"], CFG.NOISE_STEP_RUN, "step", int(p["id"]))
+		p["step_timer"] = CFG.STEP_INTERVAL_RUN
+	else:
+		emit_noise(p["pos"], CFG.NOISE_STEP_WALK, "step", int(p["id"]))
+		p["step_timer"] = CFG.STEP_INTERVAL_WALK
+
+# ---------------------------------------------------------------------------
+# Projéteis
+# ---------------------------------------------------------------------------
+
+func _step_bottles(dt: float) -> void:
+	for i in range(bottles.size() - 1, -1, -1):
+		var b: Dictionary = bottles[i]
+		b["timer"] = float(b["timer"]) - dt
+		var prev: Vector3 = b["pos"]
+		var vel: Vector3 = b["vel"]
+		vel.y -= CFG.BOTTLE_GRAVITY * dt
+		var nxt: Vector3 = prev + vel * dt
+		b["vel"] = vel
+		var hit := false
+		var hit_target := ""
+		var hit_pid := -1
+		if nxt.y <= 0.08 or float(b["timer"]) <= 0.0:
+			hit = true
+		if not hit:
+			for box in blocking:
+				if Geom.segment_hits_box(prev, nxt, box):
+					hit = true
+					break
+		if not hit:
+			if absf(nxt.x) > MAP_LIMIT_X + 0.4 or absf(nxt.z) > MAP_LIMIT_Z + 0.4:
+				hit = true
+		# Personagens
+		if not hit:
+			for q in players:
+				if q["mode"] != "free" or q["hidden"] >= 0:
+					continue
+				var d := Geom.dist_point_segment_xz(q["pos"].x, q["pos"].z, prev.x, prev.z, nxt.x, nxt.z)
+				if d < 0.7 and nxt.y > 0.1 and nxt.y < 1.95:
+					if int(q["id"]) != int(b["owner"]) or float(b["timer"]) < CFG.BOTTLE_MAX_TIME - 0.25:
+						hit = true
+						hit_target = "player"
+						hit_pid = int(q["id"])
+						break
+		if not hit:
+			var gd := Geom.dist_point_segment_xz(guard["pos"].x, guard["pos"].z, prev.x, prev.z, nxt.x, nxt.z)
+			if gd < 0.85 and nxt.y > 0.4 and nxt.y < 2.3:
+				hit = true
+				hit_target = "guard"
+		if hit:
+			var impact := Vector3(nxt.x, 0.0, nxt.z)
+			emit_noise(impact, CFG.NOISE_BOTTLE_BREAK, "bottle", int(b["owner"]))
+			events.append({"type": "bottle_break", "pos": [impact.x, impact.z], "by": b["owner"]})
+			if hit_target == "guard":
+				stun_guard(CFG.STUN_TIME_BOTTLE_GUARD, int(b["owner"]))
+			elif hit_target == "player":
+				_stun_player(players[hit_pid], CFG.STUN_TIME_BOTTLE_PLAYER, int(b["owner"]))
+			bottles.remove_at(i)
+		else:
+			b["pos"] = nxt
+
+# ---------------------------------------------------------------------------
+# Resgate e extração
+# ---------------------------------------------------------------------------
+
+func _step_rescue(dt: float) -> void:
+	for p in players:
+		if p["mode"] != "free" or p["hidden"] >= 0 or time < float(p["stun_until"]) or not p["in_interact"]:
+			if p["rescue_target"] != -1:
+				p["rescue_target"] = -1
+				p["rescue_progress"] = 0.0
+			continue
+		var ally = null
+		var best_d := CFG.RESCUE_RANGE + 0.8
+		for q in players:
+			if q["id"] == p["id"] or q["team"] != p["team"] or q["mode"] != "detained":
+				continue
+			var d := Geom.dxz(p["pos"], q["pos"])
+			if d < best_d:
+				best_d = d
+				ally = q
+		if ally == null:
+			p["rescue_target"] = -1
+			p["rescue_progress"] = 0.0
+			continue
+		if int(p["rescue_target"]) != int(ally["id"]):
+			p["rescue_target"] = int(ally["id"])
+			p["rescue_progress"] = 0.0
+			p["rescue_from"] = p["pos"]
+		if Geom.dxz(p["pos"], p["rescue_from"]) > 0.6:
+			p["rescue_target"] = -1
+			p["rescue_progress"] = 0.0
+			continue
+		p["rescue_progress"] = float(p["rescue_progress"]) + dt
+		if float(p["rescue_progress"]) >= CFG.RESCUE_TIME:
+			_release_player(ally, true, p)
+			p["rescue_target"] = -1
+			p["rescue_progress"] = 0.0
+
+func _step_extraction(dt: float) -> void:
+	for p in players:
+		if p["mode"] != "free" or p["hidden"] >= 0 or time < float(p["stun_until"]):
+			p["escape_progress"] = 0.0
+			continue
+		var in_open_zone := false
+		for z in extraction:
+			if in_zone(p["pos"], z) and door_is_open(z["door"]):
+				in_open_zone = true
+				break
+		if in_open_zone:
+			p["escape_progress"] = float(p["escape_progress"]) + dt
+			if float(p["escape_progress"]) >= CFG.EXTRACT_TIME:
+				p["mode"] = "escaped"
+				p["escape_progress"] = CFG.EXTRACT_TIME
+				p["escaped_at"] = time
+				p["in_move"] = Vector2.ZERO
+				p["in_run"] = false
+				p["in_crouch"] = false
+				p["in_interact"] = false
+				p["crouch"] = false
+				p["run"] = false
+				NavAgent.reset(p)
+				emit_noise(p["pos"], 6.0, "escape", int(p["id"]))
+				events.append({"type": "escaped", "pid": p["id"], "team": p["team"]})
+				_check_team_win(int(p["team"]))
+				if finished:
+					return
+		else:
+			p["escape_progress"] = 0.0
+
+func _check_team_win(team: int) -> void:
+	if finished:
+		return
+	if count_escaped(team) >= CFG.TEAM_SIZE:
+		_finish(team, "extraction")
+
+func _finish_by_time() -> void:
+	var a := count_escaped(0)
+	var b := count_escaped(1)
+	var w := -1
+	if a > b:
+		w = 0
+	elif b > a:
+		w = 1
+	_finish(w, "time")
+
+func _finish(w: int, reason: String) -> void:
+	if finished:
+		return
+	finished = true
+	winner = w
+	finish_reason = reason
+	events.append({"type": "match_end", "winner": w, "reason": reason, "a": count_escaped(0), "b": count_escaped(1)})
+
+# ---------------------------------------------------------------------------
+# Loop principal
+# ---------------------------------------------------------------------------
+
+func step(dt: float) -> void:
+	if finished:
+		return
+	dt = clampf(dt, 0.0, 0.05)
+	if dt <= 0.0:
+		return
+	tick_count += 1
+	time += dt
+	time_left = maxf(0.0, time_left - dt)
+
+	# 1) Timers, libertação automática e movimento dos humanos
+	for p in players:
+		p["moving"] = false
+		p["attack_cd"] = maxf(0.0, float(p["attack_cd"]) - dt)
+		if p["mode"] == "detained":
+			p["run"] = false
+			p["crouch"] = false
+			if time >= float(p["detained_until"]):
+				_release_player(p, false)
+			continue
+		if p["mode"] != "free" or p["hidden"] >= 0 or p["is_bot"]:
+			continue
+		if time < float(p["stun_until"]):
+			p["run"] = false
+			continue
+		_move_human(p, dt)
+
+	# 2) Garrafas em voo
+	_step_bottles(dt)
+
+	# 3) Vigia (IA)
+	guard_ai.step(self, dt)
+
+	# 4) Bots fugitivos (IA)
+	bot_ai.step(self, dt)
+
+	# 5) Passos (ruído) dos jogadores e do vigia
+	for p in players:
+		_update_steps(p, dt)
+	_update_guard_steps(dt)
+
+	# 6) Resgate e extração
+	_step_rescue(dt)
+	_step_extraction(dt)
+
+	# 7) Fim por tempo
+	if not finished and time_left <= 0.0:
+		_finish_by_time()
+
+	# 8) Poda de ruídos já processados por todos
+	while not noises.is_empty() and int(noises[0]["seq"]) <= mini(guard_noise_seq, bot_noise_seq):
+		noises.pop_front()
+
+func _update_guard_steps(dt: float) -> void:
+	if not guard["moving"]:
+		guard["step_timer"] = maxf(0.0, float(guard["step_timer"]) - dt)
+		return
+	guard["step_timer"] = float(guard["step_timer"]) - dt
+	if float(guard["step_timer"]) <= 0.0:
+		emit_noise(guard["pos"], CFG.NOISE_STEP_GUARD, "guard_step", "guard")
+		guard["step_timer"] = 0.55
+
+# ---------------------------------------------------------------------------
+# Snapshot para o cliente
+# ---------------------------------------------------------------------------
+
+func build_snapshot() -> Dictionary:
+	var ps: Array = []
+	for p in players:
+		ps.append({
+			"id": p["id"], "name": p["name"], "team": p["team"], "bot": p["is_bot"], "conn": p["connected"],
+			"x": p["pos"].x, "z": p["pos"].z, "yaw": p["yaw"], "mode": p["mode"], "hid": p["hidden"] >= 0,
+			"inv": p["inv"].duplicate(), "sel": p["sel"], "stam": p["stamina"],
+			"stun": time < float(p["stun_until"]), "slow": time < float(p["slow_until"]),
+			"det": maxf(0.0, float(p["detained_until"]) - time), "esc": p["escape_progress"],
+			"rt": p["rescue_target"], "rp": p["rescue_progress"],
+			"crouch": p["crouch"], "run": p["run"],
+		})
+	var ds: Array = []
+	for d in doors:
+		ds.append({"id": d["id"], "open": d["open"], "locked": d["locked"]})
+	var its: Array = []
+	for it in items:
+		if it["available"]:
+			its.append({"id": it["id"], "type": it["type"], "x": it["pos"].x, "z": it["pos"].z})
+	var bs: Array = []
+	for b in bottles:
+		bs.append({"x": b["pos"].x, "y": b["pos"].y, "z": b["pos"].z})
+	var snap := {
+		"t": time, "left": time_left, "finished": finished, "winner": winner, "reason": finish_reason,
+		"players": ps, "doors": ds, "items": its, "bottles": bs,
+		"guard": {
+			"x": guard["pos"].x, "z": guard["pos"].z, "yaw": guard["yaw"], "state": guard["state"],
+			"stun": time < float(guard["stun_until"]), "imm": time < float(guard["immune_until"]),
+		},
+		"events": events.duplicate(),
+	}
+	events.clear()
+	return snap

@@ -1,0 +1,129 @@
+extends RefCounted
+## Parâmetros ajustáveis do jogo.
+## Este script é usado por preload (não depende de autoload), então funciona
+## igualmente no cliente, no servidor headless e nos testes de simulação.
+
+# --- Partida ---
+const MATCH_TIME := 480.0 # 8 minutos
+const TEAM_COUNT := 2
+const TEAM_SIZE := 2
+const PLAYER_COUNT := 4
+const EXTRACT_TIME := 3.0
+const DETAIN_TIME := 45.0 # libertação automática após este tempo
+const RESCUE_TIME := 2.0
+const RESCUE_RANGE := 2.4
+const CAPTURE_RANGE := 1.5
+const DETAIN_SLOW_TIME := 12.0
+const DETAIN_SLOW_FACTOR := 0.65
+const ROUND_END_DELAY := 8.0 # tempo até o servidor aceitar nova partida
+
+# --- Jogador ---
+const PLAYER_HEIGHT := 1.8
+const PLAYER_CROUCH_HEIGHT := 1.1
+const PLAYER_RADIUS := 0.35
+const WALK_SPEED := 3.6
+const RUN_SPEED := 5.4
+const CROUCH_SPEED := 1.9
+const STAMINA_MAX := 1.0
+const STAMINA_DRAIN := 0.2 # 5 s correndo com stamina cheia
+const STAMINA_REGEN := 0.12
+const STAMINA_RUN_MIN := 0.08
+const EYE_HEIGHT := 1.6
+const CROUCH_EYE_HEIGHT := 1.05
+const INTERACT_RANGE := 2.2
+const INVENTORY_SIZE := 3
+const MAX_BOTTLES := 2
+
+# --- Ferramentas ---
+const CROWBAR_RANGE := 2.0
+const CROWBAR_ARC_DEG := 75.0
+const STUN_TIME_CROWBAR_GUARD := 3.0
+const STUN_TIME_CROWBAR_PLAYER := 2.0
+const STUN_TIME_BOTTLE_GUARD := 1.2
+const STUN_TIME_BOTTLE_PLAYER := 1.0
+const STUN_IMMUNITY_PLAYER := 6.0
+const STUN_IMMUNITY_GUARD := 8.0
+const BOTTLE_THROW_SPEED := 12.0
+const BOTTLE_UP_SPEED := 2.4
+const BOTTLE_GRAVITY := 9.8
+const BOTTLE_MAX_TIME := 1.6
+const BOTTLE_HIT_RADIUS := 0.9
+
+# --- Ruído (raio em metros) ---
+const NOISE_STEP_WALK := 2.5
+const NOISE_STEP_RUN := 7.0
+const NOISE_STEP_CROUCH := 0.8
+const NOISE_STEP_GUARD := 9.0
+const NOISE_DOOR_OPEN := 6.0
+const NOISE_DOOR_CLOSE := 4.0
+const NOISE_DOOR_FORCE := 14.0
+const NOISE_ALARM := 50.0
+const NOISE_BOTTLE_BREAK := 22.0
+const NOISE_SWING := 8.0
+const NOISE_CAPTURE := 16.0
+const NOISE_RESCUE := 8.0
+const STEP_INTERVAL_WALK := 0.45
+const STEP_INTERVAL_RUN := 0.3
+const STEP_INTERVAL_CROUCH := 0.7
+
+# --- Vigia ---
+const GUARD_RADIUS := 0.45
+const GUARD_WALK_SPEED := 2.6
+const GUARD_INVESTIGATE_SPEED := 3.3
+const GUARD_SEARCH_SPEED := 3.5
+const GUARD_CHASE_SPEED := 4.1
+const GUARD_VIEW_RANGE := 16.0
+const GUARD_VIEW_RANGE_RUN := 20.0
+const GUARD_VIEW_RANGE_CROUCH_FACTOR := 0.55
+const GUARD_FOV_DEG := 100.0
+const GUARD_CHASE_FOV_DEG := 140.0
+const GUARD_EYE_HEIGHT := 1.7
+const GUARD_LOSE_SIGHT_TIME := 1.4
+const GUARD_CAPTURE_TIME := 0.7
+const GUARD_INVESTIGATE_TIMEOUT := 16.0
+const GUARD_SEARCH_TIME := 4.5
+const GUARD_PATROL_PAUSE := 1.0
+const GUARD_TURN_SPEED := 2.4 # rad/s
+const GUARD_DECOY_LEARN_COUNT := 2
+const GUARD_DECOY_IGNORE_TIME := 25.0
+const GUARD_DECOY_REGION_RADIUS := 9.0
+const GUARD_LOS_PAUSE_INVESTIGATE := 1.5
+
+# --- Bots fugitivos ---
+const BOT_SPEED := 2.6
+const BOT_RUN_SPEED := 4.0
+const BOT_VIEW_RANGE := 15.0
+const BOT_FOV_DEG := 110.0
+const BOT_ITEM_VIEW_RANGE := 9.0
+const BOT_GUARD_SAFE_DIST := 8.0
+const BOT_GUARD_EVADE_DIST := 10.0
+const BOT_THINK_INTERVAL := 0.25
+const BOT_EVADE_TIME := 2.6
+const BOT_HEAR_GUARD := 9.0
+const BOT_USE_HIDEOUT_DIST := 6.0
+const BOT_RESCUE_SAFE_GUARD_DIST := 9.0
+const BOT_ITEM_RESERVATION_MARGIN := 2.0
+const BOT_POI_SEARCH_TIME := 1.8
+
+# --- Rede ---
+const NET_TICK_RATE := 30.0
+const NET_SNAPSHOT_RATE := 15.0
+const NET_MAX_PLAYERS := 4
+const NET_AUTH_TIMEOUT := 12.0
+const NET_MAX_AUTH_ATTEMPTS := 5
+const NET_DEFAULT_PORT := 9000
+const NET_LOBBY_READY_TIMEOUT := 30.0
+
+# --- Mapa ---
+const MAP_NAME := "Bairro Abandonado"
+const MAP_HALF_X := 32.0
+const MAP_HALF_Z := 28.0
+
+const ITEM_NAMES := {
+	"crowbar": "Pé de cabra",
+	"bottle": "Garrafa",
+	"key": "Chave do Portão",
+}
+
+const TEAM_NAMES := ["Time A", "Time B"]
+const TEAM_COLORS := [Color(0.25, 0.78, 0.95), Color(0.95, 0.36, 0.72)]

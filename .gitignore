@@ -1,0 +1,23 @@
+# Godot 4
+.godot/
+*.translation
+export.cfg
+export_credentials.cfg
+
+# Builds e exportações
+build/
+builds/
+*.pck
+*.zip
+*.exe
+*.x86_64
+*.wasm
+*.console.exe
+
+# Ambiente local
+.env
+*.env
+!deploy/fuga.env.example
+*.log
+.DS_Store
+Thumbs.db
