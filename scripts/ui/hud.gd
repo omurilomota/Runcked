@@ -12,9 +12,10 @@ const CFG = preload("res://scripts/autoload/game_config.gd")
 
 var _root: Control
 var _timer_label: Label
-var _score_a: Label
-var _score_b: Label
 var _net_label: Label
+var _board_names: Array = []
+var _board_status: Array = []
+var _escaped_label: Label
 var _fps_label: Label
 var _crosshair: ColorRect
 var _prompt_label: Label
@@ -103,11 +104,33 @@ func _build() -> void:
 	_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_top_bar)
 
-	var card_a := PanelContainer.new()
-	card_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_score_a = Ui.label("TIME A (VOCÊ)  0/2", 18, Ui.COL_TEAM_A)
-	card_a.add_child(_score_a)
-	_top_bar.add_child(card_a)
+	var card_board := PanelContainer.new()
+	card_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var board_v := VBoxContainer.new()
+	board_v.add_theme_constant_override("separation", 2)
+	card_board.add_child(board_v)
+	for i in CFG.PLAYER_COUNT:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var dot := ColorRect.new()
+		dot.color = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
+		dot.custom_minimum_size = Vector2(10, 10)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(dot)
+		var nm_lbl := Ui.label("Fugitivo %d" % (i + 1), 15, Ui.COL_TEXT)
+		nm_lbl.custom_minimum_size = Vector2(120, 0)
+		nm_lbl.clip_text = true
+		row.add_child(nm_lbl)
+		var st_lbl := Ui.label("", 12, Ui.COL_MUTED)
+		st_lbl.custom_minimum_size = Vector2(66, 0)
+		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(st_lbl)
+		board_v.add_child(row)
+		_board_names.append(nm_lbl)
+		_board_status.append(st_lbl)
+	_top_bar.add_child(card_board)
 
 	var card_t := PanelContainer.new()
 	card_t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -123,11 +146,21 @@ func _build() -> void:
 	card_t.add_child(tv)
 	_top_bar.add_child(card_t)
 
-	var card_b := PanelContainer.new()
-	card_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_score_b = Ui.label("0/2  TIME B", 18, Ui.COL_TEAM_B)
-	card_b.add_child(_score_b)
-	_top_bar.add_child(card_b)
+	var card_r := PanelContainer.new()
+	card_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 0)
+	var rl := Ui.label("MODO", 11, Ui.COL_MUTED)
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(rl)
+	var rv2 := Ui.label("CADA UM POR SI", 13, Ui.COL_ACCENT)
+	rv2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(rv2)
+	_escaped_label = Ui.label("0 já escaparam", 12, Ui.COL_MUTED)
+	_escaped_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_escaped_label)
+	card_r.add_child(rv)
+	_top_bar.add_child(card_r)
 
 	_net_label = Ui.label("OFFLINE · BOTS", 13, Ui.COL_MUTED)
 	_net_label.position = Vector2(16, 14)
@@ -545,14 +578,16 @@ func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
 		var human := bool(s.get("human", false))
 		if human:
 			humans += 1
-		var team_idx := 0 if i < CFG.TEAM_SIZE else 1
 		var row := PanelContainer.new()
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 10)
-		var team_lbl := Ui.label(CFG.TEAM_NAMES[team_idx], 15, Ui.COL_TEAM_A if team_idx == 0 else Ui.COL_TEAM_B)
-		team_lbl.custom_minimum_size = Vector2(74, 0)
-		hb.add_child(team_lbl)
-		var pos_lbl := Ui.label("Fugitivo %d" % ((i % CFG.TEAM_SIZE) + 1), 14, Ui.COL_MUTED)
+		row.add_child(hb)
+		var dot := ColorRect.new()
+		dot.color = CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()]
+		dot.custom_minimum_size = Vector2(12, 12)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(dot)
+		var pos_lbl := Ui.label("Fugitivo %d" % (i + 1), 15, Ui.COL_MUTED)
 		pos_lbl.custom_minimum_size = Vector2(96, 0)
 		hb.add_child(pos_lbl)
 		var name_text := str(s.get("name", "")) if human else "Bot (vaga livre)"
@@ -634,23 +669,32 @@ func update_view(info: Dictionary) -> void:
 		_timer_label.add_theme_color_override("font_color", Ui.COL_DANGER)
 	else:
 		_timer_label.add_theme_color_override("font_color", Ui.COL_TEXT)
-	var ea := 0
-	var eb := 0
-	var my_team := 0
+	var escaped_n := 0
 	for p in ps:
+		var i := int(p["id"])
+		if i < 0 or i >= _board_names.size():
+			continue
 		if p["mode"] == "escaped":
-			if int(p["team"]) == 0:
-				ea += 1
-			else:
-				eb += 1
-		if int(p["id"]) == pid:
-			my_team = int(p["team"])
-	if my_team == 0:
-		_score_a.text = "TIME A (VOCÊ)  %d/2" % ea
-		_score_b.text = "%d/2  TIME B" % eb
-	else:
-		_score_a.text = "TIME A  %d/2" % ea
-		_score_b.text = "%d/2  TIME B (VOCÊ)" % eb
+			escaped_n += 1
+		var nm: String = str(p["name"])
+		if i == pid:
+			nm = nm + " (você)"
+		_board_names[i].text = nm
+		_board_names[i].add_theme_color_override("font_color", CFG.PLAYER_COLORS[i % CFG.PLAYER_COLORS.size()] if i == pid else Ui.COL_TEXT)
+		var st := ""
+		var st_col: Color = Ui.COL_MUTED
+		if p["mode"] == "escaped":
+			st = "ESCAPOU"
+			st_col = Ui.COL_OK
+		elif p["mode"] == "detained":
+			st = "DETIDO"
+			st_col = Ui.COL_DANGER
+		elif bool(p.get("stun", false)):
+			st = "ATORDADO"
+			st_col = Ui.COL_ACCENT
+		_board_status[i].text = st
+		_board_status[i].add_theme_color_override("font_color", st_col)
+	_escaped_label.text = "%d já escaparam" % escaped_n
 	var online: bool = bool(info.get("online", false))
 	_net_label.text = str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
 	if _show_fps:

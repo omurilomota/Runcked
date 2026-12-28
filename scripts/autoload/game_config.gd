@@ -5,13 +5,9 @@ extends RefCounted
 
 # --- Partida ---
 const MATCH_TIME := 480.0 # 8 minutos
-const TEAM_COUNT := 2
-const TEAM_SIZE := 2
 const PLAYER_COUNT := 4
 const EXTRACT_TIME := 3.0
-const DETAIN_TIME := 45.0 # libertação automática após este tempo
-const RESCUE_TIME := 2.0
-const RESCUE_RANGE := 2.4
+const DETAIN_TIME := 25.0 # libertação automática após este tempo
 const CAPTURE_RANGE := 1.5
 const DETAIN_SLOW_TIME := 12.0
 const DETAIN_SLOW_FACTOR := 0.65
@@ -61,7 +57,6 @@ const NOISE_ALARM := 50.0
 const NOISE_BOTTLE_BREAK := 22.0
 const NOISE_SWING := 8.0
 const NOISE_CAPTURE := 16.0
-const NOISE_RESCUE := 8.0
 const STEP_INTERVAL_WALK := 0.45
 const STEP_INTERVAL_RUN := 0.3
 const STEP_INTERVAL_CROUCH := 0.7
@@ -101,7 +96,6 @@ const BOT_THINK_INTERVAL := 0.25
 const BOT_EVADE_TIME := 2.6
 const BOT_HEAR_GUARD := 9.0
 const BOT_USE_HIDEOUT_DIST := 6.0
-const BOT_RESCUE_SAFE_GUARD_DIST := 9.0
 const BOT_ITEM_RESERVATION_MARGIN := 2.0
 const BOT_POI_SEARCH_TIME := 1.8
 
@@ -125,5 +119,9 @@ const ITEM_NAMES := {
 	"key": "Chave do Portão",
 }
 
-const TEAM_NAMES := ["Time A", "Time B"]
-const TEAM_COLORS := [Color(0.25, 0.78, 0.95), Color(0.95, 0.36, 0.72)]
+const PLAYER_COLORS := [
+	Color(0.25, 0.78, 0.95),
+	Color(0.95, 0.36, 0.72),
+	Color(0.45, 0.88, 0.45),
+	Color(0.98, 0.78, 0.30),
+]

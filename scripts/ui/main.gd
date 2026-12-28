@@ -159,7 +159,7 @@ func _show_main() -> void:
 	var sub := Ui.label("Furtividade · sabotagem · fuga competitiva", 20, Ui.COL_MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
-	var desc := _text("Duas equipes. Um bairro abandonado. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes dos rivais.", 16, Ui.COL_TEXT, 600.0)
+	var desc := _text("Quatro fugitivos. Um bairro abandonado. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", 16, Ui.COL_TEXT, 600.0)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(desc)
 	v.add_child(_spacer(8.0))
@@ -195,7 +195,7 @@ func _show_main() -> void:
 		col.add_child(b_quit)
 
 	v.add_child(_spacer(6.0))
-	var foot := Ui.label("Protótipo v0.1 · partida individual: você + 1 bot aliado + 2 bots rivais + vigia", 13, Ui.COL_MUTED)
+	var foot := Ui.label("Protótipo v0.1 · partida individual: você + 3 bots rivais + vigia", 13, Ui.COL_MUTED)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(foot)
 	b_play.grab_focus.call_deferred()
@@ -342,17 +342,17 @@ func _show_how() -> void:
 	var w := 840.0
 	v.add_child(Ui.title_label("COMO JOGAR", 44, Ui.COL_ACCENT))
 	v.add_child(_text("OBJETIVO", 18, Ui.COL_ACCENT))
-	v.add_child(_text("Você é um fugitivo do Time A (azul). O Time B (rosa) também tem 2 fugitivos. O vigia (escuro, com lanterna) é uma ameaça neutra: ele prende qualquer um que vir ou ouvir. O primeiro time que extrair os 2 integrantes vence. Se o tempo acabar, vence o time com mais escapados; com o mesmo número, é empate.", 16, Ui.COL_TEXT, w))
+	v.add_child(_text("Você é um dos 4 fugitivos — cada um por si. O vigia (escuro, com lanterna) é uma ameaça neutra: ele prende qualquer um que vir ou ouvir. Quem escapar primeiro vence. Se o tempo acabar sem ninguém escapar, o vigia vence.", 16, Ui.COL_TEXT, w))
 	v.add_child(_text("CONTROLES", 18, Ui.COL_ACCENT))
-	v.add_child(_text("WASD  mover   ·   Mouse  olhar\nShift  correr (faz barulho e gasta fôlego)   ·   C  agachar (silencioso e mais difícil de ver)\nE  interagir / segurar para resgatar   ·   Clique esquerdo  usar o item selecionado\n1  2  3  selecionar item   ·   Q  trocar de item   ·   G  descartar\nEsc  menu de pausa (no navegador, Esc também solta o mouse; um clique na tela prende de novo)", 15, Ui.COL_TEXT, w))
+	v.add_child(_text("WASD  mover   ·   Mouse  olhar\nShift  correr (faz barulho e gasta fôlego)   ·   C  agachar (silencioso e mais difícil de ver)\nE  interagir (portas, itens, esconderijos)   ·   Clique esquerdo  usar o item selecionado\n1  2  3  selecionar item   ·   Q  trocar de item   ·   G  descartar\nEsc  menu de pausa (no navegador, Esc também solta o mouse; um clique na tela prende de novo)", 15, Ui.COL_TEXT, w))
 	v.add_child(_text("FERRAMENTAS", 18, Ui.COL_ACCENT))
 	v.add_child(_text("Pé de Cabra — abre portas e passagens trancadas com o pé de cabra e atordoa o vigia (ou outro fugitivo) por alguns segundos. Faz barulho. Depois de um atordoamento, o alvo fica imune por um tempo.\nGarrafa — clique para arremessar; ao quebrar, faz ruído e atrai o vigia até o local. Arremessar com a mira inclinada para baixo joga perto.\nChave do Portão — destranca o Portão Principal (rota A).", 16, Ui.COL_TEXT, w))
 	v.add_child(_text("DUAS ROTAS DE FUGA", 18, Ui.COL_ACCENT))
 	v.add_child(_text("ROTA A — Portão Principal (oeste da rua principal): use a Chave no portão. A extração é rápida, mas dispara o alarme e leva o vigia até a região.\nROTA B — Portão de Serviço (canto nordeste, atrás do mercado): use o Pé de Cabra. Não precisa de chave nem dispara alarme, mas a extração é mais demorada.\nPara extrair, fique dentro da zona marcada no chão (verde quando o portão está aberto) até a barra completar.", 16, Ui.COL_TEXT, w))
-	v.add_child(_text("VIGIA, CAPTURA E RESGATE", 18, Ui.COL_ACCENT))
-	v.add_child(_text("O vigia patrulha o bairro, investiga barulhos e persegue quem enxerga. Ele não sabe onde você está: use becos, agache, feche portas e esconda-se em armários/caixas (E) para quebrar a linha de visão.\nSe for capturado, você fica detido no posto da guarita. Seu parceiro pode resgatar segurando E perto de você. Se ninguém resgatar, você é libertado automaticamente depois de algum tempo, mas perde parte dos itens e fica mais lento por um período.\nDistrações repetidas no mesmo lugar ensinam o vigia a desconfiar: varie o local.", 16, Ui.COL_TEXT, w))
+	v.add_child(_text("VIGIA, CAPTURA E FUGA", 18, Ui.COL_ACCENT))
+	v.add_child(_text("O vigia patrulha o bairro, investiga barulhos e persegue quem enxerga. Ele não sabe onde você está: use becos, agache, feche portas e esconda-se em armários/caixas (E) para quebrar a linha de visão.\nSe for capturado, você fica detido no posto da guarita e é libertado automaticamente depois de alguns segundos, mas perde os itens e fica mais lento por um período.\nDistrações repetidas no mesmo lugar ensinam o vigia a desconfiar: varie o local.", 16, Ui.COL_TEXT, w))
 	v.add_child(_text("DICAS", 18, Ui.COL_ACCENT))
-	v.add_child(_text("· Andar agachado é quase silencioso; correr é bem audível.\n· Abrir e forçar portas faz barulho — o vigia investiga a origem.\n· Você pode atirar uma garrafa para longe dos rivais e levar o vigia até eles.\n· Se o seu parceiro já foi capturado, resgate-o: um time incompleto não consegue vencer por extração.\n· Depois de escapar, você vira espectador até o fim da partida (a câmera mostra o bairro de cima).", 16, Ui.COL_TEXT, w))
+	v.add_child(_text("· Andar agachado é quase silencioso; correr é bem audível.\n· Abrir e forçar portas faz barulho — o vigia investiga a origem.\n· Você pode atirar uma garrafa para longe e levar o vigia até lá — inclusive para cima de outro fugitivo.\n· Quem escapar primeiro vence: não deixe outro fugitivo abrir a rota sozinho.\n· Depois de escapar, você vira espectador até o resultado (a câmera mostra o bairro de cima).", 16, Ui.COL_TEXT, w))
 	v.add_child(_spacer(6.0))
 	var b_back := Ui.button("Voltar", 300.0, 44.0)
 	b_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

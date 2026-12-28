@@ -88,8 +88,8 @@ func _process(delta: float) -> void:
 			phase = "ended"
 			finished_at = elapsed
 			_send_snapshot()
-			print("[FUGA] Partida terminada: vencedor=%d motivo=%s tempo=%.1fs A=%d B=%d" % [
-				sim.winner, sim.finish_reason, sim.time, sim.count_escaped(0), sim.count_escaped(1)])
+			print("[FUGA] Partida terminada: vencedor=%d motivo=%s tempo=%.1fs escapados=%d" % [
+				sim.winner, sim.finish_reason, sim.time, sim.count_escaped()])
 		return
 
 	if phase == "lobby" and autostart:

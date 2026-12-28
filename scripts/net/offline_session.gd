@@ -17,7 +17,7 @@ func _init(seed_v: int, player_name: String) -> void:
 
 func _start() -> void:
 	sim = MatchSim.new()
-	sim.setup(seed_value, [local_name, "Bot Aliado", "Bot Rival 1", "Bot Rival 2"], [local_pid])
+	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid])
 
 func is_online() -> bool:
 	return false
