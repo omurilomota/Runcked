@@ -154,6 +154,14 @@ func _show_main() -> void:
 	_capture_mouse_off()
 	var v := _new_screen(false, 760.0)
 	v.add_theme_constant_override("separation", 12)
+	if ResourceLoader.exists("res://assets/icons/logo.svg"):
+		var logo := TextureRect.new()
+		logo.texture = load("res://assets/icons/logo.svg")
+		logo.custom_minimum_size = Vector2(132, 132)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		v.add_child(logo)
 	var title := Ui.title_label("FUGA", 104, Ui.COL_ACCENT)
 	v.add_child(title)
 	var sub := Ui.label("Furtividade · sabotagem · fuga competitiva", 20, Ui.COL_MUTED)
@@ -195,7 +203,7 @@ func _show_main() -> void:
 		col.add_child(b_quit)
 
 	v.add_child(_spacer(6.0))
-	var foot := Ui.label("Protótipo v0.1 · partida individual: você + 3 bots rivais + vigia", 13, Ui.COL_MUTED)
+	var foot := Ui.label("Protótipo v0.2 · partida individual: você + 3 bots rivais + vigia", 13, Ui.COL_MUTED)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(foot)
 	b_play.grab_focus.call_deferred()

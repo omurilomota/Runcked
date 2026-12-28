@@ -28,6 +28,13 @@ var _toasts_box: VBoxContainer
 var _toasts: Array = []
 var _inv_slots: Array = []
 var _inv_names: Array = []
+var _inv_icons: Array = []
+var _icon_cache: Dictionary = {}
+var _stamina_bar: ProgressBar
+var _stamina_label: Label
+var _stamina_fill: StyleBoxFlat
+var _stamina_fill_low: StyleBoxFlat
+var _stamina_low := false
 var _hints_label: Label
 var _flash: ColorRect
 var _dark: ColorRect
@@ -287,6 +294,40 @@ func _build() -> void:
 	_slot_style_selected.set_border_width_all(2)
 	_slot_style_selected.bg_color = Color(0.14, 0.11, 0.07, 0.9)
 
+	_stamina_fill = StyleBoxFlat.new()
+	_stamina_fill.bg_color = Ui.COL_ACCENT
+	_stamina_fill.set_corner_radius_all(4)
+	_stamina_fill_low = StyleBoxFlat.new()
+	_stamina_fill_low.bg_color = Ui.COL_DANGER
+	_stamina_fill_low.set_corner_radius_all(4)
+
+	_stamina_label = Ui.label("FÔLEGO", 11, Ui.COL_MUTED)
+	_stamina_label.anchor_left = 0.0
+	_stamina_label.anchor_top = 1.0
+	_stamina_label.anchor_bottom = 1.0
+	_stamina_label.offset_left = 16
+	_stamina_label.offset_top = -122
+	_stamina_label.offset_bottom = -104
+	_stamina_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_stamina_label)
+
+	_stamina_bar = ProgressBar.new()
+	_stamina_bar.anchor_left = 0.0
+	_stamina_bar.anchor_top = 1.0
+	_stamina_bar.anchor_bottom = 1.0
+	_stamina_bar.offset_left = 16
+	_stamina_bar.offset_right = 246
+	_stamina_bar.offset_top = -102
+	_stamina_bar.offset_bottom = -94
+	_stamina_bar.min_value = 0.0
+	_stamina_bar.max_value = 1.0
+	_stamina_bar.step = 0.001
+	_stamina_bar.value = 1.0
+	_stamina_bar.show_percentage = false
+	_stamina_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stamina_bar.add_theme_stylebox_override("fill", _stamina_fill)
+	_root.add_child(_stamina_bar)
+
 	_inv_bar = HBoxContainer.new()
 	_inv_bar.anchor_left = 0.0
 	_inv_bar.anchor_right = 0.0
@@ -304,21 +345,35 @@ func _build() -> void:
 		slot.custom_minimum_size = Vector2(112, 62)
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_theme_stylebox_override("panel", _slot_style_normal)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon := TextureRect.new()
+		icon.custom_minimum_size = Vector2(26, 26)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.modulate = Color(1, 1, 1, 0)
+		row.add_child(icon)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var num := Ui.label(str(i + 1), 11, Ui.COL_MUTED)
 		v.add_child(num)
 		var nm := Ui.label("—", 15, Ui.COL_TEXT)
 		nm.clip_text = true
-		nm.custom_minimum_size = Vector2(92, 0)
+		nm.custom_minimum_size = Vector2(66, 0)
 		v.add_child(nm)
-		slot.add_child(v)
+		row.add_child(v)
+		slot.add_child(row)
 		_inv_bar.add_child(slot)
 		_inv_slots.append(slot)
 		_inv_names.append(nm)
+		_inv_icons.append(icon)
 
-	_hints_label = Ui.label("WASD mover · Shift correr · C agachar · E interagir · Clique usar · Q trocar · G descartar · Esc menu", 12, Ui.COL_MUTED)
+	_hints_label = Ui.label("WASD mover · Shift correr · Espaço pular · C agachar · E interagir · Clique usar · Q trocar · G descartar · Esc menu", 12, Ui.COL_MUTED)
 	_hints_label.anchor_left = 0.0
 	_hints_label.anchor_right = 1.0
 	_hints_label.anchor_top = 1.0
@@ -558,6 +613,8 @@ func show_lobby(info: Dictionary, is_host: bool, local_pid: int) -> void:
 	_lobby_panel.visible = true
 	_top_bar.visible = false
 	_inv_bar.visible = false
+	_stamina_bar.visible = false
+	_stamina_label.visible = false
 	_crosshair.visible = false
 	_hints_label.visible = false
 	_prompt_label.visible = false
@@ -614,6 +671,8 @@ func hide_lobby() -> void:
 	_lobby_panel.visible = false
 	_top_bar.visible = true
 	_inv_bar.visible = true
+	_stamina_bar.visible = true
+	_stamina_label.visible = true
 	_hints_label.visible = true
 	_prompt_label.visible = true
 	_status_label.visible = true
@@ -701,12 +760,27 @@ func update_view(info: Dictionary) -> void:
 		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
 	else:
 		_fps_label.text = ""
-	# Inventário
+	# Inventário e fôlego
 	if not me.is_empty():
 		_update_inventory(me.get("inv", []), int(me.get("sel", 0)))
+		var stam := clampf(float(me.get("stam", 1.0)), 0.0, 1.0)
+		_stamina_bar.value = stam
+		var low := stam < 0.25
+		if low != _stamina_low:
+			_stamina_low = low
+			_stamina_bar.add_theme_stylebox_override("fill", _stamina_fill_low if low else _stamina_fill)
+		_stamina_label.add_theme_color_override("font_color", Ui.COL_DANGER if low else Ui.COL_MUTED)
 	# Prompt e progresso
 	var prompt: String = str(info.get("prompt", ""))
 	_prompt_label.text = prompt
+	_prompt_label.add_theme_color_override("font_color", Ui.COL_ACCENT if prompt != "" else Ui.COL_TEXT)
+	var has_prompt := prompt != ""
+	var ch_half := 4.0 if has_prompt else 2.0
+	_crosshair.offset_left = -ch_half
+	_crosshair.offset_right = ch_half
+	_crosshair.offset_top = -ch_half
+	_crosshair.offset_bottom = ch_half
+	_crosshair.color = Ui.COL_ACCENT if has_prompt else Color(1, 1, 1, 0.8)
 	_status_label.text = str(info.get("status", ""))
 	var prog: float = float(info.get("progress", -1.0))
 	if prog >= 0.0:
@@ -723,21 +797,41 @@ func update_view(info: Dictionary) -> void:
 	var paused: bool = bool(info.get("paused", false))
 	_hints_label.visible = not paused
 
+func _item_icon(type: String) -> Texture2D:
+	if _icon_cache.has(type):
+		return _icon_cache[type]
+	var path := "res://assets/icons/%s.svg" % type
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_icon_cache[type] = tex
+	return tex
+
 func _update_inventory(inv: Array, sel: int) -> void:
 	for i in _inv_slots.size():
 		var name_text := "—"
+		var icon: TextureRect = _inv_icons[i]
 		if i < inv.size():
-			name_text = str(CFG.ITEM_NAMES.get(inv[i], inv[i]))
-			if inv[i] == "bottle":
+			var type := str(inv[i])
+			name_text = str(CFG.ITEM_NAMES.get(type, type))
+			if type == "bottle":
 				var n := 0
 				for t in inv:
 					if t == "bottle":
 						n += 1
 				name_text = "Garrafa x%d" % n
+			var tex := _item_icon(type)
+			icon.texture = tex
+			icon.modulate = Color(1, 1, 1, 1) if tex != null else Color(1, 1, 1, 0)
+		else:
+			icon.texture = null
+			icon.modulate = Color(1, 1, 1, 0)
 		_inv_names[i].text = name_text
 		_inv_slots[i].add_theme_stylebox_override("panel", _slot_style_selected if (i == sel and i < inv.size()) else _slot_style_normal)
 		_inv_names[i].add_theme_color_override("font_color", Ui.COL_ACCENT if (i == sel and i < inv.size()) else (Ui.COL_TEXT if i < inv.size() else Ui.COL_MUTED))
-		(_inv_slots[i].get_child(0).get_child(0) as Label).text = "▶ %d" % (i + 1) if (i == sel and i < inv.size()) else str(i + 1)
+		var num_lbl := _inv_slots[i].get_child(0).get_child(1).get_child(0) as Label
+		if num_lbl != null:
+			num_lbl.text = "▶ %d" % (i + 1) if (i == sel and i < inv.size()) else str(i + 1)
 
 func _process(delta: float) -> void:
 	if _alert_time > 0.0:
