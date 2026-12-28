@@ -1,0 +1,112 @@
+# FUGA
+
+Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Duas equipes de dois fugitivos disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
+
+> Protótipo v0.1.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+
+## Como jogar
+
+- **Objetivo**: ser a primeira equipe a extrair os dois integrantes. Se o tempo acabar, vence quem escapou com mais integrantes; com o mesmo número, é empate.
+- **Time A** (azul) e **Time B** (rosa): cada um com 2 fugitivos. O **vigia** é uma ameaça neutra — prende qualquer um que vir ou ouvir.
+- **Duas rotas de fuga**:
+  - **Rota A — Portão Principal** (oeste da rua): destrancado com a **Chave do Portão**; a extração é rápida, mas dispara o alarme e atrai o vigia.
+  - **Rota B — Portão de Serviço** (canto nordeste, atrás do pátio): aberto com o **Pé de Cabra**; não precisa de chave nem dispara alarme, mas a extração é mais demorada.
+- **Itens**: Pé de Cabra (abre passagens emperradas e atordoa o vigia ou outro fugitivo), Garrafa (arremessável; quebra fazendo barulho e atrai o vigia) e Chave do Portão. Os pontos de surgimento variam entre partidas.
+- **Barulho importa**: correr, abrir/forçar portas, garrafas e o alarme atraem o vigia. Agachar é quase silencioso e mais difícil de ver.
+- **Esconderijos**: armários e caixas permitem quebrar a linha de visão (E para entrar/sair).
+- **Captura e resgate**: preso ao posto do vigia, o fugitivo é libertado pelo parceiro (segurando E perto dele) ou automaticamente após 45 s, com penalidade (perde itens e fica mais lento por um tempo).
+- **Distrações repetidas**: o vigia aprende a desconfiar de barulhos repetidos na mesma região.
+
+### Controles
+
+| Ação | Tecla |
+| --- | --- |
+| Mover / olhar | WASD / Mouse |
+| Correr (gasta fôlego, faz barulho) | Shift |
+| Agachar (silencioso) | C |
+| Interagir / pegar / esconder / segurar para resgatar | E |
+| Usar item selecionado | Clique esquerdo |
+| Selecionar item | 1, 2, 3 |
+| Trocar de item | Q ou roda do mouse |
+| Descartar item | G |
+| Pausa / liberar mouse | Esc |
+
+No navegador, um clique na tela prende o mouse novamente durante a partida.
+
+## Rodar o projeto
+
+Requisitos: **Godot 4.8 stable** (executável `godot` no PATH).
+
+```bash
+# abrir no editor
+godot --path .
+
+# rodar direto (menu principal)
+godot --path . --resolution 1280x720
+```
+
+### Testes headless
+
+```bash
+# regras, mapa, IA e partidas completas só com bots
+godot --headless --path . --script res://tests/sim_autotest.gd
+
+# linha do tempo de uma partida (seed e human=0/1)
+godot --headless --path . --script res://tests/trace_match.gd -- 42
+
+# multiplayer: sobe um servidor dedicado local e conecta 2 clientes
+godot --headless --path . --script res://tests/net_autotest.gd
+```
+
+## Arquitetura
+
+| Caminho | Papel |
+| --- | --- |
+| `scripts/core/map_def.gd` | Dados do mapa *Bairro Abandonado*: geometria, portas, esconderijos, itens, waypoints, rotas do vigia e zonas de extração |
+| `scripts/core/match_sim.gd` | Simulação autoritativa da partida (regras, física, itens, portas, captura, resgate, extração, vitória) |
+| `scripts/core/nav_graph.gd`, `nav_agent.gd`, `geom.gd` | Grafo de waypoints com A*, agente de navegação e utilidades de colisão/linha de visão |
+| `scripts/ai/guard_ai.gd` | Vigia: patrulha, investigação, busca, perseguição, captura e aprendizado de distrações |
+| `scripts/ai/bot_ai.gd` | Bots fugitivos: exploram pontos de interesse, usam itens, resgatam aliados, fogem e extraem |
+| `scripts/net/offline_session.gd` | Sessão local: 1 humano + bots |
+| `scripts/net/online_session.gd`, `net_client.gd` | Cliente online: WebSocket, autenticação por senha, snapshots, predição local e interpolação |
+| `scripts/net/dedicated_server.gd` | Servidor dedicado headless: sala privada, autenticação, autoridade sobre a simulação |
+| `scripts/ui/main.gd`, `game_view.gd`, `hud.gd`, `ui_theme.gd` | Menu, câmera em primeira pessoa/input/efeitos, HUD e tema visual (tudo em código) |
+| `scripts/world/world_builder.gd`, `sfx.gd`, `sfx_player.gd` | Cenário 3D graybox e áudio procedural sintetizado em código |
+| `scripts/autoload/game_config.gd`, `settings.gd` | Parâmetros ajustáveis do jogo e configurações do jogador (`user://settings.cfg`) |
+| `tests/` | Autotestes headless de simulação e de rede |
+| `deploy/` | Arquivos de hospedagem em VPS (systemd, Caddy, env e script de inicialização) |
+| `docs/hosting-vps.md` | Tutorial completo de hospedagem do servidor dedicado |
+
+O cliente nunca simula o estado autoritativo em modo online: envia intenções (movimento, uso de itens), recebe snapshots e faz predição local apenas do próprio jogador.
+
+## Multiplayer em VPS
+
+O jogo inclui um servidor dedicado headless (WebSocket) com senha de sala e até 4 jogadores humanos; vagas vazias são completadas por bots, e quem cai durante a partida é substituído por um bot. Para amigos no navegador (HTTPS), o servidor deve ficar atrás de um proxy TLS (Caddy) para servir `wss://`.
+
+O passo a passo completo está em [`docs/hosting-vps.md`](docs/hosting-vps.md) e também no próprio menu do jogo em **Como hospedar uma partida**.
+
+## Builds e releases
+
+Os presets de exportação (`export_presets.cfg`) geram:
+
+| Preset | Comando | Saída |
+| --- | --- | --- |
+| `Web` | `godot --headless --path . --export-release "Web" build/web/index.html` | `build/web/` (sem threads, não exige COOP/COEP) |
+| `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
+| `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
+
+A release **v0.1.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+
+## Gitflow e Gitmoji
+
+- Branches: `main` (estável, com tags de release), `develop` (integração), `feature/*`, `fix/*`, `chore/*`, `docs/*`, `release/*`.
+- Features entram em `develop` por merge `--no-ff`; `develop` entra em `main` por `release/*` com merge `--no-ff`.
+- Mensagens de commit seguem [gitmoji](https://gitmoji.dev/) no formato `<emoji> <tipo>(<escopo>): <descrição>` (ex.: `✨ feat(ui): ...`, `🐛 fix(net): ...`, `📝 docs: ...`).
+
+## Design e assets
+
+- Cenário graybox, UI, ícone e efeitos sonoros foram criados em código no próprio projeto (procedurais, sem assets externos), mantendo o design original.
+
+## Licença
+
+MIT — veja [`LICENSE`](LICENSE).
