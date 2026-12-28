@@ -11,8 +11,6 @@ const COL_ACCENT := Color(1.0, 0.70, 0.28)
 const COL_ACCENT_DARK := Color(0.72, 0.45, 0.12)
 const COL_DANGER := Color(0.95, 0.32, 0.32)
 const COL_OK := Color(0.35, 0.85, 0.55)
-const COL_TEAM_A := Color(0.25, 0.78, 0.95)
-const COL_TEAM_B := Color(0.95, 0.36, 0.72)
 
 static func _sb(bg: Color, border: Color, border_w: int = 1, radius: int = 6, pad: int = 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -26,9 +24,24 @@ static func _sb(bg: Color, border: Color, border_w: int = 1, radius: int = 6, pa
 	sb.content_margin_bottom = pad
 	return sb
 
+static func _load_ui_font() -> Font:
+	var candidates := [
+		"res://assets/fonts/ChakraPetch-Medium.ttf",
+		"res://assets/fonts/ChakraPetch-Regular.ttf",
+	]
+	for path in candidates:
+		if ResourceLoader.exists(path):
+			var f = load(path)
+			if f is Font:
+				return f
+	return null
+
 static func make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 18
+	var ui_font := _load_ui_font()
+	if ui_font != null:
+		t.default_font = ui_font
 	# Botões
 	t.set_stylebox("normal", "Button", _sb(COL_PANEL_LIGHT, COL_BORDER))
 	t.set_stylebox("hover", "Button", _sb(Color(0.17, 0.20, 0.27), COL_ACCENT))

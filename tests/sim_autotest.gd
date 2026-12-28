@@ -17,10 +17,11 @@ func _initialize() -> void:
 	test_map()
 	test_los()
 	test_hearing()
-	test_capture_rescue_auto()
+	test_capture_auto_release()
 	test_doors_key_alarm()
 	test_crowbar_stun()
 	test_bottle()
+	test_jump()
 	test_extraction_and_time()
 	test_bots_limited_knowledge()
 	var full_results := test_full_matches()
@@ -213,12 +214,11 @@ func _isolate(sim) -> void:
 		p["pos"] = Vector3(-29.0, 0.0, 4.0)
 	NavAgent.reset(sim.guard)
 
-func test_capture_rescue_auto() -> void:
-	print("--- Captura, resgate e libertação automática ---")
+func test_capture_auto_release() -> void:
+	print("--- Captura e libertação automática ---")
 	var sim = new_sim(10)
 	var g: Dictionary = sim.guard
 	var p0: Dictionary = sim.players[0]
-	var p1: Dictionary = sim.players[1]
 	for p in sim.players:
 		p["pos"] = Vector3(-27.0, 0.0, 2.0)
 	g["pos"] = Vector3(0.0, 0.0, 0.0)
@@ -231,27 +231,12 @@ func test_capture_rescue_auto() -> void:
 	run(sim, 2.0)
 	check(p0["mode"] == "detained", "Vigia persegue e captura jogador à frente", "modo=%s" % p0["mode"])
 	check(Geom.dxz(p0["pos"], sim.detain_pos) < 0.2, "Jogador capturado vai para o posto de detenção")
-	# afasta o vigia para testar resgate
+	# Libertação automática
 	g["state"] = "patrol"
 	g["stun_until"] = sim.time + 100.0
 	g["stun_prev"] = false
 	g["pos"] = Vector3(25.0, 0.0, -20.0)
 	NavAgent.reset(g)
-	p1["pos"] = sim.detain_pos + Vector3(0.0, 0.0, -1.4)
-	sim.set_input(1, Vector2.ZERO, false, false, true)
-	sim.step(1.0 / 30.0)
-	# O resgate deve cancelar se o resgatador se afastar
-	check(float(p1["rescue_progress"]) > 0.0, "Resgate acumula progresso segurando E")
-	p1["pos"] = sim.detain_pos + Vector3(4.0, 0.0, -3.0)
-	run(sim, 0.5)
-	check(p1["mode"] == "free" and float(p1["rescue_progress"]) == 0.0, "Afastar-se durante o resgate zera o progresso")
-	p1["pos"] = sim.detain_pos + Vector3(0.0, 0.0, -1.4)
-	sim.set_look(1, 0.0)
-	run(sim, 2.2)
-	check(p0["mode"] == "free", "Aliado resgata o detido segurando E por 2s", "modo=%s" % p0["mode"])
-	check(not (sim.time < float(p0["slow_until"])), "Resgate não aplica penalidade de lentidão")
-	# Libertação automática
-	sim.set_input(1, Vector2.ZERO, false, false, false)
 	p0["inv"] = ["crowbar"]
 	p0["sel"] = 0
 	sim.capture_player(0)
@@ -384,19 +369,125 @@ func test_bottle() -> void:
 	check(broke, "Garrafa quebra ao atingir o alvo/chão")
 	check(hit_guard and sim.time < float(sim.guard["stun_until"]), "Garrafa acerta e atordoa o vigia")
 
+func test_jump() -> void:
+	print("--- Pulo: altura visual, fôlego, ruído e bloqueios ---")
+	var sim = new_sim(70)
+	_isolate(sim)
+	sim.guard["stun_until"] = 100000.0
+	var p0: Dictionary = sim.players[0]
+	# Sobe e aterrissa
+	p0["stamina"] = 1.0
+	sim.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim.step(1.0 / 60.0)
+	check(not bool(p0["grounded"]) and float(p0["y"]) > 0.0, "Pulo tira o jogador do chão", "y=%.2f" % float(p0["y"]))
+	var max_h := float(p0["y"])
+	var landed := false
+	for i in 90:
+		sim.step(1.0 / 60.0)
+		max_h = maxf(max_h, float(p0["y"]))
+		if bool(p0["grounded"]):
+			landed = true
+			break
+	check(max_h > 0.5, "Pulo atinge altura visível", "max=%.2fm" % max_h)
+	check(landed and is_zero_approx(float(p0["y"])) and is_zero_approx(float(p0["vy"])), "Jogador aterrissa com y/vy zerados")
+	var jump_event := false
+	var land_event := false
+	var land_noise := false
+	for e in sim.events:
+		if e["type"] == "jump" and int(e["pid"]) == 0:
+			jump_event = true
+		if e["type"] == "land" and int(e["pid"]) == 0:
+			land_event = true
+		if e["type"] == "noise" and str(e["kind"]) == "land" and int(e["source"]) == 0:
+			land_noise = is_equal_approx(float(e["radius"]), CFG.NOISE_LANDING)
+	check(jump_event and land_event, "Eventos de pulo e de pouso são emitidos")
+	check(land_noise, "Pouso emite ruído de aterrissagem (%.1f m)" % CFG.NOISE_LANDING)
+	# Segurar a tecla não repete o pulo
+	for i in 30:
+		sim.step(1.0 / 60.0)
+	check(bool(p0["grounded"]) and is_zero_approx(float(p0["y"])), "Segurar a tecla de pulo não repete o pulo")
+	# Custo de fôlego
+	sim.set_input(0, Vector2.ZERO, false, false, false, false)
+	p0["stamina"] = 0.8
+	sim.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim.step(1.0 / 60.0)
+	check(absf(float(p0["stamina"]) - (0.8 - CFG.JUMP_STAMINA_COST)) < 0.02, "Pulo consome fôlego", "stamina=%.3f" % float(p0["stamina"]))
+	for i in 90:
+		sim.step(1.0 / 60.0)
+		if bool(p0["grounded"]):
+			break
+	# Bloqueio agachado
+	sim.set_input(0, Vector2.ZERO, false, false, false, false)
+	sim.set_input(0, Vector2.ZERO, false, true, false, true)
+	sim.step(1.0 / 60.0)
+	check(bool(p0["grounded"]) and is_zero_approx(float(p0["y"])), "Agachado não pula")
+	sim.set_input(0, Vector2.ZERO, false, false, false, false)
+	# Bloqueio atordoado
+	p0["stun_until"] = sim.time + 1.0
+	sim.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim.step(1.0 / 60.0)
+	check(bool(p0["grounded"]) and is_zero_approx(float(p0["y"])), "Atordoado não pula")
+	p0["stun_until"] = 0.0
+	sim.set_input(0, Vector2.ZERO, false, false, false, false)
+	# Bloqueio escondido
+	p0["hidden"] = 1
+	sim.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim.step(1.0 / 60.0)
+	check(bool(p0["grounded"]) and is_zero_approx(float(p0["y"])), "Escondido não pula")
+	p0["hidden"] = -1
+	sim.set_input(0, Vector2.ZERO, false, false, false, false)
+	# Bloqueio detido
+	sim.capture_player(0)
+	sim.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim.step(1.0 / 60.0)
+	check(p0["mode"] == "detained" and bool(p0["grounded"]) and is_zero_approx(float(p0["y"])), "Detido não pula")
+	# Snapshot inclui y/vy/air por jogador
+	var sim2 = new_sim(71)
+	_isolate(sim2)
+	sim2.guard["stun_until"] = 100000.0
+	sim2.set_input(0, Vector2.ZERO, false, false, false, true)
+	sim2.step(1.0 / 60.0)
+	var sn: Dictionary = sim2.build_snapshot()
+	var sp: Dictionary = sn["players"][0]
+	check(sp.has("y") and sp.has("vy") and sp.has("air") and bool(sp["air"]) and float(sp["y"]) > 0.0, "Snapshot inclui y/vy/air do pulo")
+	# O vigia investiga ruído de pouso a ~4 m (e não ouve além de ~4,5 m)
+	var sim3 = new_sim(72)
+	var g3: Dictionary = sim3.guard
+	for p in sim3.players:
+		p["pos"] = Vector3(-27.0, 0.0, 2.0)
+	g3["pos"] = Vector3(0.8, 0.0, -1.2)
+	g3["yaw"] = PI * 0.5
+	g3["state"] = "patrol"
+	NavAgent.reset(g3)
+	var npos := Vector3(4.0, 0.0, 0.5) # ~3,6 m do vigia, fora do cone
+	check(Geom.dxz(g3["pos"], npos) <= CFG.NOISE_LANDING, "Origem do ruído de pouso está dentro do alcance (~4 m)")
+	sim3.emit_noise(npos, CFG.NOISE_LANDING, "land", 0)
+	sim3.step(1.0 / 30.0)
+	check(g3["state"] == "investigate" and g3["investigate_kind"] == "land", "Vigia investiga o ruído de pouso", "estado=%s" % g3["state"])
+	var sim4 = new_sim(73)
+	var g4: Dictionary = sim4.guard
+	for p in sim4.players:
+		p["pos"] = Vector3(-27.0, 0.0, 2.0)
+	g4["pos"] = Vector3(0.8, 0.0, -1.2)
+	g4["yaw"] = PI * 0.5
+	g4["state"] = "patrol"
+	NavAgent.reset(g4)
+	sim4.emit_noise(Vector3(6.2, 0.0, 0.5), CFG.NOISE_LANDING, "land", 0) # ~5,7 m
+	sim4.step(1.0 / 30.0)
+	check(g4["state"] != "investigate", "Ruído de pouso a ~5,7 m não é ouvido", "estado=%s" % g4["state"])
+
 func test_extraction_and_time() -> void:
-	print("--- Extração e condições de vitória ---")
+	print("--- Extração e condições de vitória (cada um por si) ---")
 	var sim = new_sim(50)
 	_isolate(sim)
 	sim.guard["stun_until"] = 10000.0
 	var p0: Dictionary = sim.players[0]
 	var p1: Dictionary = sim.players[1]
-	var p2: Dictionary = sim.players[2]
 	# Sem rota aberta, ficar na zona não extrai
 	p0["pos"] = Vector3(-30.5, 0.0, 0.0)
 	p1["pos"] = Vector3(-30.5, 0.0, 1.0)
 	run(sim, 3.0)
-	check(p0["mode"] == "free", "Não extrai com o portão fechado")
+	check(p0["mode"] == "free" and p1["mode"] == "free", "Não extrai com o portão fechado")
 	sim.door_by_id["portao_principal"]["locked"] = false
 	sim.door_by_id["portao_principal"]["open"] = true
 	sim._rebuild_blocking()
@@ -408,30 +499,28 @@ func test_extraction_and_time() -> void:
 	p0["pos"] = Vector3(-30.5, 0.0, 0.0)
 	p1["pos"] = Vector3(-30.5, 0.0, 1.0)
 	run(sim, CFG.EXTRACT_TIME + 0.15)
-	check(p0["mode"] == "escaped" and p1["mode"] == "escaped", "Os dois integrantes extraem")
-	check(sim.finished and sim.winner == 0 and sim.finish_reason == "extraction", "Time com 2 extraídos vence por extração", "winner=%d reason=%s" % [sim.winner, sim.finish_reason])
+	check(p0["mode"] == "escaped" or p1["mode"] == "escaped", "O primeiro fugitivo a completar a extração escapa")
+	check(sim.finished and sim.finish_reason == "extraction" and sim.winner == sim.escaped_pid(), "Quem escapa primeiro vence e encerra a partida", "winner=%d reason=%s" % [sim.winner, sim.finish_reason])
+	check(sim.count_escaped() == 1, "A partida termina com apenas 1 fugitivo escapado")
 
-	# Fim por tempo: 1x0 → time 1 vence? (simular p2 escapando e o resto não)
-	var sim2 = new_sim(51)
-	_isolate(sim2)
-	sim2.guard["stun_until"] = 10000.0
-	sim2.door_by_id["portao_servico"]["locked"] = false
-	sim2.door_by_id["portao_servico"]["open"] = true
-	sim2._rebuild_blocking()
-	# Simula 1 escapado do time B e 1 do time A (empate) e depois 0x0
-	sim2.players[2]["pos"] = Vector3(23.0, 0.0, -26.5)
-	run(sim2, CFG.EXTRACT_TIME + 0.15)
-	check(sim2.count_escaped(1) == 1, "Um integrante do time B escapa")
-	sim2.time_left = 0.01
-	sim2.step(0.02)
-	check(sim2.finished and sim2.winner == 1 and sim2.finish_reason == "time", "Fim por tempo: quem tem mais escapados vence", "winner=%d" % sim2.winner)
-
+	# Fim por tempo sem ninguém escapar: vigia vence
 	var sim3 = new_sim(52)
 	_isolate(sim3)
 	sim3.guard["stun_until"] = 10000.0
 	sim3.time_left = 0.01
 	sim3.step(0.02)
-	check(sim3.finished and sim3.winner == -1 and sim3.finish_reason == "time", "Fim por tempo com 0x0 é empate")
+	check(sim3.finished and sim3.winner == -1 and sim3.finish_reason == "time", "Fim do tempo sem escapar: vigia vence (sem vencedor)")
+
+	# Bots também vencem ao escapar
+	var sim4 = new_sim(53, [])
+	_isolate(sim4)
+	sim4.guard["stun_until"] = 10000.0
+	sim4.door_by_id["portao_servico"]["locked"] = false
+	sim4.door_by_id["portao_servico"]["open"] = true
+	sim4._rebuild_blocking()
+	sim4.players[3]["pos"] = Vector3(23.0, 0.0, -26.5)
+	run(sim4, CFG.EXTRACT_TIME + 0.15)
+	check(sim4.finished and sim4.winner == 3 and sim4.finish_reason == "extraction", "Bot escapou primeiro e venceu", "winner=%d" % sim4.winner)
 
 func test_bots_limited_knowledge() -> void:
 	print("--- Bots: conhecimento limitado e navegação ---")
@@ -469,23 +558,21 @@ func test_full_matches() -> Array:
 			sim.step(dt)
 			ticks += 1
 		var captured := 0
-		var rescued := 0
 		var auto_rel := 0
 		var escaped := 0
 		for e in sim.events:
 			match e["type"]:
 				"captured": captured += 1
-				"rescued": rescued += 1
 				"auto_released": auto_rel += 1
 				"escaped": escaped += 1
 		var guard_states: Array = []
 		for sc in sim.guard_ai.state_changes:
 			if not guard_states.has(sc["to"]):
 				guard_states.append(sc["to"])
-		print("  seed %d: fim=%s vencedor=%d motivo=%s tempo=%.1fs escapados=%d/%d capturas=%d resgates=%d auto=%d estados_vigia=%s" % [
-			seed_v, str(sim.finished), sim.winner, sim.finish_reason, sim.time, sim.count_escaped(0), sim.count_escaped(1),
-			captured, rescued, auto_rel, str(guard_states)])
+		print("  seed %d: fim=%s vencedor=pid%d motivo=%s tempo=%.1fs escapados=%d capturas=%d auto=%d estados_vigia=%s" % [
+			seed_v, str(sim.finished), sim.winner, sim.finish_reason, sim.time, sim.count_escaped(),
+			captured, auto_rel, str(guard_states)])
 		check(sim.finished, "Partida seed %d termina" % seed_v)
 		check(not guard_states.is_empty(), "Vigia registra atividade (seed %d)" % seed_v)
-		results.append({"seed": seed_v, "winner": sim.winner, "reason": sim.finish_reason, "time": sim.time, "a": sim.count_escaped(0), "b": sim.count_escaped(1), "captured": captured})
+		results.append({"seed": seed_v, "winner": sim.winner, "reason": sim.finish_reason, "time": sim.time, "escaped": sim.count_escaped(), "captured": captured})
 	return results

@@ -225,8 +225,10 @@ static func build() -> Dictionary:
 		"edges": edges,
 		"patrol_routes": patrol_routes,
 		"spawns": {
-			"team0": [Vector3(-22.0, 0, 2.0), Vector3(-22.0, 0, -2.0)],
-			"team1": [Vector3(22.0, 0, 2.0), Vector3(22.0, 0, -2.0)],
+			"solo": [
+				Vector3(-24.0, 0, 2.5), Vector3(-19.0, 0, -2.5),
+				Vector3(20.0, 0, 2.5), Vector3(25.0, 0, -2.5),
+			],
 			"guard": Vector3(24.0, 0, -10.0),
 		},
 		"guard_start_yaw": 0.0,
