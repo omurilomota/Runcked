@@ -94,3 +94,19 @@ static func button(text: String, min_width: float = 260.0, min_height: float = 4
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return b
+
+## Botão de alternância (liga/desliga) com estado visível no próprio texto.
+static func toggle(text: String, pressed: bool, min_width: float = 0.0, min_height: float = 46.0) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.button_pressed = pressed
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(min_width, min_height)
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_size_override("font_size", 16)
+	var refresh := func(on: bool) -> void:
+		b.text = ("[X] " if on else "[  ] ") + text
+	refresh.call(pressed)
+	b.toggled.connect(refresh)
+	return b
