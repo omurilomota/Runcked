@@ -42,8 +42,24 @@ static func section(text: String, color: Color = D.MUTED) -> Label:
 # ---------------------------------------------------------------------------
 
 static func chip_style(color: Color) -> StyleBoxFlat:
-	var sb := D.style_panel(Color(color.r, color.g, color.b, 0.15), Color(color.r, color.g, color.b, 0.58), 3, 1, 2)
+	var sb := D.style_panel(Color(color.r, color.g, color.b, 0.10), Color(color.r, color.g, color.b, 0.45), 3, 1, 2)
 	return _margins(sb, 7, 2, 7, 3)
+
+## Selo neutro: texto claro sobre linha fina, sem cor de destaque.
+static func neutral_badge_style() -> StyleBoxFlat:
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.45), Color(D.LINE_HI.r, D.LINE_HI.g, D.LINE_HI.b, 0.85), 3, 1, 2)
+	return _margins(sb, 7, 2, 7, 3)
+
+## Ícone de estado: caixinha neutra minúscula (sem texto, sem cor forte).
+static func icon_badge(kind: String, color: Color = D.MUTED, px: float = 12.0) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.55), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.85), 3, 1, 2)
+	sb = _margins(sb, 5, 4, 5, 4)
+	p.add_theme_stylebox_override("panel", sb)
+	p.add_child(Icon.new(kind, color, px))
+	return p
 
 static func chip(text: String, color: Color = D.AMBER, font_size: int = D.FS_TINY) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -63,19 +79,19 @@ static func banner_style(color: Color, pad_x: int = 16, pad_y: int = 9) -> Style
 	sb.shadow_offset = Vector2(0, 2)
 	return _margins(sb, pad_x, pad_y, pad_x, pad_y)
 
-static func toast_style(color: Color) -> StyleBoxFlat:
-	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.88), Color(color.r, color.g, color.b, 0.50), 4, 1, 0)
-	sb.border_width_left = 3
-	sb.border_color = color
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.3)
-	sb.shadow_size = 6
+static func toast_style(color: Color = D.LINE_HI) -> StyleBoxFlat:
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.90), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.9), 4, 1, 0)
+	sb.border_width_left = 2
+	sb.border_color = Color(color.r, color.g, color.b, 0.75)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.25)
+	sb.shadow_size = 5
 	sb.shadow_offset = Vector2(0, 2)
 	return _margins(sb, 12, 6, 14, 6)
 
 static func feed_style(color: Color) -> StyleBoxFlat:
-	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), Color(color.r, color.g, color.b, 0.28), 3, 0, 0)
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.62), Color(0, 0, 0, 0), 3, 0, 0)
 	sb.border_width_left = 2
-	sb.border_color = color
+	sb.border_color = Color(color.r, color.g, color.b, 0.55)
 	return _margins(sb, 9, 3, 10, 3)
 
 static func prompt_style(color: Color, glow: bool = true) -> StyleBoxFlat:
@@ -124,7 +140,7 @@ static func style_button(b: Button, variant: String = "secondary") -> void:
 			hover_font = D.INK_DEEP
 			focus_border = D.AMBER_GLOW
 			b.add_theme_stylebox_override("normal", _btn_sb(normal_bg, normal_border, 1, Color(D.AMBER, 0.30), 8))
-			b.add_theme_stylebox_override("hover", _btn_sb(D.AMBER_GLOW, Color("#FFF0C8"), 1, Color(D.AMBER, 0.50), 12))
+			b.add_theme_stylebox_override("hover", _btn_sb(D.AMBER_GLOW, Color("#f6d8a6"), 1, Color(D.AMBER, 0.42), 10))
 			b.add_theme_stylebox_override("pressed", _btn_sb(D.AMBER_DIM, D.AMBER, 1))
 			b.add_theme_stylebox_override("focus", _btn_sb(Color(0, 0, 0, 0), D.AMBER_GLOW, 2, Color(D.AMBER, 0.35), 8))
 			b.add_theme_stylebox_override("disabled", _btn_sb(D.PANEL_LO, D.LINE, 1))
@@ -133,7 +149,7 @@ static func style_button(b: Button, variant: String = "secondary") -> void:
 			normal_bg = D.PANEL_HI
 			normal_border = Color(D.DANGER, 0.45)
 			normal_font = D.DANGER
-			hover_font = Color("#FF9B9B")
+			hover_font = Color(0.86, 0.55, 0.52)
 			focus_border = D.DANGER
 			b.add_theme_stylebox_override("normal", _btn_sb(normal_bg, normal_border))
 			b.add_theme_stylebox_override("hover", _btn_sb(Color(0.20, 0.10, 0.13, 0.96), D.DANGER, 1, Color(D.DANGER, 0.28), 8))
@@ -299,6 +315,20 @@ class Icon extends Control:
 					ctr + Vector2(-s * 0.42, s * 0.10),
 				])
 				draw_colored_polygon(a, color)
+			"crouch":
+				draw_line(ctr + Vector2(0.0, -s * 0.36), ctr + Vector2(0.0, s * 0.10), color, w, true)
+				draw_polyline(PackedVector2Array([
+					ctr + Vector2(-s * 0.26, -s * 0.12), ctr + Vector2(0.0, s * 0.14), ctr + Vector2(s * 0.26, -s * 0.12),
+				]), color, w, true)
+				draw_line(ctr + Vector2(-s * 0.36, s * 0.38), ctr + Vector2(s * 0.36, s * 0.38), color, w, true)
+			"hide":
+				draw_arc(ctr + Vector2(0.0, s * 0.26), s * 0.52, -PI * 0.72, -PI * 0.28, 12, color, w, true)
+				draw_arc(ctr - Vector2(0.0, s * 0.26), s * 0.52, PI * 0.28, PI * 0.72, 12, color, w, true)
+				draw_line(ctr + Vector2(-s * 0.34, s * 0.36), ctr + Vector2(s * 0.34, -s * 0.36), color, w, true)
+			"wind":
+				draw_line(ctr + Vector2(-s * 0.36, -s * 0.20), ctr + Vector2(s * 0.18, -s * 0.20), color, w, true)
+				draw_line(ctr + Vector2(-s * 0.36, 0.0), ctr + Vector2(s * 0.36, 0.0), color, w, true)
+				draw_line(ctr + Vector2(-s * 0.18, s * 0.20), ctr + Vector2(s * 0.36, s * 0.20), color, w, true)
 			"spinner":
 				draw_arc(ctr, s * 0.36, 0.0, TAU, 28, Color(color.r, color.g, color.b, 0.20), w, true)
 				draw_arc(ctr, s * 0.36, angle, angle + PI * 1.35, 22, color, w, true)
@@ -308,6 +338,66 @@ class Icon extends Control:
 				draw_arc(ctr, s * 0.40, 0.0, TAU, 26, color, w, true)
 				draw_circle(ctr + Vector2(0.0, -s * 0.18), w * 0.62, color)
 				draw_line(ctr + Vector2(0.0, -s * 0.02), ctr + Vector2(0.0, s * 0.23), color, w, true)
+
+# ---------------------------------------------------------------------------
+# Ícone vetorial de item (nítido em qualquer tamanho: hotbar e rotas)
+# ---------------------------------------------------------------------------
+
+class ItemIcon extends Control:
+	var item_type := ""
+
+	func _init(t: String = "", p: float = 18.0) -> void:
+		item_type = t
+		custom_minimum_size = Vector2(p, p)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+	func set_item(t: String) -> void:
+		if t == item_type:
+			return
+		item_type = t
+		queue_redraw()
+
+	func _draw() -> void:
+		if item_type == "":
+			return
+		var s: float = minf(size.x, size.y)
+		if s <= 0.0:
+			return
+		var ctr := size * 0.5
+		var col: Color = D.TEXT
+		var acc: Color = D.AMBER_GLOW
+		var w: float = maxf(1.8, s * 0.11)
+		match item_type:
+			"key":
+				draw_arc(ctr + Vector2(-s * 0.20, -s * 0.20), s * 0.16, 0.0, TAU, 18, col, w, true)
+				draw_line(ctr + Vector2(-s * 0.08, -s * 0.08), ctr + Vector2(s * 0.32, s * 0.32), col, w, true)
+				draw_line(ctr + Vector2(s * 0.14, s * 0.14), ctr + Vector2(s * 0.32, -s * 0.04), acc, w, true)
+				draw_line(ctr + Vector2(s * 0.24, s * 0.24), ctr + Vector2(s * 0.38, s * 0.10), acc, w, true)
+			"crowbar":
+				draw_line(ctr + Vector2(-s * 0.30, s * 0.34), ctr + Vector2(s * 0.20, -s * 0.22), col, w * 1.15, true)
+				draw_polyline(PackedVector2Array([
+					ctr + Vector2(s * 0.20, -s * 0.22), ctr + Vector2(s * 0.38, -s * 0.30), ctr + Vector2(s * 0.34, -s * 0.04),
+				]), acc, w, true)
+				draw_line(ctr + Vector2(-s * 0.38, s * 0.18), ctr + Vector2(-s * 0.20, s * 0.38), acc, w, true)
+			"cutter":
+				draw_line(ctr + Vector2(-s * 0.34, -s * 0.34), ctr + Vector2(s * 0.12, s * 0.10), col, w, true)
+				draw_line(ctr + Vector2(s * 0.34, -s * 0.34), ctr + Vector2(-s * 0.12, s * 0.10), col, w, true)
+				draw_line(ctr + Vector2(-s * 0.12, s * 0.10), ctr + Vector2(-s * 0.32, s * 0.34), acc, w, true)
+				draw_line(ctr + Vector2(s * 0.12, s * 0.10), ctr + Vector2(s * 0.32, s * 0.34), acc, w, true)
+				draw_circle(ctr + Vector2(0.0, s * 0.08), w * 0.85, col)
+			"bottle":
+				draw_rect(Rect2(ctr + Vector2(-s * 0.11, -s * 0.38), Vector2(s * 0.22, s * 0.18)), col)
+				draw_colored_polygon(PackedVector2Array([
+					ctr + Vector2(-s * 0.13, -s * 0.20), ctr + Vector2(s * 0.13, -s * 0.20),
+					ctr + Vector2(s * 0.25, s * 0.04), ctr + Vector2(s * 0.25, s * 0.38),
+					ctr + Vector2(-s * 0.25, s * 0.38), ctr + Vector2(-s * 0.25, s * 0.04),
+				]), col)
+				draw_line(ctr + Vector2(-s * 0.25, s * 0.16), ctr + Vector2(s * 0.25, s * 0.16), acc, w * 0.8, true)
+			_:
+				draw_arc(ctr, s * 0.34, 0.0, TAU, 20, col, w, true)
+				draw_circle(ctr, w * 0.7, col)
 
 # ---------------------------------------------------------------------------
 # Mira (brackets)
@@ -450,9 +540,9 @@ class ExtractRing extends Control:
 		if shown > 0.002:
 			var start := -PI * 0.5
 			var end := start + TAU * shown
-			draw_arc(ctr, r, start, end, 64, Color(color.r, color.g, color.b, 0.35), 8.0, true)
-			draw_arc(ctr, r, start, end, 64, color, 4.6, true)
+			draw_arc(ctr, r, start, end, 64, Color(color.r, color.g, color.b, 0.24), 7.0, true)
+			draw_arc(ctr, r, start, end, 64, color, 3.6, true)
 			var tip: Vector2 = ctr + Vector2(cos(end), sin(end)) * r
-			draw_circle(tip, 4.8, D.INK_DEEP)
-			draw_circle(tip, 3.1, D.AMBER_GLOW)
+			draw_circle(tip, 4.0, D.INK_DEEP)
+			draw_circle(tip, 2.6, D.AMBER_GLOW)
 

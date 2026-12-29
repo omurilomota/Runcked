@@ -61,6 +61,9 @@ var _last_free_valid := false
 var _enter_cooldown := 0.0
 var _lobby_shown := false
 var _lobby_sig := ""
+# Treino guiado (sessão TutorialSession)
+var tutorial := false
+var _tut_marker: Node3D = null
 
 # Nós visuais
 var player_nodes: Array = []
@@ -125,6 +128,10 @@ func _ready() -> void:
 
 	if session == null:
 		return
+	tutorial = session.has_method("is_tutorial") and bool(session.is_tutorial())
+	if tutorial:
+		hud.set_tutorial_mode(true)
+		_build_tutorial_marker()
 	if is_online:
 		hud.show_connection("Conectando ao servidor...")
 		hud.hide_result()
@@ -580,7 +587,12 @@ func _after_snapshot(delta: float) -> void:
 	_process_events(snap.get("events", []))
 	_update_visuals(delta)
 	_update_camera(delta)
-	hud.update_view(_hud_info(me))
+	var info := _hud_info(me)
+	hud.update_view(info)
+	if tutorial:
+		_update_tutorial_ui()
+	else:
+		_maybe_show_tip(me, str(info.get("prompt", "")))
 	if bool(snap.get("finished", false)) and state != "finished":
 		_show_result()
 
@@ -640,6 +652,8 @@ func _do_action(type: String, arg = null) -> void:
 		return
 	if type == "use":
 		_trigger_viewmodel_use()
+	if hud != null:
+		hud.dismiss_hints()
 	session.action(type, arg)
 
 func _open_pause() -> void:
@@ -670,6 +684,17 @@ func _on_exit() -> void:
 	exit_to_menu.emit()
 
 func _on_restart() -> void:
+	if tutorial:
+		if session.continue_after_finish():
+			state = "playing"
+			session.set_paused(false)
+			hud.hide_result()
+			_enter_cooldown = 0.4
+			_last_free_valid = false
+			_cam_last_valid = false
+			_sim_accum = 0.0
+			_capture_mouse(true)
+		return
 	if is_online:
 		session.request_start()
 		hud.show_result({"title": "Aguardando...", "color": Ui.COL_ACCENT, "subtitle": "Pedido de nova partida enviado ao servidor.", "score": "", "can_restart": false, "menu_text": "Menu principal"})
@@ -764,6 +789,7 @@ func _process_events(events: Array) -> void:
 				hud.flash(Color(1.0, 0.5, 0.2), 0.22)
 				if alarm_by == local_pid:
 					_vm_play("door")
+				_try_tip("alarm")
 			"gate_close":
 				if int(e.get("pid", -1)) == local_pid:
 					hud.add_toast("A janela de %s fechou — reabra com E." % str(e.get("name", "rota")), Ui.COL_ACCENT)
@@ -796,7 +822,7 @@ func _process_events(events: Array) -> void:
 				hud.add_toast("O vigia foi atordoado!", Ui.COL_OK)
 			"captured":
 				var nm := _player_name(int(e["pid"]))
-				hud.show_alert("%s foi capturado pelo vigia!" % nm, Ui.COL_DANGER, 3.0)
+				hud.add_toast("%s foi capturado pelo vigia" % nm, Ui.COL_DANGER)
 				sfx.play_at("capture", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
 				if int(e["pid"]) == local_pid:
 					hud.flash(Color(0.95, 0.2, 0.2), 0.4)
@@ -811,8 +837,7 @@ func _process_events(events: Array) -> void:
 					_shake_t = maxf(_shake_t, 0.4)
 			"escaped":
 				var nm2 := _player_name(int(e["pid"]))
-				var col := Ui.COL_OK if int(e["pid"]) == local_pid else Ui.COL_ACCENT
-				hud.show_alert("%s escapou e venceu!" % nm2, col, 2.6)
+				hud.add_toast("%s escapou e venceu!" % nm2, Ui.COL_OK)
 				sfx.play_at("escape", sim_pos_or_zero(e, "pos"), 0.0)
 			"toast":
 				if int(e.get("pid", -1)) == local_pid:
@@ -1188,6 +1213,113 @@ func _is_spectator() -> bool:
 	var me := _local_player()
 	return not me.is_empty() and me["mode"] == "escaped"
 
+## Rota cujo portão/zona está ao alcance agora (para o painel de rotas abrir o detalhe).
+func _route_focus_door(me: Dictionary) -> String:
+	if me.is_empty() or str(me.get("mode", "free")) != "free":
+		return ""
+	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
+	for z in map_data["extraction"]:
+		var did := str(z["door"])
+		if door_defs.has(did):
+			var box := MapDef.door_box(door_defs[did])
+			if Geom.dist_to_box_xz(pos, box) <= 3.2:
+				return did
+		if pos.x >= float(z["x0"]) - 0.6 and pos.x <= float(z["x1"]) + 0.6 and pos.z >= float(z["z0"]) - 0.6 and pos.z <= float(z["z1"]) + 0.6:
+			return did
+	return ""
+
+# ---------------------------------------------------------------------------
+# Troféu/treino e dicas de primeira vez
+# ---------------------------------------------------------------------------
+
+func _build_tutorial_marker() -> void:
+	_tut_marker = Node3D.new()
+	_tut_marker.name = "TutorialMarker"
+	world["root"].add_child(_tut_marker)
+	var base: Color = Ui.COL_ACCENT
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.93
+	tm.outer_radius = 1.0
+	tm.rings = 40
+	tm.ring_segments = 6
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(base.r, base.g, base.b, 0.85)
+	rm.emission_enabled = true
+	rm.emission = base
+	rm.emission_energy_multiplier = 0.9
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rm
+	ring.position.y = 0.06
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tut_marker.add_child(ring)
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.05
+	cyl.bottom_radius = 0.6
+	cyl.height = 4.6
+	cyl.radial_segments = 16
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	beam.mesh = cyl
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bm.albedo_color = Color(base.r, base.g, base.b, 0.13)
+	beam.material_override = bm
+	beam.position.y = 2.3
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tut_marker.add_child(beam)
+	_tut_marker.visible = false
+
+func _update_tutorial_ui() -> void:
+	var obj: Dictionary = session.objective_info()
+	hud.set_objective(int(obj["step"]), int(obj["total"]), str(obj["title"]), str(obj["body"]), true)
+	if _tut_marker != null:
+		var mk: Dictionary = session.marker_info()
+		var on := bool(mk.get("valid", false))
+		if _tut_marker.visible != on:
+			_tut_marker.visible = on
+		if on:
+			var mp: Vector3 = mk["pos"]
+			_tut_marker.position = Vector3(mp.x, 0.0, mp.z)
+			_tut_marker.rotation.y = _time * 0.7
+
+func _try_tip(id: String) -> void:
+	if tutorial or hud == null or hud.tip_busy():
+		return
+	var text := str(Settings.TIP_TEXTS.get(id, ""))
+	if text == "":
+		return
+	if Settings.claim_tip(id):
+		hud.show_tip(id, text)
+
+## Dicas contextuais de primeira vez (cada uma aparece só uma vez, uma por vez).
+func _maybe_show_tip(me: Dictionary, prompt: String) -> void:
+	if tutorial or hud == null or hud.tip_busy() or me.is_empty():
+		return
+	if prompt.begins_with("E  Pegar"):
+		_try_tip("item")
+		return
+	if prompt.begins_with("TRANCADA"):
+		_try_tip("locked")
+		return
+	if prompt.begins_with("E  Esconder"):
+		_try_tip("hideout")
+		return
+	var inv: Array = me.get("inv", [])
+	if not inv.is_empty():
+		var sel := clampi(int(me.get("sel", 0)), 0, inv.size() - 1)
+		if str(inv[sel]) == "bottle":
+			_try_tip("bottle")
+			return
+	if float(me.get("stam", 1.0)) < 0.25:
+		_try_tip("stamina")
+
 func _door_snapshot(door_id: String) -> Dictionary:
 	for d in snap.get("doors", []):
 		if d["id"] == door_id:
@@ -1240,6 +1372,7 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		info["status"] = "ESCONDIDO"
 	var prompt := _compute_prompt(me)
 	info["prompt"] = prompt
+	info["route_focus"] = _route_focus_door(me)
 	if bool(me.get("stun", false)):
 		info["status"] = "ATORDADO"
 	elif bool(me.get("slow", false)):
@@ -1269,7 +1402,7 @@ func _compute_prompt(me: Dictionary) -> String:
 			if zclaim >= 0 and zclaim != local_pid:
 				return "REIVINDICADO POR %s" % _player_name(zclaim)
 			if zclaim < 0:
-				return "ROTA FECHADA — destranque o portão com o item certo"
+				return "ROTA FECHADA — selecione a ferramenta [1/2/3] e clique no portão"
 			break
 	# Item mais próximo (ou o que está mirando, até 3 m)
 	var best_item := _pick_item(me)
@@ -1366,11 +1499,11 @@ func _door_prompt(door_id: String) -> String:
 		return "E  Abrir %s" % str(def["name"])
 	if bool(st.get("locked", false)):
 		if def["type"] == "crowbar":
-			return "TRANCADA — selecione o Pé de Cabra e clique"
+			return "TRANCADA — selecione o Pé de Cabra [1/2/3] e clique"
 		if def["type"] == "key":
-			return "TRANCADA — selecione a Chave do Portão e clique"
+			return "TRANCADA — selecione a Chave do Portão [1/2/3] e clique"
 		if def["type"] == "cutter":
-			return "TRANCADA — selecione o Alicate de Corte e clique"
+			return "TRANCADA — selecione o Alicate de Corte [1/2/3] e clique"
 	return ("E  Fechar %s" if open_now else "E  Abrir %s") % str(def["name"])
 
 # ---------------------------------------------------------------------------
@@ -1381,6 +1514,21 @@ func _show_result() -> void:
 	state = "finished"
 	_release_mouse()
 	session.set_paused(true)
+	if tutorial:
+		Settings.mark_tutorial_done()
+		hud.show_result({
+			"title": "TREINO CONCLUÍDO",
+			"color": Ui.COL_ACCENT,
+			"subtitle": "Você pegou a chave, reivindicou a rota e extraiu. Agora é só repetir na partida de verdade.",
+			"score": "Modo: treino guiado",
+			"can_restart": true,
+			"restart_text": "Continuar no bairro",
+			"menu_text": "Menu principal",
+			"recap": session.recap(),
+		})
+		if sfx != null:
+			sfx.play_ui("win", -4.0)
+		return
 	var winner := int(snap.get("winner", -1))
 	var title := "TEMPO ESGOTADO"
 	var color: Color = Ui.COL_ACCENT

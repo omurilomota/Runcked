@@ -19,8 +19,8 @@ const ROUND_END_DELAY := 8.0 # tempo até o servidor aceitar nova partida
 const PLAYER_HEIGHT := 1.8
 const PLAYER_CROUCH_HEIGHT := 1.1
 const PLAYER_RADIUS := 0.35
-const WALK_SPEED := 3.6
-const RUN_SPEED := 5.4
+const WALK_SPEED := 3.2
+const RUN_SPEED := 4.8
 const CROUCH_SPEED := 1.9
 const STAMINA_MAX := 1.0
 const STAMINA_DRAIN := 0.2 # 5 s correndo com stamina cheia
@@ -72,10 +72,10 @@ const STEP_INTERVAL_CROUCH := 0.7
 
 # --- Vigia ---
 const GUARD_RADIUS := 0.45
-const GUARD_WALK_SPEED := 2.6
-const GUARD_INVESTIGATE_SPEED := 3.3
-const GUARD_SEARCH_SPEED := 3.5
-const GUARD_CHASE_SPEED := 4.1
+const GUARD_WALK_SPEED := 2.4
+const GUARD_INVESTIGATE_SPEED := 3.0
+const GUARD_SEARCH_SPEED := 3.2
+const GUARD_CHASE_SPEED := 4.3
 const GUARD_VIEW_RANGE := 16.0
 const GUARD_VIEW_RANGE_RUN := 20.0
 const GUARD_VIEW_RANGE_CROUCH_FACTOR := 0.55
@@ -94,19 +94,34 @@ const GUARD_DECOY_REGION_RADIUS := 9.0
 const GUARD_LOS_PAUSE_INVESTIGATE := 1.5
 
 # --- Bots fugitivos ---
-const BOT_SPEED := 2.6
-const BOT_RUN_SPEED := 4.0
+const BOT_SPEED := 2.2
+const BOT_RUN_SPEED := 3.3
 const BOT_VIEW_RANGE := 15.0
 const BOT_FOV_DEG := 110.0
-const BOT_ITEM_VIEW_RANGE := 9.0
+const BOT_ITEM_VIEW_RANGE := 4.5
 const BOT_GUARD_SAFE_DIST := 8.0
 const BOT_GUARD_EVADE_DIST := 10.0
-const BOT_THINK_INTERVAL := 0.25
+const BOT_THINK_INTERVAL := 0.65
 const BOT_EVADE_TIME := 2.6
 const BOT_HEAR_GUARD := 9.0
 const BOT_USE_HIDEOUT_DIST := 6.0
 const BOT_ITEM_RESERVATION_MARGIN := 2.0
-const BOT_POI_SEARCH_TIME := 1.8
+const BOT_POI_SEARCH_TIME := 3.0
+const BOT_THINK_JITTER := 0.35 # intervalo de reação: 0.65–1.0 s
+const BOT_POI_PAUSE_MIN := 0.8 # pausa ao explorar um ponto de interesse
+const BOT_POI_PAUSE_MAX := 2.5
+const BOT_HESITATE_MIN := 0.8 # hesitação ocasional (vigia perto / rota perdida)
+const BOT_HESITATE_MAX := 2.5
+const BOT_HESITATE_CHANCE := 0.35
+const BOT_HESITATE_DIST := 14.0
+const BOT_HESITATE_COOLDOWN := 8.0
+const BOT_CLAIM_HESITATE_CHANCE := 0.55
+const BOT_ALARM_WAIT_MIN := 20.0 # após abrir a rota, recua e deixa o alarme esfriar
+const BOT_ALARM_WAIT_MAX := 25.0
+const BOT_REOPEN_WAIT_MIN := 16.0 # espera antes do empurrão final após reabrir
+const BOT_REOPEN_WAIT_MAX := 24.0
+const BOT_STAGE_DIST := 11.0 # distância do portão onde espera o vigia investigar
+const BOT_BOLD_AFTER_FAILS := 4 # após 2 janelas perdidas, arrisca o empurrão imediato
 
 # --- Rede ---
 const NET_TICK_RATE := 30.0
@@ -130,8 +145,8 @@ const ITEM_NAMES := {
 }
 
 const PLAYER_COLORS := [
-	Color(0.25, 0.78, 0.95),
-	Color(0.95, 0.36, 0.72),
-	Color(0.45, 0.88, 0.45),
-	Color(0.98, 0.78, 0.30),
+	Color(0.42, 0.66, 0.72),
+	Color(0.72, 0.42, 0.44),
+	Color(0.62, 0.68, 0.40),
+	Color(0.82, 0.68, 0.38),
 ]

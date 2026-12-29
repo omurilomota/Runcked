@@ -1,13 +1,13 @@
 shader_type sky;
-// Céu noturno "Perímetro Noturno": gradiente tinta/azul, brilho quente de cidade
-// no horizonte e estrelas procedurais com cintilação leve.
+// Céu noturno noir: carvão azulado dessaturado, brilho de sódio pálido no
+// horizonte e estrelas procedurais com cintilação leve.
 
-uniform vec3 zenith : source_color = vec3(0.010, 0.022, 0.075);
-uniform vec3 horizon : source_color = vec3(0.20, 0.14, 0.30);
-uniform vec3 city_glow : source_color = vec3(0.46, 0.24, 0.28);
-uniform vec3 ground : source_color = vec3(0.012, 0.014, 0.028);
-uniform float star_density : hint_range(0.0, 1.0) = 0.6;
-uniform float star_brightness : hint_range(0.0, 3.0) = 1.1;
+uniform vec3 zenith : source_color = vec3(0.012, 0.020, 0.032);
+uniform vec3 horizon : source_color = vec3(0.075, 0.090, 0.108);
+uniform vec3 city_glow : source_color = vec3(0.15, 0.12, 0.09);
+uniform vec3 ground : source_color = vec3(0.012, 0.014, 0.018);
+uniform float star_density : hint_range(0.0, 1.0) = 0.45;
+uniform float star_brightness : hint_range(0.0, 3.0) = 0.75;
 
 float hash31(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -34,7 +34,7 @@ void sky() {
 	float dist = length(f - off);
 	float star = smoothstep(0.075, 0.0, dist) * step(1.0 - star_density * 0.14, rnd);
 	float tw = 0.72 + 0.28 * sin(TIME * 1.6 + rnd * 97.0);
-	vec3 sc = mix(vec3(0.72, 0.80, 1.0), vec3(1.0, 0.84, 0.62), step(0.985, hash31(cell + 5.0)));
+	vec3 sc = mix(vec3(0.78, 0.83, 0.94), vec3(0.98, 0.88, 0.74), step(0.985, hash31(cell + 5.0)));
 	col += sc * star * tw * star_brightness * smoothstep(0.02, 0.3, h);
 	COLOR = col;
 }

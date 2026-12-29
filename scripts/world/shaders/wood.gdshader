@@ -3,7 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "res://scripts/world/shaders/common.gdshaderinc"
 
-uniform vec3 paint_color : source_color = vec3(0.38, 0.52, 0.66);
+uniform vec3 paint_color : source_color = vec3(0.42, 0.50, 0.58);
 uniform vec3 wood_color : source_color = vec3(0.29, 0.20, 0.12);
 uniform float plank_width = 0.24;
 uniform float plank_gap : hint_range(0.0, 0.5) = 0.06;

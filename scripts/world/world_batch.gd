@@ -10,16 +10,13 @@ const MESH_SPHERE := "sphere"
 const MESH_PLANE := "plane"
 const MESH_TORUS := "torus"
 
-const NO_SHADOW_KEYS := [
-	"glass_lit", "glass_dim", "glass_dark", "poster_a", "poster_b", "poster_c", "poster_d",
-	"stain", "cable", "puddle", "road_white", "road_yellow", "lamp_lens",
-	"cone_cool", "cone_warm", "pool_cool", "pool_warm", "fence_mesh",
-]
-
 var _mats: Dictionary
 var _meshes: Dictionary = {}
 var _batches: Dictionary = {}
 var _order: Array = []
+var _masses: Dictionary = {}
+var _mass_order: Array = []
+var _tints: Dictionary = {}
 
 func _init(mats: Dictionary) -> void:
 	_mats = mats
@@ -62,17 +59,32 @@ func register_mesh(mesh_key: String, mesh: Mesh) -> void:
 func has_mesh(mesh_key: String) -> bool:
 	return _meshes.has(mesh_key)
 
+## Cor por instância para materiais compartilhados (vertex_color_use_as_albedo).
+func set_tint(mat_key: String, color: Color) -> void:
+	_tints[mat_key] = color.srgb_to_linear()
+
+func _tint_of(mat_key: String) -> Color:
+	return _tints.get(mat_key, Color.WHITE)
+
 func _push(mesh_key: String, mat_key: String, t: Transform3D) -> void:
 	var key := mesh_key + "|" + mat_key
 	if not _batches.has(key):
-		var no_shadow := NO_SHADOW_KEYS.has(mat_key) or mat_key.begins_with("cone_") or mat_key.begins_with("pool_")
-		_batches[key] = {"mesh": mesh_key, "mat": mat_key, "xf": [], "no_shadow": no_shadow}
+		_batches[key] = {"mesh": mesh_key, "mat": mat_key, "xf": [], "col": []}
 		_order.append(key)
 	_batches[key]["xf"].append(t)
+	_batches[key]["col"].append(_tint_of(mat_key))
 
 func add_box(mat_key: String, center: Vector3, size: Vector3, yaw: float = 0.0, fr: Transform3D = Transform3D.IDENTITY) -> void:
 	var b := Basis(Vector3.UP, yaw) * Basis.from_scale(size)
 	_push(MESH_BOX, mat_key, fr * Transform3D(b, center))
+
+## Massa de parede/prédio: entra num lote próprio que ainda projeta sombra.
+func add_box_mass(mat_key: String, center: Vector3, size: Vector3) -> void:
+	var key := "box|" + mat_key
+	if not _masses.has(key):
+		_masses[key] = {"mesh": MESH_BOX, "mat": mat_key, "xf": []}
+		_mass_order.append(key)
+	_masses[key]["xf"].append(Transform3D(Basis.from_scale(size), center))
 
 func add_box_rot(mat_key: String, center: Vector3, size: Vector3, euler: Vector3, fr: Transform3D = Transform3D.IDENTITY) -> void:
 	var b := Basis.from_euler(euler) * Basis.from_scale(size)
@@ -123,38 +135,87 @@ func add_wire(mat_key: String, a: Vector3, b: Vector3, sag: float, radius: float
 		prev = p
 
 func batch_count() -> int:
-	return _order.size()
+	return _order.size() + _mass_order.size()
 
 func instance_count() -> int:
 	var n := 0
 	for key in _order:
 		n += (_batches[key]["xf"] as Array).size()
+	for key in _mass_order:
+		n += (_masses[key]["xf"] as Array).size()
 	return n
+
+func _emit(holder: Node3D, b: Dictionary, cast_shadow: bool, name_prefix: String = "") -> void:
+	var xf: Array = b["xf"]
+	if xf.is_empty():
+		return
+	var mat: Material = _mats.get(b["mat"])
+	var mesh: Mesh = _meshes.get(b["mesh"])
+	if mat == null or mesh == null:
+		return
+	var cols: Array = b.get("col", [])
+	var tinted := false
+	if not cols.is_empty() and mat is BaseMaterial3D:
+		tinted = (mat as BaseMaterial3D).vertex_color_use_as_albedo
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = tinted
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		if tinted:
+			mm.set_instance_color(i, cols[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name_prefix + String(b["mat"]) + "_" + String(b["mesh"])
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mmi)
+
+func _merge_by_material(order: Array, source: Dictionary) -> Array:
+	# Lotes que compartilham a mesma malha e a mesma instância de material
+	# viram um único MultiMesh (reduz draw calls quando há aliases); a cor
+	# por instância mantém a variação de tons.
+	var groups: Dictionary = {}
+	var out: Array = []
+	for key in order:
+		var b: Dictionary = source[key]
+		var mat: Material = _mats.get(b["mat"])
+		if mat == null:
+			continue
+		var gkey := String(b["mesh"]) + "|" + str(mat.get_instance_id())
+		if not groups.has(gkey):
+			groups[gkey] = {"mesh": b["mesh"], "mat": b["mat"], "xf": [], "col": []}
+			out.append(gkey)
+		(groups[gkey]["xf"] as Array).append_array(b["xf"])
+		(groups[gkey]["col"] as Array).append_array(b.get("col", []))
+	var result: Array = []
+	for gkey in out:
+		result.append(groups[gkey])
+	return result
 
 func commit(parent: Node3D, node_name: String = "Batched") -> Node3D:
 	var holder := Node3D.new()
 	holder.name = node_name
 	parent.add_child(holder)
-	for key in _order:
-		var b: Dictionary = _batches[key]
-		var xf: Array = b["xf"]
-		if xf.is_empty():
-			continue
-		var mat: Material = _mats.get(b["mat"])
-		var mesh: Mesh = _meshes.get(b["mesh"])
-		if mat == null or mesh == null:
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = xf.size()
-		for i in xf.size():
-			mm.set_instance_transform(i, xf[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = String(b["mat"]) + "_" + String(b["mesh"])
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		if bool(b["no_shadow"]):
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(mmi)
+	for b in _merge_by_material(_order, _batches):
+		_emit(holder, b, false)
+	for b in _merge_by_material(_mass_order, _masses):
+		_emit(holder, b, true, "Mass_")
 	return holder
+
+func make_multimesh(parent: Node3D, mm_name: String, mesh_key: String, mat: Material, xf: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _meshes[mesh_key]
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = mm_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
+	return mmi

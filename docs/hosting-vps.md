@@ -4,7 +4,7 @@ Uma instância do servidor dedicado = uma sala privada. Você aluga uma VPS Linu
 
 ## 1) Envie o servidor para a VPS
 
-Baixe o binário Linux do servidor na release (**v0.4.0** → `fuga-server-linux.zip`, que contém `fuga-server.x86_64`) ou gere no seu computador:
+Baixe o binário Linux do servidor na release (**v0.4.1** → `fuga-server-linux.zip`, que contém `fuga-server.x86_64`) ou gere no seu computador:
 
 ```bash
 godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64

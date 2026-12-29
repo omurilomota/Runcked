@@ -1,23 +1,24 @@
 extends Node3D
 ## Braço e mão procedurais do viewmodel em primeira pessoa.
 ## Espaço local: pulso na origem, dedos apontam para -Z, dorso para +Y.
-## A pose é controlada por set_pose(curl, thumb_curl, spread) todo frame,
-## permitindo misturas suaves entre segurar, relaxar e abrir a mão.
+## Luva tática de couro escuro + punho de jaqueta em tecido grafite; a pose é
+## controlada por set_pose(curl, thumb_curl, spread) todo frame, permitindo
+## misturas suaves entre segurar, relaxar e abrir a mão.
 
 const VM = preload("res://scripts/firstperson/vm_mesh.gd")
-const UI = preload("res://scripts/ui/design.gd")
 
 # Dedos do lado do polegar para o lado oposto. "x" é multiplicado pelo lado da mão.
 const FINGERS := [
-	{"x": 0.0295, "len": 0.072, "rad": 0.0102, "curl": 0.94, "fan": 0.06},
-	{"x": 0.0100, "len": 0.081, "rad": 0.0106, "curl": 1.00, "fan": 0.015},
-	{"x": -0.0095, "len": 0.075, "rad": 0.0100, "curl": 1.04, "fan": -0.025},
-	{"x": -0.0285, "len": 0.060, "rad": 0.0088, "curl": 1.10, "fan": -0.07},
+	{"x": 0.0238, "len": 0.056, "rad": 0.0084, "curl": 0.94, "fan": 0.06},
+	{"x": 0.0080, "len": 0.064, "rad": 0.0088, "curl": 1.00, "fan": 0.015},
+	{"x": -0.0082, "len": 0.059, "rad": 0.0083, "curl": 1.04, "fan": -0.025},
+	{"x": -0.0228, "len": 0.047, "rad": 0.0073, "curl": 1.10, "fan": -0.06},
 ]
 
-const SKIN_COLOR := Color("#B07E5C")
-const SKIN_DARK := Color("#956543")
-const NAIL_COLOR := Color("#D8AE8B")
+const GLOVE := Color("#252A31")
+const GLOVE_PAD := Color("#343B44")
+const GLOVE_DARK := Color("#171B20")
+const JACKET_FABRIC := Color("#1E242A")
 
 var is_left := false
 var _sx := -1.0
@@ -29,10 +30,12 @@ var _thumb_b: Node3D
 var _mat_sleeve: StandardMaterial3D
 var _mat_cuff: StandardMaterial3D
 var _mat_cuff_hi: StandardMaterial3D
+var _mat_accent: StandardMaterial3D
 var _mat_seam: StandardMaterial3D
-var _mat_skin: StandardMaterial3D
-var _mat_skin_dark: StandardMaterial3D
-var _mat_nail: StandardMaterial3D
+var _mat_glove: StandardMaterial3D
+var _mat_glove_soft: StandardMaterial3D
+var _mat_glove_pad: StandardMaterial3D
+var _mat_palm: StandardMaterial3D
 
 func build(p_is_left: bool, base_color: Color) -> void:
 	is_left = p_is_left
@@ -45,48 +48,56 @@ func build(p_is_left: bool, base_color: Color) -> void:
 	set_pose(0.28, 0.24)
 
 func _build_materials(base: Color) -> void:
-	_mat_sleeve = VM.rim(VM.mat(base.darkened(0.26), 0.94, 0.0, base.darkened(0.76), 0.26), 0.55, 0.35)
-	_mat_cuff = VM.rim(VM.mat(base.darkened(0.52), 0.96, 0.0, base.darkened(0.85), 0.24), 0.45, 0.3)
-	_mat_cuff_hi = VM.rim(VM.mat(base.darkened(0.26), 0.9, 0.0, base.darkened(0.72), 0.24), 0.45, 0.3)
-	_mat_seam = VM.rim(VM.mat(base.darkened(0.34), 0.92, 0.0, base.darkened(0.78), 0.26), 0.5, 0.3)
-	_mat_skin = VM.rim(VM.mat(SKIN_COLOR, 0.64, 0.0, Color("#3A2315"), 0.20), 0.65, 0.45)
-	_mat_skin_dark = VM.rim(VM.mat(SKIN_DARK, 0.7, 0.0, Color("#2C190E"), 0.18), 0.55, 0.4)
-	_mat_nail = VM.mat(NAIL_COLOR, 0.34, 0.0, Color("#4A3020"), 0.22)
+	# A cor do jogador entra só como faixa dessaturada no punho da jaqueta.
+	var accent := base.darkened(0.42).lerp(JACKET_FABRIC, 0.46)
+	_mat_sleeve = VM.rim(VM.mat(JACKET_FABRIC, 0.86), 0.36, 0.30)
+	_mat_cuff = VM.rim(VM.mat(JACKET_FABRIC.darkened(0.24), 0.92), 0.40, 0.30)
+	_mat_cuff_hi = VM.rim(VM.mat(JACKET_FABRIC.lightened(0.07), 0.88), 0.40, 0.30)
+	_mat_accent = VM.rim(VM.mat(accent, 0.80), 0.38, 0.30)
+	_mat_seam = VM.rim(VM.mat(GLOVE_DARK, 0.90), 0.38, 0.30)
+	_mat_glove = VM.rim(VM.mat(GLOVE, 0.72), 0.36, 0.42)
+	_mat_glove_soft = VM.rim(VM.mat(GLOVE.darkened(0.10), 0.78), 0.32, 0.38)
+	_mat_glove_pad = VM.rim(VM.mat(GLOVE_PAD, 0.52), 0.36, 0.42)
+	_mat_palm = VM.rim(VM.mat(GLOVE_DARK, 0.84), 0.28, 0.36)
 
 func _build_arm() -> void:
 	var arm := Node3D.new()
 	arm.name = "Arm"
 	add_child(arm)
 
-	# Antebraço de pele: do pulso até o punho da manga.
-	var fore := VM.cylinder(0.045, 0.033, 0.14, _mat_skin, Vector3(0, 0, 0.045), 14)
-	fore.rotation_degrees.x = 90.0
-	arm.add_child(fore)
+	# Punho da luva cobrindo o pulso.
+	var gauntlet := VM.cylinder(0.040, 0.037, 0.075, _mat_glove, Vector3(0, 0, 0.020), 20)
+	gauntlet.rotation_degrees.x = 90.0
+	arm.add_child(gauntlet)
 
-	var wrist := VM.sphere(0.033, _mat_skin, Vector3(0, -0.001, 0.004))
-	wrist.scale = Vector3(1.04, 0.92, 1.2)
+	var wrist := VM.sphere(0.031, _mat_glove_soft, Vector3(0, -0.001, 0.004), 18, 10)
+	wrist.scale = Vector3(1.02, 0.88, 1.18)
 	arm.add_child(wrist)
 
-	# Manga: tecido na cor do jogador, punho dobrado mais escuro e costuras.
-	var sleeve := VM.cylinder(0.068, 0.058, 0.34, _mat_sleeve, Vector3(0, 0, 0.32), 16)
+	# Manga da jaqueta: tecido grafite escuro, mais larga que o punho.
+	var sleeve := VM.cylinder(0.066, 0.052, 0.40, _mat_sleeve, Vector3(0, 0, 0.30), 20)
 	sleeve.rotation_degrees.x = 90.0
 	arm.add_child(sleeve)
 
-	var cuff := VM.cylinder(0.057, 0.054, 0.06, _mat_cuff, Vector3(0, 0, 0.118), 16)
+	# Punho canelado + nervuras do moletom.
+	var cuff := VM.cylinder(0.050, 0.046, 0.07, _mat_cuff, Vector3(0, 0, 0.100), 20)
 	cuff.rotation_degrees.x = 90.0
 	arm.add_child(cuff)
-
 	for i in 3:
-		var rib := VM.torus(0.054, 0.060, _mat_cuff_hi, Vector3(0, 0, 0.096 + i * 0.021), 16, 5)
+		var rib := VM.torus(0.0475, 0.0515, _mat_cuff_hi, Vector3(0, 0, 0.078 + i * 0.016), 20, 6)
 		rib.rotation_degrees.x = 90.0
 		arm.add_child(rib)
 
-	var seam := VM.torus(0.053, 0.068, _mat_seam, Vector3(0, 0, 0.152), 16, 6)
+	# Faixa fina na cor do jogador, dessaturada.
+	var stripe := VM.torus(0.047, 0.0508, _mat_accent, Vector3(0, 0, 0.136), 20, 6)
+	stripe.rotation_degrees.x = 90.0
+	arm.add_child(stripe)
+
+	# Dobras de tecido no antebraço para quebrar a silhueta de tubo.
+	var seam := VM.torus(0.052, 0.058, _mat_cuff, Vector3(0, 0, 0.19), 20, 6)
 	seam.rotation_degrees.x = 90.0
 	arm.add_child(seam)
-
-	# Vinco de tecido no antebraço para quebrar a silhueta de tubo.
-	var fold := VM.torus(0.056, 0.066, _mat_seam, Vector3(0, 0, 0.24), 16, 6)
+	var fold := VM.torus(0.057, 0.062, _mat_cuff, Vector3(0, 0, 0.30), 20, 6)
 	fold.rotation_degrees.x = 90.0
 	arm.add_child(fold)
 
@@ -95,40 +106,54 @@ func _build_palm() -> void:
 	hand.name = "Hand"
 	add_child(hand)
 
-	var palm := VM.capsule(0.021, 0.116, _mat_skin, Vector3(0, -0.003, -0.050))
+	# Palma mais estreita e achatada.
+	var palm := VM.capsule(0.0175, 0.094, _mat_glove, Vector3(0, -0.002, -0.044), 16)
 	palm.rotation_degrees.x = 90.0
-	palm.scale = Vector3(1.95, 1.0, 1.0)
+	palm.scale = Vector3(1.85, 1.0, 1.0)
 	hand.add_child(palm)
 
-	var thenar := VM.sphere(0.024, _mat_skin, Vector3(_sx * 0.026, -0.011, -0.028))
-	thenar.scale = Vector3(0.85, 0.82, 1.45)
+	var back := VM.sphere(0.024, _mat_glove, Vector3(0, 0.006, -0.050), 18, 9)
+	back.scale = Vector3(1.45, 0.62, 1.55)
+	hand.add_child(back)
+
+	# Protetor de nós dos dedos (couro encerado mais liso, leve brilho).
+	var pad := VM.capsule(0.0088, 0.058, _mat_glove_pad, Vector3(0, 0.0165, -0.076), 14)
+	pad.rotation_degrees.z = 90.0
+	hand.add_child(pad)
+
+	var thenar := VM.sphere(0.021, _mat_glove_soft, Vector3(_sx * 0.021, -0.008, -0.028), 16, 8)
+	thenar.scale = Vector3(0.85, 0.80, 1.45)
 	hand.add_child(thenar)
 
-	var hypo := VM.sphere(0.020, _mat_skin_dark, Vector3(-_sx * 0.026, -0.008, -0.038))
-	hypo.scale = Vector3(0.85, 0.8, 1.6)
+	var hypo := VM.sphere(0.018, _mat_palm, Vector3(-_sx * 0.021, -0.006, -0.036), 16, 8)
+	hypo.scale = Vector3(0.85, 0.80, 1.5)
 	hand.add_child(hypo)
 
+	# Costura central do dorso da luva.
+	var seam := VM.box(Vector3(0.0035, 0.003, 0.046), _mat_seam, Vector3(0, 0.0208, -0.044))
+	hand.add_child(seam)
+
 	for f in FINGERS:
-		var knuckle := VM.sphere(0.0116, _mat_skin, Vector3(_sx * float(f["x"]), 0.006, -0.096))
-		knuckle.scale = Vector3(1.0, 0.82, 1.1)
+		var knuckle := VM.sphere(0.0102, _mat_glove_pad, Vector3(_sx * float(f["x"]), 0.007, -0.082), 14, 7)
+		knuckle.scale = Vector3(0.95, 0.80, 1.05)
 		hand.add_child(knuckle)
 
 func _add_segment(parent: Node3D, length: float, radius: float, material: Material) -> void:
-	var cap := VM.capsule(radius, length + radius * 1.3, material, Vector3(0, 0, -length * 0.5), 10)
+	var cap := VM.capsule(radius, length + radius * 1.25, material, Vector3(0, 0, -length * 0.5), 14, 6)
 	cap.rotation_degrees.x = 90.0
 	parent.add_child(cap)
 
-func _add_nail(parent: Node3D, length: float, radius: float) -> void:
-	var nail := VM.box(Vector3(radius * 1.25, radius * 0.3, length * 0.62), _mat_nail, Vector3(0, radius * 0.80, -length * 0.52))
-	nail.rotation_degrees.x = -6.0
-	parent.add_child(nail)
+func _add_tip_pad(parent: Node3D, length: float, radius: float) -> void:
+	var pad := VM.sphere(radius * 0.92, _mat_glove_pad, Vector3(0, -radius * 0.22, -length * 0.78), 14, 7)
+	pad.scale = Vector3(0.98, 0.84, 1.0)
+	parent.add_child(pad)
 
 func _build_fingers() -> void:
 	for i in FINGERS.size():
 		var f: Dictionary = FINGERS[i]
 		var root := Node3D.new()
 		root.name = "Finger%d" % i
-		root.position = Vector3(_sx * float(f["x"]), 0.0, -0.095)
+		root.position = Vector3(_sx * float(f["x"]), 0.0, -0.083)
 		root.rotation.y = -_sx * float(f["fan"])
 		add_child(root)
 
@@ -140,33 +165,33 @@ func _build_fingers() -> void:
 
 		var mcp := Node3D.new()
 		root.add_child(mcp)
-		_add_segment(mcp, l1, r, _mat_skin)
+		_add_segment(mcp, l1, r, _mat_glove)
 
 		var pip := Node3D.new()
 		pip.position = Vector3(0, 0, -l1)
 		mcp.add_child(pip)
-		_add_segment(pip, l2, r * 0.95, _mat_skin)
+		_add_segment(pip, l2, r * 0.94, _mat_glove_soft)
 
 		var dip := Node3D.new()
 		dip.position = Vector3(0, 0, -l2)
 		pip.add_child(dip)
-		_add_segment(dip, l3, r * 0.88, _mat_skin)
-		_add_nail(dip, l3, r * 0.88)
+		_add_segment(dip, l3, r * 0.86, _mat_glove_soft)
+		_add_tip_pad(dip, l3, r * 0.86)
 
 		_fingers.append({"root": root, "mcp": mcp, "pip": pip, "dip": dip, "curl": float(f["curl"]), "fan": float(f["fan"])})
 
 func _build_thumb() -> void:
 	_thumb_a = Node3D.new()
 	_thumb_a.name = "Thumb"
-	_thumb_a.position = Vector3(_sx * 0.029, -0.013, -0.022)
+	_thumb_a.position = Vector3(_sx * 0.025, -0.010, -0.020)
 	add_child(_thumb_a)
-	_add_segment(_thumb_a, 0.035, 0.0108, _mat_skin)
+	_add_segment(_thumb_a, 0.027, 0.0092, _mat_glove)
 
 	_thumb_b = Node3D.new()
-	_thumb_b.position = Vector3(0, 0, -0.035)
+	_thumb_b.position = Vector3(0, 0, -0.027)
 	_thumb_a.add_child(_thumb_b)
-	_add_segment(_thumb_b, 0.029, 0.0098, _mat_skin)
-	_add_nail(_thumb_b, 0.029, 0.0098)
+	_add_segment(_thumb_b, 0.023, 0.0086, _mat_glove_soft)
+	_add_tip_pad(_thumb_b, 0.023, 0.0086)
 
 ## curl: 0 = relaxado/aberto, 1 = punho fechado; thumb_curl idem para o polegar;
 ## spread abre os dedos lateralmente (0 = juntos, 1 = abertos).

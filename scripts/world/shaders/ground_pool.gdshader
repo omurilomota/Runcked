@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
 // Poça de luz radial no chão (aditiva) usada sob postes e lâmpadas de parede.
 
-uniform vec4 tint : source_color = vec4(0.56, 0.76, 1.0, 1.0);
-uniform float strength : hint_range(0.0, 1.0) = 0.40;
+uniform vec4 tint : source_color = vec4(1.0, 0.76, 0.48, 1.0);
+uniform float strength : hint_range(0.0, 1.0) = 0.32;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;

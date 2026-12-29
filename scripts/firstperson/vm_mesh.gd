@@ -44,12 +44,12 @@ static func box(size: Vector3, material: Material, pos: Vector3 = Vector3.ZERO) 
 	b.size = size
 	return _mi(b, material, pos)
 
-static func capsule(radius: float, height: float, material: Material, pos: Vector3 = Vector3.ZERO, radial: int = 12) -> MeshInstance3D:
+static func capsule(radius: float, height: float, material: Material, pos: Vector3 = Vector3.ZERO, radial: int = 14, rings: int = 6) -> MeshInstance3D:
 	var c := CapsuleMesh.new()
 	c.radius = radius
 	c.height = maxf(height, radius * 2.0 + 0.001)
 	c.radial_segments = radial
-	c.rings = 4
+	c.rings = rings
 	return _mi(c, material, pos)
 
 static func cylinder(top_radius: float, bottom_radius: float, height: float, material: Material, pos: Vector3 = Vector3.ZERO, segs: int = 12) -> MeshInstance3D:

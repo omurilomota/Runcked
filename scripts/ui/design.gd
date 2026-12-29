@@ -3,32 +3,33 @@ extends RefCounted
 ## Todos os componentes de UI (menus, HUD, overlays) devem consumir estas
 ## constantes e helpers para manter a mesma direção de arte.
 
-# --- Paleta ---
-const INK := Color("#0B1018")
-const INK_DEEP := Color("#070B12")
-const PANEL := Color("#111927")
-const PANEL_HI := Color("#182335")
-const PANEL_LO := Color("#0D141F")
-const LINE := Color("#2A3A52")
-const LINE_HI := Color("#3C506E")
+# --- Paleta (v0.4.1: contida — âmbar só para ação/atenção, vermelho só para perigo) ---
+const INK := Color("#0e1116")
+const INK_DEEP := Color("#090c10")
+const PANEL := Color("#161a21")
+const PANEL_HI := Color("#1e242d")
+const PANEL_LO := Color("#11151b")
+const LINE := Color("#2a3038")
+const LINE_HI := Color("#3a424d")
 
-const AMBER := Color("#FFB347")
-const AMBER_GLOW := Color("#FFD27A")
-const AMBER_DIM := Color("#8A5E22")
-const DANGER := Color("#FF5A5A")
-const DANGER_DIM := Color("#5A2228")
-const OK := Color("#4FE08A")
-const INFO := Color("#6FD3FF")
+const AMBER := Color("#d9a04a")
+const AMBER_GLOW := Color("#f0c070")
+const AMBER_DIM := Color("#7a5c2c")
+const DANGER := Color("#c4554d")
+const DANGER_DIM := Color("#4a2926")
+const OK := Color("#9aa68f")
+const INFO := Color("#8c9aa8")
 
-const TEXT := Color("#E8EEF7")
-const MUTED := Color("#8A99AD")
-const FAINT := Color("#5B6B82")
+const TEXT := Color("#e6e8eb")
+const MUTED := Color("#8b929c")
+const FAINT := Color("#5c6570")
 
+# Cores de jogador: tons naturais e dessaturados (aparecem só em pontos/nomes).
 const PLAYER_COLORS: Array = [
-	Color("#3FC7F2"),
-	Color("#F25CB8"),
-	Color("#73E06A"),
-	Color("#FACC4F"),
+	Color(0.42, 0.66, 0.72),
+	Color(0.72, 0.42, 0.44),
+	Color(0.62, 0.68, 0.40),
+	Color(0.82, 0.68, 0.38),
 ]
 const PLAYER_SYMBOLS: Array = ["◆", "●", "▲", "■"]
 

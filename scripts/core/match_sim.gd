@@ -116,7 +116,7 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 	# Itens: quantidades fixas por tipo, posições sorteadas sem repetição entre os pontos.
 	items.clear()
 	item_spawn.clear()
-	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 3, "cutter": 2, "bottle": int(map.get("bottle_count", 8))})
+	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 2, "cutter": 2, "bottle": int(map.get("bottle_count", 8))})
 	for type in ["key", "crowbar", "cutter", "bottle"]:
 		if not item_points.has(type):
 			continue

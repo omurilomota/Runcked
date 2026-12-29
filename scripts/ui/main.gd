@@ -8,11 +8,12 @@ const Ui = preload("res://scripts/ui/ui_theme.gd")
 const D = preload("res://scripts/ui/design.gd")
 const MenuBg = preload("res://scripts/ui/menu_bg.gd")
 const OfflineSession = preload("res://scripts/net/offline_session.gd")
+const TutorialSession = preload("res://scripts/net/tutorial_session.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.4.0"
+const APP_VERSION := "v0.4.1"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -507,6 +508,33 @@ func _build_main_menu() -> PanelContainer:
 	var play_cap := Ui.label("Partida individual: você + 3 bots rivais + vigia", D.FS_TINY, D.MUTED)
 	play_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(play_cap)
+	if not bool(Settings.tutorial_done):
+		# Primeira vez: convite discreto ao treino, sem bloquear o jogo normal.
+		var tut_card := PanelContainer.new()
+		tut_card.add_theme_stylebox_override("panel", _with_margins(D.style_panel(Color(D.PANEL_LO.r, D.PANEL_LO.g, D.PANEL_LO.b, 0.92), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.32), 4, 1, 0), 10, 8))
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 6)
+		tut_card.add_child(tv)
+		tv.add_child(D.kicker("Primeira vez?", D.AMBER_GLOW, 1))
+		var tdesc := Ui.label("Comece pelo treino de 2 min: mover, pegar a chave, reivindicar a rota e extrair.", D.FS_TINY, D.MUTED)
+		tdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tv.add_child(tdesc)
+		var trow := HBoxContainer.new()
+		trow.add_theme_constant_override("separation", 8)
+		var b_tut := Ui.button("Jogar treino", 0, 36, "primary", D.FS_SMALL)
+		b_tut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_tut.pressed.connect(_on_play_tutorial)
+		_wire_lift(b_tut)
+		trow.add_child(b_tut)
+		var b_now2 := Ui.button("Jogar agora", 0, 36, "default", D.FS_SMALL)
+		b_now2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_now2.pressed.connect(_on_play_now)
+		_wire_lift(b_now2)
+		trow.add_child(b_now2)
+		tv.add_child(trow)
+		v.add_child(tut_card)
+		_main_buttons.insert(1, b_tut)
+		_main_buttons.insert(2, b_now2)
 	var b_friends := _row_button("Jogar com amigos", _show_join)
 	v.add_child(b_friends)
 	_main_buttons.append(b_friends)
@@ -515,6 +543,9 @@ func _build_main_menu() -> PanelContainer:
 	var b_how := _row_button("Como jogar", _show_how)
 	v.add_child(b_how)
 	_main_buttons.append(b_how)
+	var b_training := _row_button("Treino guiado (2 min)", _on_play_tutorial)
+	v.add_child(b_training)
+	_main_buttons.append(b_training)
 	var b_host := _row_button("Como hospedar uma partida", _show_hosting)
 	v.add_child(b_host)
 	_main_buttons.append(b_host)
@@ -553,18 +584,62 @@ func _show_main() -> void:
 # Jogar agora (offline)
 # ---------------------------------------------------------------------------
 
-func _on_play_now() -> void:
+func _local_profile_name() -> String:
 	var pname: String = str(Settings.player_name).strip_edges()
 	if pname == "":
 		pname = "Você"
+	return pname
+
+func _on_play_now() -> void:
 	var seed_v := (int(Time.get_ticks_usec()) % 1000000) + 1
-	var session = OfflineSession.new(seed_v, pname)
+	var session = OfflineSession.new(seed_v, _local_profile_name())
 	_start_game(session, false)
+
+func _on_play_tutorial() -> void:
+	var seed_v := (int(Time.get_ticks_usec()) % 1000000) + 1
+	var session = TutorialSession.new(seed_v, _local_profile_name())
+	_start_game(session, false)
+
+func _make_loading_veil() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "LoadingVeil"
+	layer.layer = 40
+	var bg := ColorRect.new()
+	bg.color = D.INK_DEEP
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(v)
+	var sec := D.heading("CARREGANDO", D.FS_TINY, D.MUTED)
+	sec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sec)
+	var ttl := D.title("PREPARANDO O BAIRRO", 26, D.TEXT)
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(ttl)
+	var line := D.divider(Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.85))
+	line.custom_minimum_size = Vector2(220, 2)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(line)
+	return layer
 
 func _start_game(session, online: bool) -> void:
 	if ui_layer != null:
 		ui_layer.visible = false
 	_capture_mouse_off()
+	# Véu de carregamento: o bairro leva alguns quadros para ser construído e
+	# os primeiros draws compilam shaders; mostramos o aviso em vez do menu congelado.
+	var veil := _make_loading_veil()
+	add_child(veil)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var gv := GameViewScript.new()
 	gv.name = "GameView"
 	gv.session = session
@@ -573,6 +648,10 @@ func _start_game(session, online: bool) -> void:
 	gv.exit_to_menu.connect(_on_game_exit.bind(gv))
 	add_child(gv)
 	_game_view = gv
+	for _i in 3:
+		await get_tree().process_frame
+	if is_instance_valid(veil):
+		veil.queue_free()
 
 func _on_game_exit(gv: Node) -> void:
 	if gv != null:
@@ -674,6 +753,41 @@ func _show_join() -> void:
 # Como jogar
 # ---------------------------------------------------------------------------
 
+func _how_step(parent: Control, num_text: String, title_text: String, desc: String, foot: String) -> void:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.add_theme_stylebox_override("panel", _with_margins(D.style_panel(D.PANEL_LO, D.LINE, 5, 1, 0), 14, 12))
+	parent.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	p.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var num := D.kicker(num_text, D.AMBER, 2)
+	num.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(num)
+	head.add_child(D.heading(title_text, D.FS_H2 - 6, D.TEXT))
+	v.add_child(head)
+	v.add_child(_text(desc, D.FS_SMALL, D.TEXT, 250.0))
+	v.add_child(_text(foot, D.FS_TINY, D.MUTED, 250.0))
+
+func _ctl_cell(grid: GridContainer, keys: Array, desc: String) -> void:
+	var cell := HBoxContainer.new()
+	cell.add_theme_constant_override("separation", 6)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kb := HBoxContainer.new()
+	kb.add_theme_constant_override("separation", 4)
+	kb.custom_minimum_size = Vector2(112, 0)
+	kb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	for k in keys:
+		kb.add_child(D.keycap(str(k), D.FS_TINY))
+	cell.add_child(kb)
+	var l := Ui.label(desc, D.FS_SMALL, D.TEXT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cell.add_child(l)
+	grid.add_child(cell)
+
 func _show_how() -> void:
 	_current_screen = "how"
 	_capture_mouse_off()
@@ -687,81 +801,72 @@ func _show_how() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 10)
 	panel.add_child(outer)
-	outer.add_child(_screen_header("Guia rápido", "Como jogar"))
+	outer.add_child(_screen_header("Guia rápido", "Como jogar", "Três passos para escapar. O resto é jogada.", 880.0))
 
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 434)
+	sc.custom_minimum_size = Vector2(0, 440)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 6)
 	sc.add_child(v)
-	var w := 850.0
 
-	var c_goal := _section_card(v, "Objetivo")
-	c_goal.add_child(_text("Você é um dos 4 fugitivos — cada um por si. O vigia (escuro, com lanterna) é uma ameaça neutra: ele prende qualquer um que vir ou ouvir. Quem escapar primeiro vence. Se o tempo acabar sem ninguém escapar, o vigia vence.", D.FS_BODY, D.TEXT, w))
+	# --- Três passos visuais: Ferramenta -> Rota sua -> Extração ---
+	var steps := HBoxContainer.new()
+	steps.add_theme_constant_override("separation", 10)
+	v.add_child(steps)
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo bairro.", "E pega · 1, 2 ou 3 seleciona · clique usa")
+	_how_step(steps, "02", "Rota sua", "Mire no portão e clique para reivindicar a rota.", "O portão abre por 25 s e dispara o alarme")
+	_how_step(steps, "03", "Extração", "Fique na área marcada até o anel completar.", "4 s dentro da zona · a primeira extração vence")
 
-	var c_ctl := _section_card(v, "Controles")
-	_control_row(c_ctl, ["W", "A", "S", "D"], "Mover", w - 210.0)
-	_control_row(c_ctl, ["Mouse"], "Olhar", w - 210.0)
-	_control_row(c_ctl, ["Shift"], "Correr — faz barulho e gasta fôlego", w - 210.0)
-	_control_row(c_ctl, ["C"], "Agachar — silencioso e mais difícil de ver", w - 210.0)
-	_control_row(c_ctl, ["E"], "Interagir — portas, itens, esconderijos", w - 210.0)
-	_control_row(c_ctl, ["Clique esq."], "Usar o item selecionado", w - 210.0)
-	_control_row(c_ctl, ["1", "2", "3"], "Selecionar item", w - 210.0)
-	_control_row(c_ctl, ["Q"], "Trocar de item", w - 210.0)
-	_control_row(c_ctl, ["G"], "Descartar", w - 210.0)
-	_control_row(c_ctl, ["Esc"], "Menu de pausa — no navegador, Esc também solta o mouse; um clique na tela prende de novo", w - 210.0)
+	# --- O vigia e os quatro princípios ---
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 10)
+	v.add_child(cols)
+	var c_guard := _card(cols, D.PANEL_LO, D.LINE, 16, 12)
+	c_guard.add_child(D.kicker("O VIGIA", D.DANGER, 2))
+	c_guard.add_child(_text("Ele patrulha, vê e ouve. Barulho alto (correr, forçar portas, alarme) leva o vigia até o local. Se ele encostar em você, você é detido, perde os itens e volta depois de alguns segundos.", D.FS_SMALL, D.TEXT, 420.0))
+	c_guard.add_child(_text("Agache com C, quebre a linha de visão e esconda-se com E.", D.FS_TINY, D.MUTED, 420.0))
+	var c_prin := _card(cols, D.PANEL_LO, D.LINE, 16, 12)
+	c_prin.add_child(D.kicker("OS QUATRO PRINCÍPIOS", D.AMBER, 2))
+	_bullet_row(c_prin, "Cada um por si: os outros fugitivos também querem escapar.", 420.0)
+	_bullet_row(c_prin, "Barulho importa: correr e forçar portas atraem o vigia.", 420.0)
+	_bullet_row(c_prin, "Rota reivindicada: só o dono passa pelo portão aberto.", 420.0)
+	_bullet_row(c_prin, "Primeira extração vence.", 420.0)
 
-	var c_tools := _section_card(v, "Ferramentas")
-	_tagged_row(c_tools, "PÉ DE CABRA", D.AMBER, "Abre portas e passagens trancadas com o pé de cabra e atordoa o vigia (ou outro fugitivo) por alguns segundos. Faz barulho. Depois de um atordoamento, o alvo fica imune por um tempo.", w - 190.0, 156.0)
-	_tagged_row(c_tools, "GARRAFA", D.INFO, "Clique para arremessar; ao quebrar, faz ruído e atrai o vigia até o local. Arremessar com a mira inclinada para baixo joga perto.", w - 190.0, 156.0)
-	_tagged_row(c_tools, "CHAVE DO PORTÃO", D.OK, "Destranca o Portão Principal (rota A).", w - 190.0, 156.0)
-
-	var c_routes := _section_card(v, "Duas rotas de fuga")
-	var route_row := HBoxContainer.new()
-	route_row.add_theme_constant_override("separation", 10)
-	c_routes.add_child(route_row)
-	var ra := _card(route_row, D.PANEL, D.AMBER_DIM, 14, 10)
-	var ra_top := HBoxContainer.new()
-	ra_top.add_theme_constant_override("separation", 8)
-	var ra_tag := D.tag("ROTA A", D.AMBER)
-	ra_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ra_top.add_child(ra_tag)
-	ra_top.add_child(D.heading("Portão Principal", D.FS_BODY, D.TEXT))
-	ra.add_child(ra_top)
-	ra.add_child(_text("Oeste da rua principal: use a Chave no portão. A extração é rápida, mas dispara o alarme e leva o vigia até a região.", D.FS_BODY - 1, D.TEXT, 392.0))
-	var rb := _card(route_row, D.PANEL, D.LINE_HI, 14, 10)
-	var rb_top := HBoxContainer.new()
-	rb_top.add_theme_constant_override("separation", 8)
-	var rb_tag := D.tag("ROTA B", D.OK)
-	rb_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rb_top.add_child(rb_tag)
-	rb_top.add_child(D.heading("Portão de Serviço", D.FS_BODY, D.TEXT))
-	rb.add_child(rb_top)
-	rb.add_child(_text("Canto nordeste, atrás do mercado: use o Pé de Cabra. Não precisa de chave nem dispara alarme, mas a extração é mais demorada.", D.FS_BODY - 1, D.TEXT, 392.0))
-	c_routes.add_child(_text("Para extrair, fique dentro da zona marcada no chão (verde quando o portão está aberto) até a barra completar.", D.FS_SMALL + 1, D.MUTED, w))
-
-	var c_watch := _section_card(v, "Vigia, captura e fuga")
-	c_watch.add_child(_text("O vigia patrulha o bairro, investiga barulhos e persegue quem enxerga. Ele não sabe onde você está: use becos, agache, feche portas e esconda-se em armários/caixas (E) para quebrar a linha de visão.", D.FS_BODY, D.TEXT, w))
-	c_watch.add_child(_text("Se for capturado, você fica detido no posto da guarita e é libertado automaticamente depois de alguns segundos, mas perde os itens e fica mais lento por um período.", D.FS_BODY, D.TEXT, w))
-	c_watch.add_child(_text("Distrações repetidas no mesmo lugar ensinam o vigia a desconfiar: varie o local.", D.FS_BODY, D.TEXT, w))
-
-	var c_tips := _section_card(v, "Dicas")
-	_bullet_row(c_tips, "Andar agachado é quase silencioso; correr é bem audível.", w - 20.0)
-	_bullet_row(c_tips, "Abrir e forçar portas faz barulho — o vigia investiga a origem.", w - 20.0)
-	_bullet_row(c_tips, "Você pode atirar uma garrafa para longe e levar o vigia até lá — inclusive para cima de outro fugitivo.", w - 20.0)
-	_bullet_row(c_tips, "Quem escapar primeiro vence: não deixe outro fugitivo abrir a rota sozinho.", w - 20.0)
-	_bullet_row(c_tips, "Depois de escapar, você vira espectador até o resultado (a câmera mostra o bairro de cima).", w - 20.0)
+	# --- Controles ---
+	var c_ctl := _section_card(v, "Controles", D.MUTED, 16, 10)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 4)
+	c_ctl.add_child(grid)
+	_ctl_cell(grid, ["W", "A", "S", "D"], "Mover")
+	_ctl_cell(grid, ["Mouse"], "Olhar")
+	_ctl_cell(grid, ["Shift"], "Correr — faz barulho, gasta fôlego")
+	_ctl_cell(grid, ["Espaço"], "Pular")
+	_ctl_cell(grid, ["C"], "Agachar — silencioso")
+	_ctl_cell(grid, ["E"], "Interagir / esconder")
+	_ctl_cell(grid, ["1", "2", "3"], "Selecionar item")
+	_ctl_cell(grid, ["Clique"], "Usar o item selecionado")
+	_ctl_cell(grid, ["Q"], "Trocar de item")
+	_ctl_cell(grid, ["G"], "Descartar item")
+	_ctl_cell(grid, ["Esc"], "Pausa / soltar o mouse")
 
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	var b_back := Ui.button("Voltar", 300, 42)
+	foot.add_theme_constant_override("separation", 10)
+	var b_tut := Ui.button("Jogar treino", 240, 42, "primary")
+	b_tut.pressed.connect(_on_play_tutorial)
+	_wire_lift(b_tut)
+	foot.add_child(b_tut)
+	var b_back := Ui.button("Voltar", 200, 42)
 	b_back.pressed.connect(_show_main)
 	foot.add_child(b_back)
 	outer.add_child(foot)
-	b_back.grab_focus.call_deferred()
+	_chain_focus([b_tut, b_back], true)
+	b_tut.grab_focus.call_deferred()
 
 # ---------------------------------------------------------------------------
 # Como hospedar uma partida (tutorial VPS)
