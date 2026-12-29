@@ -23,6 +23,7 @@ func _initialize() -> void:
 	test_bottle()
 	test_jump()
 	test_extraction_and_time()
+	test_claimed_routes()
 	test_bots_limited_knowledge()
 	var full_results := test_full_matches()
 	var dt_ms := Time.get_ticks_msec() - t0
@@ -521,6 +522,146 @@ func test_extraction_and_time() -> void:
 	sim4.players[3]["pos"] = Vector3(23.0, 0.0, -26.5)
 	run(sim4, CFG.EXTRACT_TIME + 0.15)
 	check(sim4.finished and sim4.winner == 3 and sim4.finish_reason == "extraction", "Bot escapou primeiro e venceu", "winner=%d" % sim4.winner)
+
+
+func test_claimed_routes() -> void:
+	print("--- Cerco: rotas reivindicadas, janela de extração e reabertura ---")
+	# --- Itens suficientes para 4 jogadores abrirem as 4 rotas ---
+	var sim0 = new_sim(80)
+	var counts := {}
+	var ids := {}
+	var dup := false
+	for it in sim0.items:
+		counts[it["type"]] = int(counts.get(it["type"], 0)) + 1
+		if ids.has(it["id"]):
+			dup = true
+		ids[it["id"]] = true
+	check(int(counts.get("key", 0)) == 2 and int(counts.get("crowbar", 0)) == 3 and int(counts.get("cutter", 0)) == 2 and int(counts.get("bottle", 0)) == 8,
+		"Spawning: chave x2, pé de cabra x3, alicate x2, garrafa x8", str(counts))
+	check(not dup, "Itens no chão têm ids únicos")
+	check(sim0.extraction.size() == 4 and sim0.door_by_id.has("cerca_patio") and sim0.door_by_id.has("bueiro_viela"), "Mapa tem as 4 rotas de fuga (A/B/C/D)")
+	var route_tools: Array = []
+	for z in sim0.extraction:
+		route_tools.append(sim0.route_tool(z["id"]))
+	check(route_tools == ["key", "crowbar", "cutter", "crowbar"], "Ferramenta por rota: A=chave, B=pé de cabra, C=alicate, D=pé de cabra", str(route_tools))
+	# Aproximações das rotas alcançáveis pelo grafo com as rotas trancadas.
+	var nav = load("res://scripts/core/nav_graph.gd").new()
+	nav.setup(sim0.waypoints, sim0.map["edges"])
+	var blocked := sim0.blocked_doors()
+	var approaches := ["ext_a", "p_esc", "p_cerca", "v_esc"]
+	var unreachable: Array = []
+	for w in approaches:
+		if nav.find_path("r_gr", w, blocked).is_empty():
+			unreachable.append(w)
+	check(unreachable.is_empty(), "Aproximações das 4 rotas são alcançáveis sem portas trancadas", str(unreachable))
+
+	# --- Reivindicação, alarme e bloqueio de passagem ---
+	var sim = new_sim(81)
+	_isolate(sim)
+	sim.guard["stun_until"] = 100000.0
+	var p0: Dictionary = sim.players[0]
+	var p1: Dictionary = sim.players[1]
+	var gate: Dictionary = sim.door_by_id["cerca_patio"]
+	p0["pos"] = Vector3(30.9, 0.0, -21.8)
+	p0["inv"] = ["cutter"]
+	p0["sel"] = 0
+	sim.cmd_use(0)
+	check(gate["open"] and not gate["locked"] and int(gate["claim_pid"]) == 0, "Alicate reivindica a Cerca do Pátio para quem abriu")
+	check(not p0["inv"].has("cutter"), "Alicate é consumido ao abrir a rota")
+	var alarm_ev := false
+	var alarm_noise := false
+	for e in sim.events:
+		if e["type"] == "alarm" and str(e.get("door", "")) == "cerca_patio":
+			alarm_ev = true
+		if e["type"] == "noise" and str(e["kind"]) == "alarm":
+			alarm_noise = is_equal_approx(float(e["radius"]), CFG.NOISE_ALARM)
+	check(alarm_ev and alarm_noise, "Abrir uma rota reivindicada dispara alarme (evento + ruído de %.0f m)" % CFG.NOISE_ALARM)
+	var snap0: Dictionary = sim.build_snapshot()
+	var sdoor: Dictionary = {}
+	for sd in snap0["doors"]:
+		if sd["id"] == "cerca_patio":
+			sdoor = sd
+	check(int(sdoor.get("claim", -1)) == 0 and float(sdoor.get("gate_left", 0.0)) > 0.0 and is_equal_approx(float(sdoor.get("gate_max", 0.0)), CFG.GATE_WINDOW),
+		"Snapshot expõe claim, gate_left e gate_max", str(sdoor))
+	# Movimento: não-dono é barrado pela caixa do portão; o dono passa.
+	var p1_try := Vector3(31.4, 0.0, -21.8)
+	var p0_try := Vector3(31.4, 0.0, -21.8)
+	for i in 12:
+		p1_try = sim.move_pos(p1_try, Vector3(0.08, 0.0, 0.0), CFG.PLAYER_RADIUS, 1)
+		p0_try = sim.move_pos(p0_try, Vector3(0.08, 0.0, 0.0), CFG.PLAYER_RADIUS, 0)
+	check(p1_try.x <= 31.8 and p0_try.x > p1_try.x + 0.1, "Portão reivindicado é sólido para os outros e livre para o dono", "p1=%.2f dono=%.2f" % [p1_try.x, p0_try.x])
+	var p1_boxed := Geom.resolve_circle(Vector3(32.3, 0.0, -21.8), CFG.PLAYER_RADIUS, sim.blocking_by_pid[1])
+	var p0_boxed := Geom.resolve_circle(Vector3(32.3, 0.0, -21.8), CFG.PLAYER_RADIUS, sim.blocking_by_pid[0])
+	check(p1_boxed.x < 32.0 and is_equal_approx(p0_boxed.x, 32.3), "Colisão por jogador: caixa da rota sólida só para quem não é dono")
+	# Não-dono não ganha progresso na zona reivindicada.
+	p0["pos"] = Vector3(28.0, 0.0, -21.8) # dono sai da zona
+	p1["pos"] = Vector3(31.4, 0.0, -21.8)
+	run(sim, CFG.EXTRACT_TIME + 0.5)
+	check(p1["mode"] == "free" and is_zero_approx(float(p1["escape_progress"])), "Não-dono não acumula extração na zona reivindicada", "modo=%s prog=%.2f" % [p1["mode"], float(p1["escape_progress"])])
+	# Dono extrai em EXTRACT_TIME (4 s) na própria rota.
+	p1["pos"] = Vector3(-29.0, 0.0, 4.0)
+	p0["pos"] = Vector3(31.4, 0.0, -21.8)
+	run(sim, CFG.EXTRACT_TIME - 0.2)
+	check(p0["mode"] == "free" and float(p0["escape_progress"]) > 0.5, "Dono acumula extração na própria rota", "prog=%.2f" % float(p0["escape_progress"]))
+	run(sim, 0.45)
+	check(p0["mode"] == "escaped" and sim.finished and sim.winner == 0 and sim.finish_reason == "extraction", "Dono escapa em %.0fs na rota reivindicada" % CFG.EXTRACT_TIME, "modo=%s tempo=%.2f" % [p0["mode"], sim.time])
+
+	# --- Janela expira, fecha e o dono reabre sem item após o cooldown ---
+	var sim2 = new_sim(82)
+	_isolate(sim2)
+	sim2.guard["stun_until"] = 100000.0
+	var q0: Dictionary = sim2.players[0]
+	var q1: Dictionary = sim2.players[1]
+	var door2: Dictionary = sim2.door_by_id["bueiro_viela"]
+	q0["pos"] = Vector3(-15.8, 0.0, 27.4)
+	q0["inv"] = ["crowbar"]
+	q0["sel"] = 0
+	sim2.cmd_use(0)
+	check(door2["open"] and int(door2["claim_pid"]) == 0, "Pé de cabra reivindica o Bueiro da Viela Sul")
+	q0["pos"] = Vector3(-15.8, 0.0, 22.6) # sai da zona
+	q1["pos"] = Vector3(-15.8, 0.0, 27.4)
+	sim2.cmd_interact(1)
+	check(door2["open"] and int(door2["claim_pid"]) == 0, "Outro jogador não consegue interagir com a rota alheia")
+	run(sim2, CFG.GATE_WINDOW + 0.2)
+	check(not door2["open"] and door2["locked"] and int(door2["claim_pid"]) == 0, "Janela expira: rota fecha e tranca, mas a reivindicação permanece")
+	var sn2: Dictionary = sim2.build_snapshot()
+	var closed_left := -1.0
+	for sd in sn2["doors"]:
+		if sd["id"] == "bueiro_viela":
+			closed_left = float(sd.get("gate_left", -1.0))
+	check(is_zero_approx(closed_left), "gate_left zera com a rota fechada", str(closed_left))
+	q1["pos"] = Vector3(-29.0, 0.0, 4.0)
+	q0["pos"] = Vector3(-15.8, 0.0, 27.4)
+	sim2.cmd_interact(0)
+	check(not door2["open"], "Dono não reabre antes do cooldown de %.0fs" % CFG.GATE_REOPEN_CD)
+	run(sim2, CFG.GATE_REOPEN_CD + 0.1)
+	var alarms_before := 0
+	for e in sim2.events:
+		if e["type"] == "alarm" and str(e.get("door", "")) == "bueiro_viela":
+			alarms_before += 1
+	sim2.cmd_interact(0)
+	check(door2["open"] and not door2["locked"] and int(door2["claim_pid"]) == 0, "Dono reabre a própria rota com E, sem consumir item")
+	var alarms_after := 0
+	for e in sim2.events:
+		if e["type"] == "alarm" and str(e.get("door", "")) == "bueiro_viela":
+			alarms_after += 1
+	check(alarms_after > alarms_before, "Reabrir a rota dispara o alarme novamente")
+
+	# --- Vigia investiga alarme de rota mesmo à distância ---
+	var sim3 = new_sim(83)
+	for p in sim3.players:
+		p["pos"] = Vector3(-27.0, 0.0, 2.0)
+	sim3.guard["pos"] = Vector3(-29.0, 0.0, 4.0)
+	sim3.guard["yaw"] = PI * 0.5
+	sim3.guard["state"] = "patrol"
+	NavAgent.reset(sim3.guard)
+	var r3: Dictionary = sim3.players[0]
+	r3["pos"] = Vector3(30.9, 0.0, -21.8)
+	r3["inv"] = ["cutter"]
+	r3["sel"] = 0
+	sim3.cmd_use(0)
+	sim3.step(1.0 / 30.0)
+	check(sim3.guard["state"] == "investigate", "Vigia investiga o alarme de uma rota mesmo longe (ruído global)", "estado=%s" % sim3.guard["state"])
 
 func test_bots_limited_knowledge() -> void:
 	print("--- Bots: conhecimento limitado e navegação ---")
