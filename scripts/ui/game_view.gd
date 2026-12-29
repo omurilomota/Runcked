@@ -9,6 +9,7 @@ const CFG = preload("res://scripts/autoload/game_config.gd")
 const MapDef = preload("res://scripts/core/map_def.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const WorldBuilder = preload("res://scripts/world/world_builder.gd")
+const EscolaBuilder = preload("res://scripts/world/escola_builder.gd")
 const SfxPlayer = preload("res://scripts/world/sfx_player.gd")
 const GameHud = preload("res://scripts/ui/hud.gd")
 const Ui = preload("res://scripts/ui/ui_theme.gd")
@@ -16,12 +17,16 @@ const CharacterRig = preload("res://scripts/world/character_rig.gd")
 const ViewmodelScript = preload("res://scripts/firstperson/viewmodel.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 
-const ROUTE_DOOR_IDS := ["portao_principal", "portao_servico", "cerca_patio", "bueiro_viela"]
 const ROUTE_BASE_COLORS := {
 	"portao_principal": Color(0.88, 0.24, 0.27),
 	"portao_servico": Color(0.92, 0.50, 0.15),
 	"cerca_patio": Color(0.90, 0.34, 0.14),
 	"bueiro_viela": Color(0.66, 0.44, 0.22),
+	# Rotas da escola (paleta sóbria: verde-ferro, azul-aço, cinza-aço, vermelho-tijolo).
+	"portao_portaria": Color(0.30, 0.50, 0.40),
+	"portao_quadra": Color(0.44, 0.56, 0.70),
+	"janela_refeitorio": Color(0.60, 0.64, 0.68),
+	"saida_incendio": Color(0.72, 0.34, 0.28),
 }
 const ITEM_STYLE := {
 	"key": {"color": Color(1.0, 0.78, 0.25), "scale": 1.5, "ring": 0.34},
@@ -110,7 +115,7 @@ func _ready() -> void:
 		door_defs[d["id"]] = d
 	for h in map_data["hideouts"]:
 		hideout_defs[h["id"]] = h
-	world = WorldBuilder.build(map_data)
+	world = _build_world(map_data)
 	add_child(world["root"])
 	_setup_route_visuals()
 	_build_actors()
@@ -150,6 +155,64 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------
 # Construção visual
 # ---------------------------------------------------------------------------
+
+func _map_id() -> String:
+	return str(map_data.get("id", "bairro"))
+
+## Mapa "escola": instancia a cena pré-montada (scenes/escola.tscn) e cria só
+## os elementos dinâmicos (zonas de extração, marcadores). O bairro continua
+## sendo construído pelo WorldBuilder a partir dos dados.
+func _build_world(md: Dictionary) -> Dictionary:
+	if _map_id() == EscolaBuilder.MAP_ID and ResourceLoader.exists(EscolaBuilder.SCENE_PATH):
+		return _build_escola_world(md)
+	return WorldBuilder.build(md)
+
+func _build_escola_world(md: Dictionary) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	var packed: PackedScene = load(EscolaBuilder.SCENE_PATH)
+	var root: Node3D = packed.instantiate()
+	root.name = "World"
+	var door_nodes: Dictionary = EscolaBuilder.collect_door_nodes(root)
+	var zone_nodes: Dictionary = {}
+	for z in md.get("extraction", []):
+		zone_nodes[str(z["id"])] = _make_zone_visual(root, z)
+	var hideout_nodes: Dictionary = {}
+	for h in md.get("hideouts", []):
+		var hnode := Node3D.new()
+		hnode.name = "Hideout_" + str(h["id"])
+		hnode.position = Vector3(float(h["x"]), 0.95, float(h["z"]))
+		root.add_child(hnode)
+		hideout_nodes[h["id"]] = hnode
+	return {
+		"root": root,
+		"door_nodes": door_nodes,
+		"zone_nodes": zone_nodes,
+		"hideout_nodes": hideout_nodes,
+		"door_mats": {},
+		"stats": {"build_ms": Time.get_ticks_msec() - t0},
+	}
+
+func _make_zone_visual(root: Node3D, z: Dictionary) -> Dictionary:
+	var cx := (float(z["x0"]) + float(z["x1"])) * 0.5
+	var cz := (float(z["z0"]) + float(z["z1"])) * 0.5
+	var sx := float(z["x1"]) - float(z["x0"])
+	var sz := float(z["z1"]) - float(z["z0"])
+	var zmat := _mat(Color(0.50, 0.24, 0.24), 0.5, Color(0.50, 0.24, 0.24), 0.22)
+	var holder := Node3D.new()
+	holder.name = "Zone_" + str(z["id"])
+	root.add_child(holder)
+	var slab := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(sx, 0.05, sz)
+	slab.mesh = bm
+	slab.material_override = zmat
+	slab.position = Vector3(cx, 0.035, cz)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(slab)
+	var lbl := _label3d("SAÍDA " + str(z["id"]), 44, 0.012, Color(0.95, 0.88, 0.74, 0.72))
+	lbl.position = Vector3(cx, 2.25, cz)
+	root.add_child(lbl)
+	return {"mat": zmat, "label": lbl, "door": z["door"]}
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -219,9 +282,13 @@ func _build_viewmodel() -> void:
 		viewmodel.setup(camera, local_pid)
 
 func _setup_route_visuals() -> void:
+	var route_ids: Array = []
 	for z in map_data["extraction"]:
-		_route_letters[str(z["door"])] = str(z["id"])
-	for did in ROUTE_DOOR_IDS:
+		var zdoor := str(z["door"])
+		_route_letters[zdoor] = str(z["id"])
+		if not route_ids.has(zdoor):
+			route_ids.append(zdoor)
+	for did in route_ids:
 		var dn = world["door_nodes"].get(did)
 		if dn != null:
 			var leaf: MeshInstance3D = dn["leaf"]
@@ -232,10 +299,24 @@ func _setup_route_visuals() -> void:
 		if not door_defs.has(did):
 			continue
 		var def: Dictionary = door_defs[did]
-		var lbl := _label3d("", 44, 0.012, Color(1.0, 0.85, 0.5, 0.9))
-		lbl.position = Vector3(float(def["x"]), 3.6, float(def["z"]))
+		var lbl := _label3d("", 44, 0.0085 if _map_id() == EscolaBuilder.MAP_ID else 0.012, Color(1.0, 0.85, 0.5, 0.9))
+		lbl.position = _route_label_pos(def)
 		world["root"].add_child(lbl)
 		_route_labels[did] = lbl
+
+func _route_label_pos(def: Dictionary) -> Vector3:
+	var x := float(def["x"])
+	var z := float(def["z"])
+	if _map_id() == EscolaBuilder.MAP_ID:
+		# No interior do colégio o teto fica a 3,2 m: o rótulo fica acima do
+		# vão (à frente do lintel) para não tapar a visão de quem está no portão.
+		var inward := Vector3.ZERO
+		if str(def.get("axis", "x")) == "x":
+			inward = Vector3(0.0, 0.0, -1.0 if z > 0.0 else 1.0)
+		else:
+			inward = Vector3(-1.0 if x > 0.0 else 1.0, 0.0, 0.0)
+		return Vector3(x, 2.98, z) + inward * 0.4
+	return Vector3(x, 3.6, z)
 
 func _build_actors() -> void:
 	var root: Node3D = world["root"]
@@ -1339,6 +1420,7 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		"hidden": false,
 		"spectator": false,
 		"paused": state == "paused" or state == "finished",
+		"objective": "",
 	}
 	if me.is_empty():
 		return info
@@ -1358,6 +1440,8 @@ func _hud_info(me: Dictionary) -> Dictionary:
 			"gate_max": float(rst.get("gate_max", CFG.GATE_WINDOW)), "gate_cd": float(rst.get("gate_cd", 0.0)),
 		})
 	info["routes"] = route_rows
+	if state == "playing" and mode != "escaped" and mode != "detained":
+		info["objective"] = _objective_text(me, route_rows)
 	if state != "playing":
 		return info
 	if mode == "escaped":
@@ -1382,6 +1466,35 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		info["progress"] = prog2
 		info["progress_text"] = "Extraindo... %d%%" % int(prog2 * 100.0)
 	return info
+
+## Objetivo atual do jogador para o HUD: pegar ferramenta, ir até uma rota
+## livre e reivindicar, ou extrair quando já tem uma rota reivindicada.
+func _objective_text(me: Dictionary, route_rows: Array) -> String:
+	var inv: Array = me.get("inv", [])
+	if inv.is_empty():
+		return "Pegue uma ferramenta"
+	for row in route_rows:
+		if int(row.get("claim", -1)) == local_pid:
+			return "Extraia!"
+	var px := float(me.get("x", 0.0))
+	var pz := float(me.get("z", 0.0))
+	var best_name := ""
+	var best_d := INF
+	for z in map_data["extraction"]:
+		var st := _door_snapshot(str(z["door"]))
+		var cl := int(st.get("claim", -1))
+		if cl >= 0 and cl != local_pid:
+			continue
+		var cx := (float(z["x0"]) + float(z["x1"])) * 0.5
+		var cz := (float(z["z0"]) + float(z["z1"])) * 0.5
+		var d := Geom.dxz2(px, pz, cx, cz)
+		if d < best_d:
+			best_d = d
+			best_name = str(z["name"])
+	if best_name == "":
+		var z0: Dictionary = map_data["extraction"][0]
+		best_name = str(z0["name"])
+	return "Vá até %s e reivindique" % best_name
 
 func _compute_prompt(me: Dictionary) -> String:
 	if me["mode"] != "free" or bool(me["stun"]):
