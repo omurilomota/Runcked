@@ -1,29 +1,295 @@
 extends RefCounted
-## Efeitos sonoros sintetizados em código (sem assets externos).
-## Gera AudioStreamWAV 16-bit de forma determinística e guarda em cache.
-## Também sintetiza os loops de ambiência noturna, tensão e batimento
-## cardíaco usados como fallback quando os arquivos CC0 de assets/audio/
-## não estão disponíveis.
+## Biblioteca de efeitos sonoros baseada em gravações CC0 em assets/audio/sfx/.
+## Cada "kind" é uma família com 1–5 variações; stream(kind) sorteia uma
+## variação e guarda o stream em cache. O SfxPlayer aplica jitter de pitch e
+## volume. Se um arquivo não existir (ou o import não estiver disponível), os
+## geradores sintetizados originais abaixo assumem como fallback.
+##
+## Também fornece os loops de ambiência (cidade + grilos CC0), tensão e
+## batimento cardíaco sintetizado usados pelo SfxPlayer.
 
 const RATE := 22050
 
-static var _cache: Dictionary = {}
+const SFX_ROOT := "res://assets/audio/sfx/"
+const AMBIENT_PATH := "res://assets/audio/amb_city.ogg"
+const CRICKETS_PATH := "res://assets/audio/amb_crickets.mp3"
+const TENSION_PATH := "res://assets/audio/tense_suspense.ogg"
 
-static func stream(kind: String) -> AudioStreamWAV:
-	if _cache.has(kind):
-		return _cache[kind]
-	var s := _generate(kind)
-	_cache[kind] = s
+const STEP_SURFACES := ["asphalt", "concrete", "dirt", "grass"]
+const PITCH_JITTER := 0.04
+const VOLUME_JITTER_DB := 1.0
+
+## Registro de famílias: kind -> variações (relativas a SFX_ROOT).
+const FAMILIES := {
+	# Pisadas por superfície (Kenney Impact Sounds, OGA GboxMikeFozzy, OGA TinyWorlds).
+	"step_asphalt": [
+		"steps/asphalt_01.ogg", "steps/asphalt_02.ogg",
+		"steps/asphalt_03.ogg", "steps/asphalt_04.ogg",
+	],
+	"step_concrete": [
+		"steps/concrete_01.ogg", "steps/concrete_02.ogg",
+		"steps/concrete_03.ogg", "steps/concrete_04.ogg",
+	],
+	"step_dirt": [
+		"steps/dirt_01.ogg", "steps/dirt_02.ogg",
+		"steps/dirt_03.ogg", "steps/dirt_04.ogg",
+	],
+	"step_grass": [
+		"steps/grass_01.ogg", "steps/grass_02.ogg",
+		"steps/grass_03.ogg", "steps/grass_04.ogg",
+	],
+	# Portas e portões.
+	"door_open": ["doors/door_open_01.ogg", "doors/door_open_02.ogg"],
+	"door_close": [
+		"doors/door_close_01.ogg", "doors/door_close_02.ogg",
+		"doors/door_close_03.ogg", "doors/door_close_04.ogg",
+	],
+	"door_lock": ["doors/door_lock_01.ogg", "doors/door_lock_02.ogg"],
+	"door_locked": [
+		"doors/door_locked_01.ogg", "doors/door_locked_02.ogg",
+		"doors/door_locked_03.ogg",
+	],
+	"door_force": [
+		"doors/door_force_01.ogg", "doors/door_force_02.ogg",
+		"doors/door_force_03.ogg",
+	],
+	"gate_unlock": ["doors/gate_unlock_01.ogg", "doors/gate_unlock_02.ogg"],
+	"gate_open": [
+		"doors/gate_open_01.ogg", "doors/gate_open_02.ogg",
+		"doors/gate_open_03.ogg",
+	],
+	"gate_close": [
+		"doors/gate_close_01.ogg", "doors/gate_close_02.ogg",
+		"doors/gate_close_03.ogg",
+	],
+	# Rotas de fuga.
+	"fence_cut": ["routes/fence_cut_01.mp3", "routes/fence_cut_02.mp3"],
+	"drain_pry": [
+		"routes/drain_pry_01.ogg", "routes/drain_pry_02.ogg",
+		"routes/drain_pry_03.ogg",
+	],
+	# Itens e arremesso.
+	"pickup_key": [
+		"items/pickup_key_01.ogg", "items/pickup_key_02.ogg",
+		"items/pickup_key_03.ogg",
+	],
+	"pickup_crowbar": [
+		"items/pickup_crowbar_01.ogg", "items/pickup_crowbar_02.ogg",
+		"items/pickup_crowbar_03.ogg",
+	],
+	"pickup_cutter": [
+		"items/pickup_cutter_01.ogg", "items/pickup_cutter_02.ogg",
+		"items/pickup_cutter_03.ogg",
+	],
+	"pickup_bottle": [
+		"items/pickup_bottle_01.ogg", "items/pickup_bottle_02.ogg",
+		"items/pickup_bottle_03.ogg",
+	],
+	"throw": ["items/throw_01.ogg", "items/throw_02.ogg", "items/throw_03.ogg"],
+	"bottle_break": [
+		"items/bottle_break_01.ogg", "items/bottle_break_02.ogg",
+		"items/bottle_break_03.ogg",
+	],
+	# Vigia/caçador.
+	"alert": ["hunter/alert_01.ogg", "hunter/alert_02.ogg", "hunter/alert_03.ogg"],
+	"capture": [
+		"hunter/capture_01.ogg", "hunter/capture_02.ogg", "hunter/capture_03.ogg",
+	],
+	"stun": ["hunter/stun_01.ogg", "hunter/stun_02.ogg", "hunter/stun_03.ogg"],
+	# Jogador.
+	"jump": ["player/jump_01.ogg", "player/jump_02.ogg", "player/jump_03.ogg"],
+	"land": ["player/land_01.ogg", "player/land_02.ogg", "player/land_03.ogg"],
+	# Interface.
+	"ui_hover": ["ui/hover_01.ogg", "ui/hover_02.ogg", "ui/hover_03.ogg"],
+	"ui_click": ["ui/click_01.ogg", "ui/click_02.ogg", "ui/click_03.ogg"],
+	"ui_error": ["ui/error_01.ogg", "ui/error_02.ogg", "ui/error_03.ogg"],
+	# Stingers de fim de partida / alarme.
+	"escape": ["stingers/escape_01.ogg", "stingers/escape_02.ogg"],
+	"win": ["stingers/win_01.ogg", "stingers/win_02.ogg"],
+	"lose": ["stingers/lose_01.ogg", "stingers/lose_02.ogg"],
+	"alarm": ["stingers/alarm_01.ogg", "stingers/alarm_02.wav"],
+}
+
+## Apelidos legados mantidos para compatibilidade com game_view.gd e com a
+## nomenclatura da v2 sintetizada.
+const ALIASES := {
+	"step": "step_asphalt",
+	"step_2": "step_concrete",
+	"step_3": "step_dirt",
+	"door": "door_open",
+	"pickup": "pickup_key",
+	"throw_fly": "throw",
+	"hit": "capture",
+	"ui": "ui_click",
+}
+
+## Mapeia famílias para os kinds sintetizados originais (fallback).
+const FALLBACK_KIND := {
+	"step_asphalt": "step",
+	"step_concrete": "step_2",
+	"step_dirt": "step_3",
+	"step_grass": "step",
+	"door_open": "door",
+	"door_close": "door",
+	"door_lock": "door",
+	"door_locked": "door",
+	"door_force": "door_force",
+	"gate_unlock": "ui",
+	"gate_open": "door",
+	"gate_close": "door",
+	"fence_cut": "hit",
+	"drain_pry": "door_force",
+	"pickup_key": "pickup",
+	"pickup_crowbar": "pickup",
+	"pickup_cutter": "pickup",
+	"pickup_bottle": "pickup",
+	"throw": "throw",
+	"bottle_break": "bottle_break",
+	"alert": "alert",
+	"capture": "capture",
+	"stun": "stun",
+	"jump": "jump",
+	"land": "land",
+	"ui_hover": "ui_hover",
+	"ui_click": "ui",
+	"ui_error": "ui",
+	"escape": "escape",
+	"win": "win",
+	"lose": "lose",
+	"alarm": "alarm",
+}
+
+static var _cache: Dictionary = {}
+static var _synth_cache: Dictionary = {}
+static var _last_pick: Dictionary = {}
+static var _loops: Dictionary = {}
+
+static func families() -> Array:
+	return FAMILIES.keys()
+
+static func resolve_kind(kind: String) -> String:
+	if ALIASES.has(kind):
+		return ALIASES[kind]
+	return kind
+
+static func has_family(kind: String) -> bool:
+	return FAMILIES.has(resolve_kind(kind))
+
+## Lista de arquivos (relativos a SFX_ROOT) de uma família.
+static func variants(kind: String) -> Array:
+	return FAMILIES.get(resolve_kind(kind), [])
+
+static func step_kind(surface: String) -> String:
+	if STEP_SURFACES.has(surface):
+		return "step_" + surface
+	return "step_asphalt"
+
+## Sorteia uma variação da família, evitando repetir a mesma em sequência.
+static func pick(kind: String) -> AudioStream:
+	var family := resolve_kind(kind)
+	if not FAMILIES.has(family):
+		return stream(kind)
+	var list: Array = FAMILIES[family]
+	var n := list.size()
+	if n <= 0:
+		return _fallback(family)
+	var idx := randi() % n
+	if n > 1 and int(_last_pick.get(family, -1)) == idx:
+		idx = (idx + 1) % n
+	_last_pick[family] = idx
+	var sample := _load_sample(SFX_ROOT + str(list[idx]))
+	if sample == null:
+		return _fallback(family)
+	return sample
+
+## Compatibilidade: qualquer kind (família, apelido legado ou loop) devolve um
+## AudioStream. Variações são sorteadas; o jitter fica a cargo do SfxPlayer.
+static func stream(kind: String) -> AudioStream:
+	match kind:
+		"ambient":
+			return ambient_stream()
+		"tension":
+			return tension_stream()
+		"heartbeat":
+			return heartbeat_stream()
+	var family := resolve_kind(kind)
+	if not FAMILIES.has(family):
+		return _fallback(kind)
+	return pick(family)
+
+static func ambient_stream() -> AudioStream:
+	return _loop_stream(AMBIENT_PATH, "ambient")
+
+static func tension_stream() -> AudioStream:
+	return _loop_stream(TENSION_PATH, "tension")
+
+## Grilos CC0; devolve null se o arquivo não existir (o SfxPlayer usa só o
+## loop procedural nesse caso).
+static func crickets_stream() -> AudioStream:
+	if not _source_exists(CRICKETS_PATH):
+		return null
+	return _loop_stream(CRICKETS_PATH, "")
+
+## Mantido sintetizado (lub-dub grave): o SfxPlayer acelera o pitch conforme o
+## vigia se aproxima. Produzido uma única vez e reutilizado.
+static func heartbeat_stream() -> AudioStream:
+	return _fallback("heartbeat")
+
+static func _source_exists(res_path: String) -> bool:
+	if ResourceLoader.exists(res_path):
+		return true
+	return FileAccess.file_exists(ProjectSettings.globalize_path(res_path))
+
+static func _load_sample(res_path: String) -> AudioStream:
+	if _cache.has(res_path):
+		return _cache[res_path]
+	var s: AudioStream = null
+	if ResourceLoader.exists(res_path):
+		var loaded = ResourceLoader.load(res_path)
+		if loaded is AudioStream:
+			s = loaded
+	if s == null and FileAccess.file_exists(ProjectSettings.globalize_path(res_path)):
+		var abs_path := ProjectSettings.globalize_path(res_path)
+		if res_path.ends_with(".ogg"):
+			s = AudioStreamOggVorbis.load_from_file(abs_path)
+		elif res_path.ends_with(".mp3"):
+			s = AudioStreamMP3.load_from_file(abs_path)
+		elif res_path.ends_with(".wav"):
+			s = AudioStreamWAV.load_from_file(abs_path)
+	if s != null:
+		_cache[res_path] = s
 	return s
 
-static func ambient_stream() -> AudioStreamWAV:
-	return stream("ambient")
+static func _loop_stream(path: String, fallback_kind: String) -> AudioStream:
+	if _loops.has(path):
+		return _loops[path]
+	var s := _load_sample(path)
+	if s == null and not fallback_kind.is_empty():
+		s = _fallback(fallback_kind)
+	if s == null:
+		return null
+	_enable_loop(s)
+	_loops[path] = s
+	return s
 
-static func tension_stream() -> AudioStreamWAV:
-	return stream("tension")
+static func _enable_loop(s: AudioStream) -> void:
+	if s is AudioStreamOggVorbis:
+		s.loop = true
+	elif s is AudioStreamMP3:
+		s.loop = true
+	elif s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		var bytes_per_frame := 4 if s.stereo else 2
+		if s.loop_end <= 0 and bytes_per_frame > 0:
+			s.loop_end = s.data.size() / bytes_per_frame
 
-static func heartbeat_stream() -> AudioStreamWAV:
-	return stream("heartbeat")
+static func _fallback(kind: String) -> AudioStream:
+	if _synth_cache.has(kind):
+		return _synth_cache[kind]
+	var synth_kind: String = FALLBACK_KIND.get(kind, kind)
+	var s := _generate(synth_kind)
+	_synth_cache[kind] = s
+	return s
 
 static func _noise(i: int) -> float:
 	var x := sin(float(i) * 12.9898) * 43758.5453

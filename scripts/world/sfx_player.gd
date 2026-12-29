@@ -1,14 +1,17 @@
 extends Node
-## Toca os sons sintetizados: pool de players 2D e 3D, ambiência noturna em
-## loop, camada de tensão e batimento cardíaco reativo à proximidade do vigia.
-## A ambiência e a tensão usam os loops CC0 de assets/audio/ (volume baixo) e
-## caem para a síntese procedural se o arquivo não existir.
+## Toca os efeitos sonoros da biblioteca CC0 (Sfx) com pool de players 2D/3D,
+## ambiência noturna em loop, camada de tensão e batimento cardíaco reativo à
+## proximidade do vigia. Barramentos: UI (play_ui), SFX (mundo/feedbacks),
+## Ambient (ambiência) e Music (tensão); o Master tem compressor + limitador
+## em default_bus_layout.tres. As variações de amostra são sorteadas pelo Sfx
+## e ganham jitter de pitch (±4%) e volume (±1 dB) para não soar repetitivo.
 
 const Sfx = preload("res://scripts/world/sfx.gd")
 
-const AMBIENT_CITY_PATH := "res://assets/audio/amb_city.ogg"
-const AMBIENT_CRICKETS_PATH := "res://assets/audio/amb_crickets.mp3"
-const TENSION_PATH := "res://assets/audio/tense_suspense.ogg"
+const BUS_UI := "UI"
+const BUS_SFX := "SFX"
+const BUS_AMBIENT := "Ambient"
+const BUS_MUSIC := "Music"
 
 const AMBIENT_CITY_DB := -17.0
 const AMBIENT_CRICKETS_DB := -21.0
@@ -30,14 +33,21 @@ const HEARTBEAT_FADE_IN_RATE := 40.0
 const HEARTBEAT_FADE_OUT_RATE := 34.0
 const HEARTBEAT_PITCH_RATE := 0.6
 
-const STEP_KINDS := ["step", "step_2", "step_3"]
-const STEP_PITCH_JITTER := 0.045
+const POOL_3D_SIZE := 14
+const POOL_2D_SIZE := 8
+const STEP_VOLUME_DB := -11.0
+const DOOR_VOLUME_DB := -3.0
+const GATE_VOLUME_DB := 0.0
+const ITEM_VOLUME_DB := -5.0
+const STINGER_VOLUME_DB := -4.0
+const UI_VOLUME_DB := -6.0
+const STEP_PITCH_JITTER := 0.05
 
 var _pool3d: Array = []
 var _pool2d: Array = []
 var _next3d := 0
 var _next2d := 0
-var _step_seq := 0
+var _step_surface := "asphalt"
 var _ambient_players: Array = []
 var _tension_player: AudioStreamPlayer
 var _tension_target := SILENCE_DB
@@ -49,27 +59,31 @@ var _heartbeat_target_pitch := HEARTBEAT_MIN_PITCH
 var _heartbeat_current_pitch := HEARTBEAT_MIN_PITCH
 
 func _ready() -> void:
-	for i in 14:
+	for i in POOL_3D_SIZE:
 		var p := AudioStreamPlayer3D.new()
 		p.unit_size = 6.0
 		p.max_distance = 42.0
 		p.max_db = 3.0
 		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_set_bus(p, BUS_SFX)
 		add_child(p)
 		_pool3d.append(p)
-	for i in 6:
+	for i in POOL_2D_SIZE:
 		var p2 := AudioStreamPlayer.new()
+		_set_bus(p2, BUS_UI)
 		add_child(p2)
 		_pool2d.append(p2)
 	_start_ambient()
 	_tension_player = AudioStreamPlayer.new()
 	_tension_player.name = "Tension"
-	_tension_player.stream = _load_loop(TENSION_PATH, "tension")
+	_set_bus(_tension_player, BUS_MUSIC)
+	_tension_player.stream = Sfx.tension_stream()
 	_tension_player.volume_db = SILENCE_DB
 	add_child(_tension_player)
 	_heartbeat_player = AudioStreamPlayer.new()
 	_heartbeat_player.name = "Heartbeat"
-	_heartbeat_player.stream = Sfx.stream("heartbeat")
+	_set_bus(_heartbeat_player, BUS_SFX)
+	_heartbeat_player.stream = Sfx.heartbeat_stream()
 	_heartbeat_player.volume_db = SILENCE_DB
 	_heartbeat_player.pitch_scale = HEARTBEAT_MIN_PITCH
 	add_child(_heartbeat_player)
@@ -78,48 +92,36 @@ func _ready() -> void:
 func _start_ambient() -> void:
 	# Camada 1: ruído urbano CC0 (ou loop procedural completo como fallback).
 	var used_external := false
-	var city := _load_loop(AMBIENT_CITY_PATH, "")
-	if city != null:
-		_start_ambient_layer("AmbientCity", city, AMBIENT_CITY_DB)
+	if _file_available(Sfx.AMBIENT_PATH):
+		_start_ambient_layer("AmbientCity", Sfx.ambient_stream(), AMBIENT_CITY_DB)
 		used_external = true
 	else:
 		_start_ambient_layer("AmbientProcedural", Sfx.ambient_stream(), AMBIENT_PROCEDURAL_DB)
 	# Camada 2: grilos CC0. Sem o arquivo, a síntese procedural cobre o fundo.
-	var crickets := _load_loop(AMBIENT_CRICKETS_PATH, "")
+	var crickets := Sfx.crickets_stream()
 	if crickets != null:
 		_start_ambient_layer("AmbientCrickets", crickets, AMBIENT_CRICKETS_DB)
 	elif used_external:
-		_start_ambient_layer("AmbientProcedural", Sfx.ambient_stream(), AMBIENT_PROCEDURAL_BED_DB)
+		_start_ambient_layer("AmbientProceduralBed", Sfx.ambient_stream(), AMBIENT_PROCEDURAL_BED_DB)
 
 func _start_ambient_layer(node_name: String, stream: AudioStream, volume_db: float) -> void:
 	var p := AudioStreamPlayer.new()
 	p.name = node_name
 	p.stream = stream
 	p.volume_db = volume_db
+	_set_bus(p, BUS_AMBIENT)
 	add_child(p)
 	p.play()
 	_ambient_players.append(p)
 
-func _load_loop(path: String, fallback_kind: String) -> AudioStream:
-	var stream: AudioStream = null
-	if ResourceLoader.exists(path):
-		var loaded = load(path)
-		if loaded is AudioStream:
-			stream = loaded
-	if stream == null and not fallback_kind.is_empty():
-		stream = Sfx.stream(fallback_kind)
-	if stream == null:
-		return null
-	if stream is AudioStreamOggVorbis:
-		stream.loop = true
-	elif stream is AudioStreamMP3:
-		stream.loop = true
-	elif stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		var bytes_per_frame := 4 if stream.stereo else 2
-		if stream.loop_end <= 0 and bytes_per_frame > 0:
-			stream.loop_end = stream.data.size() / bytes_per_frame
-	return stream
+func _file_available(res_path: String) -> bool:
+	if ResourceLoader.exists(res_path):
+		return true
+	return FileAccess.file_exists(ProjectSettings.globalize_path(res_path))
+
+func _set_bus(p, bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		p.bus = bus_name
 
 ## Liga/desliga o loop de tensão (chamado quando o vigia se aproxima).
 func set_tension(active: bool) -> void:
@@ -182,33 +184,87 @@ func _update_heartbeat(delta: float) -> void:
 	elif _heartbeat_current_db <= SILENCE_DB + 0.1 and _heartbeat_player.playing:
 		_heartbeat_player.stop()
 
+## Efeito posicional (AudioStreamPlayer3D no barramento SFX).
 func play_at(kind: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if _pool3d.is_empty():
 		return
 	var p: AudioStreamPlayer3D = _pool3d[_next3d]
 	_next3d = (_next3d + 1) % _pool3d.size()
-	_assign(p, kind, pitch)
+	if not _assign(p, kind, pitch, BUS_SFX):
+		return
 	p.global_position = pos + Vector3(0.0, 1.0, 0.0)
-	p.volume_db = volume_db
+	p.volume_db = volume_db + _jitter_db()
 	p.play()
 
+## Efeito não posicional de interface (AudioStreamPlayer no barramento UI).
 func play_ui(kind: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	play_2d(kind, volume_db, pitch, BUS_UI)
+
+## Efeito não posicional genérico; padrão no barramento SFX.
+func play_2d(kind: String, volume_db: float = 0.0, pitch: float = 1.0, bus_name: String = BUS_SFX) -> void:
 	if _pool2d.is_empty():
 		return
 	var p: AudioStreamPlayer = _pool2d[_next2d]
 	_next2d = (_next2d + 1) % _pool2d.size()
-	_assign(p, kind, pitch)
-	p.volume_db = volume_db
+	if not _assign(p, kind, pitch, bus_name):
+		return
+	p.volume_db = volume_db + _jitter_db()
 	p.play()
 
-## Passos alternam entre três timbres e ganham uma leve variação de altura a
-## cada toque, para que andar/correr não soe como um metralhadora de samples.
-func _assign(p, kind: String, pitch: float) -> void:
+## Alias explícito para fontes do mundo; use play_at para escolher a posição.
+func play_3d(kind: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	play_at(kind, pos, volume_db, pitch)
+
+## Superfície padrão dos passos locais (game_view chama play_ui/play_at("step")).
+func set_step_surface(surface: String) -> void:
+	if Sfx.STEP_SURFACES.has(surface):
+		_step_surface = surface
+
+func get_step_surface() -> String:
+	return _step_surface
+
+## Passos posicionais com superfície explícita (asfalto/concreto/terra/grama).
+func play_step_at(pos: Vector3, surface: String = "", volume_db: float = STEP_VOLUME_DB, pitch: float = 1.0) -> void:
+	var s := surface if not surface.is_empty() else _step_surface
+	play_at(Sfx.step_kind(s), pos, volume_db, pitch)
+
+## Portas posicionais: action = "open", "close", "lock", "locked", "force".
+func play_door_at(pos: Vector3, action: String = "open", volume_db: float = DOOR_VOLUME_DB) -> void:
+	play_at("door_" + action, pos, volume_db)
+
+## Portões metálicos posicionais: action = "unlock", "open", "close".
+func play_gate_at(pos: Vector3, action: String = "open", volume_db: float = GATE_VOLUME_DB) -> void:
+	play_at("gate_" + action, pos, volume_db)
+
+## Rotas de fuga posicionais: action = "fence_cut", "drain_pry".
+func play_route_at(pos: Vector3, action: String = "fence_cut", volume_db: float = 0.0) -> void:
+	play_at(action, pos, volume_db)
+
+## Coleta posicional: item = "key", "crowbar", "cutter", "bottle".
+func play_item_at(pos: Vector3, item: String = "key", volume_db: float = ITEM_VOLUME_DB) -> void:
+	play_at("pickup_" + item, pos, volume_db)
+
+## Stingers de partida (escape/win/lose/alarm) no barramento UI.
+func play_stinger(kind: String, volume_db: float = STINGER_VOLUME_DB) -> void:
+	play_ui(kind, volume_db)
+
+## Atalho para sons de interface: kind = "hover", "click" ou "error".
+func play_ui_sound(kind: String, volume_db: float = UI_VOLUME_DB) -> void:
+	var resolved := kind if kind.begins_with("ui_") else "ui_" + kind
+	play_ui(resolved, volume_db)
+
+func _assign(p, kind: String, pitch: float, bus_name: String) -> bool:
 	var stream_kind := kind
-	var final_pitch := pitch
+	var jitter := STEP_PITCH_JITTER if kind == "step" else Sfx.PITCH_JITTER
 	if kind == "step":
-		_step_seq += 1
-		stream_kind = STEP_KINDS[_step_seq % STEP_KINDS.size()]
-		final_pitch *= 1.0 + STEP_PITCH_JITTER * sin(float(_step_seq) * 2.39996)
-	p.stream = Sfx.stream(stream_kind)
-	p.pitch_scale = final_pitch
+		stream_kind = Sfx.step_kind(_step_surface)
+	var stream: AudioStream = Sfx.pick(stream_kind)
+	if stream == null:
+		return false
+	p.stream = stream
+	p.pitch_scale = clampf(pitch * (1.0 + randf_range(-jitter, jitter)), 0.25, 4.0)
+	_set_bus(p, bus_name)
+	return true
+
+func _jitter_db() -> float:
+	return randf_range(-Sfx.VOLUME_JITTER_DB, Sfx.VOLUME_JITTER_DB)
