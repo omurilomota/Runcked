@@ -43,7 +43,7 @@ func step(sim_ref, dt: float) -> void:
 			c["hide_until"] = t + 3.0
 		c["think_timer"] = float(c["think_timer"]) - dt
 		if float(c["think_timer"]) <= 0.0:
-			c["think_timer"] = CFG.BOT_THINK_INTERVAL + float(sim.rng.randi() % 5) * 0.12
+			c["think_timer"] = CFG.BOT_THINK_INTERVAL + sim.rng.randf() * CFG.BOT_THINK_JITTER
 			_think(p, c)
 		_act(p, c, dt)
 
@@ -68,6 +68,8 @@ func _ensure_ctl(p: Dictionary) -> Dictionary:
 		"hideout_id": "", "hide_until": 0.0,
 		"item_id": "", "poi_key": "", "poi_type": "", "door_id": "", "zone_id": "",
 		"wait_until": 0.0,
+		"hesitate_until": 0.0, "hesitate_cd": 0.0,
+		"push_zone": "", "push_after": 0.0, "alarm_fresh": false, "reopen_fails": 0,
 		"poi_done_at": 0.0,
 		"last_pos": p["pos"], "stuck_timer": 0.0, "stuck_hits": 0,
 		"fallback_toggle": 0,
@@ -173,27 +175,53 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	if c["state"] == "hide" and c["hideout_id"] != "":
 		return
 
+	# ---- Hesitação ocasional: pausa natural antes de decidir ----
+	if c["state"] == "hesitate":
+		if t < float(c["hesitate_until"]):
+			return
+		c["state"] = "idle"
+	if know_guard and gdist < CFG.BOT_HESITATE_DIST and t >= float(c["hesitate_cd"]):
+		if sim.rng.randf() < CFG.BOT_HESITATE_CHANCE:
+			_begin_hesitate(p, c)
+			return
+
 	# ---- Minha rota aberta? Ir para a zona de extração ----
 	var open_zone: String = sim.nearest_open_zone(p["pos"], pid)
-	if open_zone != "":
+	if open_zone == "":
+		if str(c["push_zone"]) != "":
+			c["reopen_fails"] = int(c["reopen_fails"]) + 1
+		c["push_zone"] = ""
+	else:
 		var zc: Vector3 = sim.zone_center(open_zone)
+		var own_route: bool = sim.route_claimed_by(open_zone) == pid
+		if not own_route:
+			c["push_after"] = 0.0
+		elif str(c["push_zone"]) != open_zone:
+			c["push_zone"] = open_zone
+			if bool(c["alarm_fresh"]):
+				# Abrir a rota dispara o alarme e atrai o vigia: o bot recua,
+				# deixa o vigia investigar e a janela fechar, e só reabre depois.
+				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_ALARM_WAIT_MIN, CFG.BOT_ALARM_WAIT_MAX)
+				c["alarm_fresh"] = false
+			elif int(c["reopen_fails"]) >= CFG.BOT_BOLD_AFTER_FAILS:
+				# Depois de perder algumas janelas, o bot arrisca o empurrão imediato.
+				c["push_after"] = t + sim.rng.randf_range(0.0, 1.5)
+			else:
+				# Reabertura também dispara o alarme: espera cautelosa antes do empurrão final.
+				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_REOPEN_WAIT_MIN, CFG.BOT_REOPEN_WAIT_MAX)
 		var zdist_guard := 999.0
 		if know_guard:
 			zdist_guard = Geom.dxz(zc, guard_pos)
-		if zdist_guard < 11.0 and sim.time_left > 25.0:
+		var holding: bool = t < float(c["push_after"]) or (zdist_guard < 11.0 and sim.time_left > 25.0)
+		if holding:
 			if c["state"] != "wait" or str(c["zone_id"]) != "escape:" + open_zone:
-				var wp := _wait_point(zc, 10.0, guard_pos, know_guard)
+				var stage: float = CFG.BOT_STAGE_DIST if own_route else 10.0
+				var wp := _wait_point(zc, stage, guard_pos, know_guard)
 				c["state"] = "wait"
 				c["zone_id"] = "escape:" + open_zone
 				c["target_pos"] = wp
 				c["run"] = true
 				c["wait_until"] = t + 9.0
-				NavAgent.reset(p)
-			elif t > float(c["wait_until"]):
-				c["state"] = "zone"
-				c["zone_id"] = open_zone
-				c["target_pos"] = zc
-				c["run"] = true
 				NavAgent.reset(p)
 			return
 		if c["state"] != "zone" or str(c["zone_id"]) != open_zone:
@@ -219,7 +247,11 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 
 	# ---- Plano para abrir uma rota livre (nunca uma rota de outro jogador) ----
 	if str(c["plan"]) == "" or sim.route_claimed_by(str(c["plan"])) >= 0:
+		var stolen: bool = str(c["plan"]) != "" and sim.route_claimed_by(str(c["plan"])) >= 0
 		_choose_plan(p, c, false)
+		if stolen and sim.rng.randf() < CFG.BOT_CLAIM_HESITATE_CHANCE:
+			_begin_hesitate(p, c)
+			return
 	var plan: String = str(c["plan"])
 	if plan == "":
 		# Todas as rotas já têm dono: espera sem tentar usar rota alheia.
@@ -298,6 +330,16 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			elif t > float(c["wait_until"]):
 				c["plan_switch_cd"] = t
 				c["think_timer"] = 0.0
+
+## Pausa breve e natural (0.8–2.5 s): o bot para, olha em volta e então decide.
+func _begin_hesitate(p: Dictionary, c: Dictionary) -> void:
+	var t: float = sim.time
+	c["state"] = "hesitate"
+	c["hesitate_until"] = t + sim.rng.randf_range(CFG.BOT_HESITATE_MIN, CFG.BOT_HESITATE_MAX)
+	c["hesitate_cd"] = t + CFG.BOT_HESITATE_COOLDOWN + sim.rng.randf() * 6.0
+	c["target_pos"] = p["pos"]
+	c["run"] = false
+	NavAgent.reset(p)
 
 ## Escolhe uma rota ainda livre. Prioriza rotas cuja ferramenta o bot já carrega,
 ## depois rotas com pontos de surgimento ainda não visitados.
@@ -487,6 +529,13 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 	match state:
 		"idle":
 			return
+		"hesitate":
+			# Pausa natural: olha em volta devagar, sem sair do lugar.
+			sim.set_look(pid, float(p["yaw"]) + 0.06)
+			if t >= float(c["hesitate_until"]):
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+			return
 		"zone":
 			var arrived_z: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.4)
 			if arrived_z:
@@ -516,7 +565,8 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 			var arrived_p: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_SPEED, dt, 0.55)
 			if arrived_p or Geom.dxz(p["pos"], c["target_pos"]) < 0.8:
 				if float(c["poi_done_at"]) <= 0.0:
-					c["poi_done_at"] = t + CFG.BOT_POI_SEARCH_TIME
+					var dwell: float = sim.rng.randf_range(CFG.BOT_POI_PAUSE_MIN, minf(CFG.BOT_POI_PAUSE_MAX, CFG.BOT_POI_SEARCH_TIME))
+					c["poi_done_at"] = t + dwell
 					NavAgent.reset(p)
 				if t >= float(c["poi_done_at"]):
 					# Não encontrou o item aqui: marca como visitado.
@@ -526,8 +576,8 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 					c["think_timer"] = 0.0
 					c["stuck_hits"] = 0
 				else:
-					# Procura visualmente ao redor antes de seguir.
-					sim.set_look(pid, float(p["yaw"]) + 0.07)
+					# Procura visualmente ao redor, devagar, antes de seguir.
+					sim.set_look(pid, float(p["yaw"]) + 0.05)
 					return
 			_check_stuck(p, c, dt, true)
 			return
@@ -552,14 +602,17 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 					if sim.time >= cd_until and Geom.dist_to_box_xz(p["pos"], box) <= 2.1:
 						sim.cmd_interact(pid)
 					if sim.door_is_open_for(pid, did):
+						c["alarm_fresh"] = false
 						c["state"] = "idle"
 						c["think_timer"] = 0.0
 					return
 				if claimer >= 0:
-					# Outro jogador tomou a rota: replaneja.
+					# Outro jogador tomou a rota: replaneja (às vezes hesita antes).
 					c["state"] = "idle"
 					c["plan"] = ""
 					c["think_timer"] = 0.0
+					if sim.rng.randf() < CFG.BOT_CLAIM_HESITATE_CHANCE:
+						_begin_hesitate(p, c)
 					return
 				var need: String = str(sim.door_by_id[did]["type"])
 				var idx: int = sim.find_inv(p, need)
@@ -571,6 +624,7 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				if Geom.dist_to_box_xz(p["pos"], box) <= (2.8 if need == "key" else 2.6):
 					sim.cmd_use(pid, 0.0)
 				if sim.door_is_open_for(pid, did):
+					c["alarm_fresh"] = true
 					c["state"] = "idle"
 					c["think_timer"] = 0.0
 			_check_stuck(p, c, dt, true)
@@ -624,6 +678,8 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 			var gi2: Array = _guard_info(p, c)
 			if gi2[0]:
 				sim.set_look(pid, Geom.yaw_from_dir(gi2[1] - p["pos"]))
+			# Caminha até o ponto de espera (recuo do alarme ou espera cautelosa).
+			NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_SPEED, dt, 0.6)
 			if str(c["zone_id"]).begins_with("escape:") and t > float(c["wait_until"]):
 				c["think_timer"] = 0.0
 			elif str(c["zone_id"]).begins_with("fallback") and t > float(c["wait_until"]):
