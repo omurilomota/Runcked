@@ -3,7 +3,7 @@ extends SceneTree
 ## Uso: godot --headless --path . --script res://tests/sim_autotest.gd
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
-const MapDef = preload("res://scripts/core/map_def.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const NavAgent = preload("res://scripts/core/nav_agent.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
@@ -25,6 +25,7 @@ func _initialize() -> void:
 	test_extraction_and_time()
 	test_claimed_routes()
 	test_bots_limited_knowledge()
+	test_school_smoke()
 	var full_results := test_full_matches()
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -48,16 +49,21 @@ func run(sim, seconds: float, dt: float = 1.0 / 30.0) -> void:
 	for i in n:
 		sim.step(dt)
 
-func new_sim(seed_v: int, humans: Array = [0, 1, 2, 3]):
+func new_sim(seed_v: int, humans: Array = [0, 1, 2, 3]) -> MatchSim:
+	# Os testes de regras usam coordenadas do Bairro Abandonado.
+	return new_sim_map(seed_v, humans, "bairro")
+
+func new_sim_map(seed_v: int, humans: Array, map_id: String) -> MatchSim:
 	var sim = MatchSim.new()
-	sim.setup(seed_v, ["A1", "A2", "B1", "B2"], humans)
+	sim.setup(seed_v, ["A1", "A2", "B1", "B2"], humans, map_id)
 	return sim
 
 # ---------------------------------------------------------------------------
 
 func test_map() -> void:
-	print("--- Mapa: conectividade e geometria ---")
-	var m := MapDef.build()
+	print("--- Mapa (Bairro): conectividade e geometria ---")
+	var m: Dictionary = MapRegistry.get_map("bairro")
+	check(str(m["id"]) == "bairro" and str(m["name"]) == "Bairro Abandonado", "MapRegistry.get_map('bairro') devolve o bairro")
 	var boxes: Array = m["boxes"]
 	var wps: Dictionary = m["waypoints"]
 	var bad_edges: Array = []
@@ -79,24 +85,26 @@ func test_map() -> void:
 	for d in m["doors"]:
 		if d["type"] != "normal":
 			blocked_all[d["id"]] = true
-	# Todos os pontos de item devem ser alcançáveis a partir de r_gr com portas trancadas fechadas.
+	# Todas as âncoras de item devem ser alcançáveis a partir de r_gr com portas trancadas fechadas.
 	var start := "r_gr"
 	var unreachable: Array = []
-	for type in m["item_points"].keys():
-		for pt in m["item_points"][type]:
+	var anchors: Dictionary = m["item_anchors"]
+	for type in anchors.keys():
+		for a in anchors[type]:
+			var pt: Vector3 = a["pos"]
 			var gid: String = nav.nearest_visible_id(pt, boxes, Geom)
 			var path: Array = nav.find_path(start, gid, blocked_all)
 			if path.is_empty():
-				unreachable.append("%s em %s (nó %s)" % [type, pt, gid])
-	check(unreachable.is_empty(), "Todos os pontos de item são alcançáveis sem portas trancadas", "\n    " + "\n    ".join(unreachable))
+				unreachable.append("%s em %s (nó %s)" % [type, str(pt), gid])
+	check(unreachable.is_empty(), "Todas as âncoras de item são alcançáveis sem portas trancadas", "\n    " + "\n    ".join(unreachable))
 
 	var free_points: Array = []
 	for box in boxes:
-		for type in m["item_points"].keys():
-			for pt in m["item_points"][type]:
-				if Geom.dist_to_box_xz(pt, box) < 0.4:
-					free_points.append("%s %s encosta em caixa %s" % [type, pt, box["kind"]])
-	check(free_points.is_empty(), "Pontos de item estão livres de colisão", "\n    " + "\n    ".join(free_points))
+		for type in anchors.keys():
+			for a in anchors[type]:
+				if Geom.dist_to_box_xz(a["pos"], box) < 0.4:
+					free_points.append("%s %s encosta em caixa %s" % [type, str(a["pos"]), box["kind"]])
+	check(free_points.is_empty(), "Âncoras de item estão livres de colisão", "\n    " + "\n    ".join(free_points))
 
 	var pattern: Array = []
 	var bad_patrol: Array = []
@@ -686,6 +694,38 @@ func test_bots_limited_knowledge() -> void:
 				if p["pos"].x > float(box["x0"]) + 0.05 and p["pos"].x < float(box["x1"]) - 0.05 and p["pos"].z > float(box["z0"]) + 0.05 and p["pos"].z < float(box["z1"]) - 0.05:
 					inside = true
 	check(not inside, "Nenhum bot fica dentro de paredes/caixas")
+
+func test_school_smoke() -> void:
+	print("--- Escola: fumaça (setup + partida curta) ---")
+	var sim = MatchSim.new()
+	sim.setup(101, ["A1", "A2", "B1", "B2"], [], "escola")
+	check(sim.map_id == "escola" and str(sim.map["id"]) == "escola", "MatchSim aceita o mapa escola")
+	check(sim.extraction.size() == 4 and sim.door_by_id.has("portao_portaria") and sim.door_by_id.has("portao_quadra") and sim.door_by_id.has("janela_refeitorio") and sim.door_by_id.has("saida_incendio"),
+		"Escola: 4 rotas (portaria, quadra, janela, saída de incêndio)")
+	var counts := {}
+	for it in sim.items:
+		counts[it["type"]] = int(counts.get(it["type"], 0)) + 1
+	check(int(counts.get("key", 0)) == 2 and int(counts.get("crowbar", 0)) == 2 and int(counts.get("cutter", 0)) == 2 and int(counts.get("bottle", 0)) == 6,
+		"Escola: itens sorteados (chave x2, pé de cabra x2, alicate x2, garrafa x6)", str(counts))
+	var snap0: Dictionary = sim.build_snapshot()
+	var item_has_y: bool = snap0["items"].size() == 12
+	for si in snap0["items"]:
+		if not si.has("y") or typeof(si["y"]) != TYPE_FLOAT:
+			item_has_y = false
+	check(item_has_y, "Snapshot dos itens inclui y (altura da superfície)")
+	var start_positions: Array = []
+	for p in sim.players:
+		start_positions.append(p["pos"])
+	for _i in int(round(6.0 / (1.0 / 30.0))):
+		sim.step(1.0 / 30.0)
+	var moved := 0
+	for i in sim.players.size():
+		if Geom.dxz(sim.players[i]["pos"], start_positions[i]) > 0.5:
+			moved += 1
+	check(moved >= 2, "Escola: bots se movem no início da partida", "%d de 4" % moved)
+	check(not sim.finished and sim.time > 5.0, "Escola: partida curta roda sem travar")
+	var p0: Dictionary = sim.players[0]
+	check(sim.static_boxes.size() > 20 and p0["mode"] == "free", "Escola: estado da simulação íntegro")
 
 func test_full_matches() -> Array:
 	print("--- Partidas completas: 4 bots vs vigia ---")
