@@ -233,7 +233,7 @@ static func apply_button_variant(b: Button, variant: String) -> void:
 	match variant:
 		"primary":
 			var n := _glow(_sb(D.AMBER, D.AMBER_GLOW, 1, 4, 20, 11), Color(D.AMBER, 0.20), 10, Vector2(0, 2))
-			var h := _glow(_sb(D.AMBER_GLOW, Color("#FFF0CC"), 1, 4, 20, 11), Color(D.AMBER, 0.42), 16, Vector2(0, 2))
+			var h := _glow(_sb(D.AMBER_GLOW, Color("#f6d8a6"), 1, 4, 20, 11), Color(D.AMBER, 0.36), 12, Vector2(0, 2))
 			var p := _sb(D.AMBER_DIM.lerp(D.AMBER, 0.45), D.AMBER, 1, 4, 20, 11)
 			var f := _sb(Color(0, 0, 0, 0), D.TEXT, 2, 4, 20, 11)
 			b.add_theme_stylebox_override("normal", n)
