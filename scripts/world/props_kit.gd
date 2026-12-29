@@ -6,8 +6,7 @@ extends RefCounted
 
 const Batch = preload("res://scripts/world/world_batch.gd")
 
-const LAMP_COOL := Color(0.56, 0.78, 1.0)
-const LAMP_WARM := Color(1.0, 0.68, 0.34)
+const LAMP_SODIUM := Color(1.0, 0.76, 0.48)
 
 static func _h01(seed_v: int) -> float:
 	var x := (seed_v * 374761393 + 668265263) & 0x7FFFFFFF
@@ -149,15 +148,15 @@ static func _lamp_post(root: Node3D, b: Batch, base: Vector3, head_offset: Vecto
 	# Cone de luz falso + poça de luz no chão.
 	b.add_mesh_xf("cone", "cone_cool", Transform3D(Basis.IDENTITY, Vector3(hx, 2.95, hz)), fr)
 	b.add_plane("pool_cool", Vector3(hx, 0.046, hz), Vector2(9.5, 9.5), 0.0, fr)
-	# Luz real (sem sombra): barata para web.
+	# Luz real (vapor de sódio, sem sombra): barata para web.
 	var light := OmniLight3D.new()
 	light.name = "LampLight"
 	light.position = base + Vector3(hx, 5.3, hz)
-	light.light_color = LAMP_COOL
-	light.light_energy = 3.6
-	light.omni_range = 14.0
-	light.omni_attenuation = 1.3
-	light.light_specular = 0.4
+	light.light_color = LAMP_SODIUM
+	light.light_energy = 1.1
+	light.omni_range = 10.0
+	light.omni_attenuation = 1.4
+	light.light_specular = 0.3
 	light.shadow_enabled = false
 	root.add_child(light)
 
@@ -306,8 +305,8 @@ static func _hydrant(b: Batch, x: float, z: float, y: float = 0.09) -> void:
 	b.add_cyl("hydrant", Vector3(0.0, 0.36, 0.0), 0.12, 0.56, 0.0, fr)
 	b.add_sphere("hydrant", Vector3(0.0, 0.66, 0.0), Vector3(0.27, 0.22, 0.27), fr)
 	b.add_cyl("hydrant_cap", Vector3(0.0, 0.76, 0.0), 0.055, 0.09, 0.0, fr)
-	b.add_cyl_between("hydrant_cap", Vector3(-0.22, 0.46, 0.0), Vector3(0.22, 0.46, 0.0), 0.055, fr, true)
-	b.add_cyl_between("hydrant_cap", Vector3(0.0, 0.46, -0.02), Vector3(0.0, 0.46, 0.22), 0.055, fr, true)
+	b.add_cyl_between("hydrant_cap", Vector3(-0.22, 0.46, 0.0), Vector3(0.22, 0.46, 0.0), 0.055, fr)
+	b.add_cyl_between("hydrant_cap", Vector3(0.0, 0.46, -0.02), Vector3(0.0, 0.46, 0.22), 0.055, fr)
 
 static func _dumpster(b: Batch, x: float, z: float, yaw_deg: float) -> void:
 	var fr := _fr(Vector3(x, 0.03, z), yaw_deg)
