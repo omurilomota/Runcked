@@ -110,7 +110,10 @@ var _land_dip := 0.0
 var _shake_t := 0.0
 
 func _ready() -> void:
-	map_data = MapDef.build()
+	var mid := ""
+	if session != null and session.get("map_id") != null:
+		mid = str(session.get("map_id"))
+	map_data = MapDef.build(mid)
 	for d in map_data["doors"]:
 		door_defs[d["id"]] = d
 	for h in map_data["hideouts"]:
@@ -209,7 +212,7 @@ func _make_zone_visual(root: Node3D, z: Dictionary) -> Dictionary:
 	slab.position = Vector3(cx, 0.035, cz)
 	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(slab)
-	var lbl := _label3d("SAÍDA " + str(z["id"]), 44, 0.012, Color(0.95, 0.88, 0.74, 0.72))
+	var lbl := _label3d("SAÍDA " + str(z["id"]), 30, 0.00135, Color(0.95, 0.88, 0.74, 0.72))
 	lbl.position = Vector3(cx, 2.25, cz)
 	root.add_child(lbl)
 	return {"mat": zmat, "label": lbl, "door": z["door"]}
@@ -273,6 +276,8 @@ func _label3d(text: String, font_size: int, pixel_size: float, color: Color) -> 
 	lbl.outline_size = 10
 	lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.85)
 	lbl.modulate = color
+	# Tamanho constante na tela: rótulos não ficam gigantes ao chegar perto.
+	lbl.fixed_size = true
 	return lbl
 
 func _build_viewmodel() -> void:
@@ -299,7 +304,7 @@ func _setup_route_visuals() -> void:
 		if not door_defs.has(did):
 			continue
 		var def: Dictionary = door_defs[did]
-		var lbl := _label3d("", 44, 0.0085 if _map_id() == EscolaBuilder.MAP_ID else 0.012, Color(1.0, 0.85, 0.5, 0.9))
+		var lbl := _label3d("", 30, 0.00125, Color(1.0, 0.85, 0.5, 0.9))
 		lbl.position = _route_label_pos(def)
 		world["root"].add_child(lbl)
 		_route_labels[did] = lbl
@@ -515,8 +520,9 @@ func _make_item_node(type: String) -> Node3D:
 	tag.name = "Tag"
 	tag.text = str(CFG.ITEM_NAMES.get(type, type)).to_upper()
 	tag.font = Ui.D.font_bold()
-	tag.font_size = 34
-	tag.pixel_size = 0.0032
+	tag.font_size = 30
+	tag.pixel_size = 0.00125
+	tag.fixed_size = true
 	tag.outline_size = 10
 	tag.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
 	tag.modulate = col.lightened(0.22)

@@ -29,7 +29,7 @@ var seed_value := 0
 var options: Dictionary = {}
 var map_id := MapRegistry.DEFAULT_MAP
 
-func _init(seed_v: int, player_name: String, map_or_opts = "") -> void:
+func _init(seed_v: int, player_name: String, map_or_opts = "", extra_opts = null) -> void:
 	local_name = player_name
 	seed_value = seed_v
 	var mid := ""
@@ -37,8 +37,8 @@ func _init(seed_v: int, player_name: String, map_or_opts = "") -> void:
 		options = (map_or_opts as Dictionary).duplicate()
 		mid = str(options.get("map_id", "bairro"))
 	else:
-		options = {}
 		mid = str(map_or_opts) if map_or_opts != null else ""
+		options = (extra_opts as Dictionary).duplicate() if typeof(extra_opts) == TYPE_DICTIONARY else {}
 	map_id = MapRegistry.resolve_id(mid)
 	_start()
 

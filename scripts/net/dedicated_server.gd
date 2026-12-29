@@ -37,24 +37,12 @@ func configure(cfg: Dictionary) -> void:
 	password_hash = str(cfg.get("password_hash", ""))
 	autostart = bool(cfg.get("autostart", false))
 	autostart_delay = float(cfg.get("autostart_delay", 8.0))
-	var mid := str(cfg.get("map", ""))
-	if mid == "":
-		mid = _map_from_args()
-	map_id = MapRegistry.resolve_id(mid)
+	# Online usa sempre o mapa padrão: o cliente monta o cenário antes do lobby,
+	# então um servidor com outro mapa dessincronizaria o visual da partida.
+	map_id = MapRegistry.DEFAULT_MAP
 	slots.clear()
 	for i in CFG.PLAYER_COUNT:
 		slots.append({"peer": 0, "name": ""})
-
-## Lê --map=<id> (ou --map <id>) dos argumentos de linha de comando.
-func _map_from_args() -> String:
-	var args := OS.get_cmdline_user_args()
-	for i in args.size():
-		var a := str(args[i])
-		if a.begins_with("--map="):
-			return a.substr(6)
-		if a == "--map" and i + 1 < args.size():
-			return str(args[i + 1])
-	return ""
 
 func _ready() -> void:
 	_start()

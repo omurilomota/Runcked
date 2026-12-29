@@ -164,8 +164,8 @@ func test_tutorial_flow() -> void:
 	check(sess.continue_after_finish(), "continuar após o recap")
 	check(str(sess.sim.players[0]["mode"]) == "free" and not sess.sim.finished, "jogador volta a explorar livremente")
 	var before: Vector3 = sess.sim.players[0]["pos"]
-	# Volta pelo caminho do marcador inicial, um trecho além dele (sempre livre).
-	_walk_to(sess, sess.move_marker + (sess.move_marker - sess.extract_pos), 0.6, 4.0)
+	# Volta pelo vão da portaria até o corredor (sempre livre na escola).
+	_walk_to(sess, Vector3(0.0, 0.0, 3.0), 0.6, 5.0)
 	var after: Vector3 = sess.sim.players[0]["pos"]
 	check(Geom.dxz2(before.x, before.z, after.x, after.z) > 1.0, "movimento funciona depois do recap")
 
