@@ -110,6 +110,40 @@ static func make_bottle(accent: Color) -> Node3D:
 
 	return root
 
+static func make_cutter(accent: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Cutter"
+
+	var steel := VM.rim(VM.mat(Color("#56667D"), 0.34, 0.78, Color("#111A27"), 0.34), 0.55, 0.35)
+	var edge := VM.rim(VM.mat(Color("#9FB2C8"), 0.24, 0.86, Color("#1E2A3A"), 0.26), 0.5, 0.3)
+	var grip := VM.rim(VM.mat(Color("#D9481A"), 0.82, 0.0, Color("#6A1E05"), 0.45), 0.45, 0.3)
+	var grip_dark := VM.rim(VM.mat(Color("#8F2E0D"), 0.9, 0.0, Color("#3A1003"), 0.3), 0.4, 0.3)
+	var tape := VM.rim(VM.mat(accent.darkened(0.1), 0.85, 0.0, accent.darkened(0.5), 0.4), 0.4, 0.3)
+
+	# Pivô central (parafuso) ligando as duas hastes.
+	var pivot := VM.cylinder(0.022, 0.022, 0.026, steel, Vector3(0.0, 0.095, 0.0), 14)
+	pivot.rotation.x = PI * 0.5
+	root.add_child(pivot)
+	root.add_child(VM.sphere(0.009, edge, Vector3(0.0, 0.095, 0.015)))
+
+	# Duas hastes em X: cabos emborrachados para baixo, mandíbulas para cima.
+	for side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.rotation.z = 0.20 * side
+		root.add_child(arm)
+		arm.add_child(VM.capsule(0.0165, 0.20, grip, Vector3(0.0, -0.010, 0.0), 10))
+		arm.add_child(VM.cylinder(0.0190, 0.0150, 0.05, grip_dark, Vector3(0.0, 0.068, 0.0), 10))
+		arm.add_child(VM.torus(0.0165, 0.0192, tape, Vector3(0.0, -0.058, 0.0), 14, 5))
+		arm.add_child(VM.box(Vector3(0.014, 0.10, 0.022), steel, Vector3(0.0, 0.150, 0.0)))
+		var jaw := VM.box(Vector3(0.018, 0.078, 0.030), edge, Vector3(0.004 * side, 0.224, 0.0))
+		jaw.rotation.z = -0.16 * side
+		arm.add_child(jaw)
+		var tip := VM.box(Vector3(0.012, 0.030, 0.024), edge, Vector3(0.012 * side, 0.264, 0.0))
+		tip.rotation.z = -0.16 * side
+		arm.add_child(tip)
+
+	return root
+
 static func make_key(accent: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Key"

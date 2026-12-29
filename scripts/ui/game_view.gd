@@ -15,6 +15,14 @@ const Ui = preload("res://scripts/ui/ui_theme.gd")
 const CharacterRig = preload("res://scripts/world/character_rig.gd")
 const ViewmodelScript = preload("res://scripts/firstperson/viewmodel.gd")
 
+const ROUTE_DOOR_IDS := ["portao_principal", "portao_servico", "cerca_patio", "bueiro_viela"]
+const ROUTE_BASE_COLORS := {
+	"portao_principal": Color(0.88, 0.24, 0.27),
+	"portao_servico": Color(0.92, 0.50, 0.15),
+	"cerca_patio": Color(0.90, 0.34, 0.14),
+	"bueiro_viela": Color(0.66, 0.44, 0.22),
+}
+
 var session = null
 var is_online := false
 var local_name := "Você"
@@ -23,6 +31,9 @@ var local_pid := 0
 var map_data: Dictionary
 var door_defs: Dictionary = {}
 var hideout_defs: Dictionary = {}
+var _route_door_mats: Dictionary = {}
+var _route_labels: Dictionary = {}
+var _route_letters: Dictionary = {}
 var world: Dictionary
 var sfx
 var hud
@@ -90,6 +101,7 @@ func _ready() -> void:
 		hideout_defs[h["id"]] = h
 	world = WorldBuilder.build(map_data)
 	add_child(world["root"])
+	_setup_route_visuals()
 	_build_actors()
 	_build_camera()
 	sfx = SfxPlayer.new()
@@ -191,6 +203,25 @@ func _build_viewmodel() -> void:
 	if camera != null:
 		viewmodel.setup(camera, local_pid)
 
+func _setup_route_visuals() -> void:
+	for z in map_data["extraction"]:
+		_route_letters[str(z["door"])] = str(z["id"])
+	for did in ROUTE_DOOR_IDS:
+		var dn = world["door_nodes"].get(did)
+		if dn != null:
+			var leaf: MeshInstance3D = dn["leaf"]
+			if leaf != null and leaf.material_override != null:
+				var dm = leaf.material_override.duplicate()
+				leaf.material_override = dm
+				_route_door_mats[did] = dm
+		if not door_defs.has(did):
+			continue
+		var def: Dictionary = door_defs[did]
+		var lbl := _label3d("", 44, 0.012, Color(1.0, 0.85, 0.5, 0.9))
+		lbl.position = Vector3(float(def["x"]), 3.6, float(def["z"]))
+		world["root"].add_child(lbl)
+		_route_labels[did] = lbl
+
 func _build_actors() -> void:
 	var root: Node3D = world["root"]
 	player_nodes.clear()
@@ -244,7 +275,17 @@ func _build_actors() -> void:
 	m_key.emission_enabled = true
 	m_key.emission = Color(1.0, 0.75, 0.2)
 	m_key.emission_energy_multiplier = 1.0
-	item_mats = {"crowbar": m_crow, "bottle": m_bot, "key": m_key}
+	var m_cut := StandardMaterial3D.new()
+	m_cut.albedo_color = Color(1.0, 0.42, 0.16)
+	m_cut.emission_enabled = true
+	m_cut.emission = Color(1.0, 0.30, 0.08)
+	m_cut.emission_energy_multiplier = 1.0
+	var m_cut_edge := StandardMaterial3D.new()
+	m_cut_edge.albedo_color = Color(0.82, 0.88, 0.96)
+	m_cut_edge.emission_enabled = true
+	m_cut_edge.emission = Color(0.6, 0.72, 0.9)
+	m_cut_edge.emission_energy_multiplier = 0.55
+	item_mats = {"crowbar": m_crow, "bottle": m_bot, "key": m_key, "cutter": m_cut, "cutter_edge": m_cut_edge}
 
 	# Pool de garrafas em voo
 	for i in 8:
@@ -279,6 +320,25 @@ func _make_item_node(type: String) -> Node3D:
 		hook.position = Vector3(0.33, 0.09, 0.0)
 		hook.rotation.z = 0.25
 		node.add_child(hook)
+	elif type == "cutter":
+		# Alicate pequeno: haste diagonal laranja/vermelha com duas mandíbulas metálicas.
+		var body := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(0.42, 0.06, 0.09)
+		body.mesh = bb
+		body.material_override = mat
+		body.rotation.z = 0.55
+		node.add_child(body)
+		var edge_mat: Material = item_mats.get("cutter_edge", mat)
+		for side in [-1.0, 1.0]:
+			var jaw := MeshInstance3D.new()
+			var jb := BoxMesh.new()
+			jb.size = Vector3(0.24, 0.055, 0.11)
+			jaw.mesh = jb
+			jaw.material_override = edge_mat
+			jaw.position = Vector3(0.17, 0.12 * side, 0.0)
+			jaw.rotation.z = 0.55 + 0.55 * side
+			node.add_child(jaw)
 	elif type == "key":
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
@@ -630,11 +690,17 @@ func _process_events(events: Array) -> void:
 				if int(e.get("by", -1)) == local_pid:
 					_vm_play("swing")
 			"alarm":
-				sfx.play_at("alarm", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 4.0)
-				hud.show_alert("ALARME! O Portão Principal foi destrancado.", Ui.COL_DANGER, 3.5)
+				var alarm_pos := sim_pos_or_zero(e, "pos")
+				var alarm_route: String = str(e.get("name", "a rota"))
+				var alarm_by: int = int(e.get("by", -1))
+				sfx.play_at("alarm", alarm_pos, 4.0)
+				hud.show_gate_alarm(alarm_route, _player_name(alarm_by), alarm_by)
 				hud.flash(Color(1.0, 0.5, 0.2), 0.22)
-				if int(e.get("by", -1)) == local_pid:
+				if alarm_by == local_pid:
 					_vm_play("door")
+			"gate_close":
+				if int(e.get("pid", -1)) == local_pid:
+					hud.add_toast("A janela de %s fechou — reabra com E." % str(e.get("name", "rota")), Ui.COL_ACCENT)
 			"bottle_break":
 				sfx.play_at("bottle_break", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
 			"throw":
@@ -702,9 +768,10 @@ func sim_pos_or_zero(e: Dictionary, key: String) -> Vector3:
 
 func _update_visuals(delta: float) -> void:
 	var t := _time
-	# Portas
+	# Portas (rotas reivindicadas pintam a folha com a cor de quem reivindicou)
 	for d in snap.get("doors", []):
-		var dn = world["door_nodes"].get(d["id"])
+		var did := str(d["id"])
+		var dn = world["door_nodes"].get(did)
 		if dn == null:
 			continue
 		var target := 1.0 if bool(d["open"]) else 0.0
@@ -712,23 +779,60 @@ func _update_visuals(delta: float) -> void:
 		var e := ease(clampf(float(dn["open"]), 0.0, 1.0), 0.55)
 		dn["hinge"].rotation.y = -PI * 0.5 * 0.94 * e
 		dn["lock"].visible = bool(d["locked"])
-	# Zonas de extração
-	for zid in ["A", "B"]:
-		var zn = world["zone_nodes"].get(zid)
+		if _route_door_mats.has(did):
+			var claim := int(d.get("claim", -1))
+			var col: Color = ROUTE_BASE_COLORS.get(did, Color(0.5, 0.4, 0.3))
+			if claim >= 0:
+				col = CFG.PLAYER_COLORS[claim % CFG.PLAYER_COLORS.size()]
+				if claim != local_pid:
+					col = col.darkened(0.12)
+			elif bool(d["open"]):
+				col = Color(0.3, 0.9, 0.55)
+			var rmat = _route_door_mats[did]
+			if rmat is ShaderMaterial:
+				rmat.set_shader_parameter("paint_color", col)
+	# Rótulos flutuantes das rotas
+	for did in _route_labels.keys():
+		var sd := _door_snapshot(str(did))
+		if sd.is_empty():
+			continue
+		var rlbl: Label3D = _route_labels[did]
+		var letter := str(_route_letters.get(did, "?"))
+		var rclaim := int(sd.get("claim", -1))
+		var rtext := "%s · LIVRE" % letter
+		var rcol := Color(0.55, 0.95, 0.7, 0.9)
+		if rclaim >= 0:
+			rcol = CFG.PLAYER_COLORS[rclaim % CFG.PLAYER_COLORS.size()]
+			if rclaim == local_pid:
+				if bool(sd["open"]):
+					rtext = "%s · SUA · %ds" % [letter, int(ceil(float(sd.get("gate_left", 0.0))))]
+				else:
+					rtext = "%s · SUA · REABRIR" % letter
+			else:
+				rtext = "%s · %s" % [letter, _player_name(rclaim)]
+		rlbl.text = rtext
+		rlbl.modulate = rcol
+	# Zonas de extração (4 rotas)
+	for z in map_data["extraction"]:
+		var zn = world["zone_nodes"].get(str(z["id"]))
 		if zn == null:
 			continue
-		var open := false
-		for d in snap.get("doors", []):
-			if d["id"] == zn["door"]:
-				open = bool(d["open"])
-				break
+		var zst := _door_snapshot(str(z["door"]))
+		var open := bool(zst.get("open", false))
+		var zclaim := int(zst.get("claim", -1))
+		var zcol := Color(0.5, 0.2, 0.2)
+		if zclaim == local_pid:
+			zcol = CFG.PLAYER_COLORS[local_pid % CFG.PLAYER_COLORS.size()]
+		elif zclaim >= 0:
+			zcol = CFG.PLAYER_COLORS[zclaim % CFG.PLAYER_COLORS.size()].darkened(0.32)
+		elif open:
+			zcol = Color(0.22, 0.9, 0.5)
 		var m: StandardMaterial3D = zn["mat"]
-		var col := Color(0.22, 0.9, 0.5) if open else Color(0.5, 0.2, 0.2)
-		m.albedo_color = col
-		m.emission = col
+		m.albedo_color = zcol
+		m.emission = zcol
 		m.emission_energy_multiplier = (0.75 + 0.3 * sin(t * 4.0)) if open else 0.22
 		var lbl: Label3D = zn["label"]
-		lbl.modulate = Color(0.6, 1.0, 0.75, 0.9) if open else Color(1.0, 0.6, 0.55, 0.6)
+		lbl.modulate = Color(zcol.r, zcol.g, zcol.b, 0.95) if open else Color(1.0, 0.6, 0.55, 0.55)
 	# Itens no chão
 	var seen := {}
 	for it in snap.get("items", []):
@@ -885,6 +989,7 @@ func _trigger_viewmodel_use() -> void:
 	var item := str(inv[clampi(int(me.get("sel", 0)), 0, inv.size() - 1)])
 	match item:
 		"crowbar": _vm_play("swing")
+		"cutter": _vm_play("swing")
 		"bottle": _vm_play("throw")
 		"key": _vm_play("door")
 
@@ -1030,6 +1135,18 @@ func _hud_info(me: Dictionary) -> Dictionary:
 	var hidden: bool = bool(me["hid"])
 	info["hidden"] = hidden
 	info["spectator"] = mode == "escaped"
+	var route_rows: Array = []
+	for z in map_data["extraction"]:
+		var rd := str(z["door"])
+		var rst := _door_snapshot(rd)
+		var rdef: Dictionary = door_defs.get(rd, {})
+		route_rows.append({
+			"id": str(z["id"]), "name": str(z["name"]), "door": rd, "tool": str(rdef.get("type", "")),
+			"open": bool(rst.get("open", false)), "locked": bool(rst.get("locked", true)),
+			"claim": int(rst.get("claim", -1)), "gate_left": float(rst.get("gate_left", 0.0)),
+			"gate_max": float(rst.get("gate_max", CFG.GATE_WINDOW)), "gate_cd": float(rst.get("gate_cd", 0.0)),
+		})
+	info["routes"] = route_rows
 	if state != "playing":
 		return info
 	if mode == "escaped":
@@ -1064,8 +1181,17 @@ func _compute_prompt(me: Dictionary) -> String:
 	for z in map_data["extraction"]:
 		if pos.x >= float(z["x0"]) and pos.x <= float(z["x1"]) and pos.z >= float(z["z0"]) and pos.z <= float(z["z1"]):
 			var st := _door_snapshot(str(z["door"]))
-			if st.is_empty() or not bool(st["open"]):
+			if st.is_empty():
+				continue
+			var zclaim := int(st.get("claim", -1))
+			var zopen := bool(st.get("open", false))
+			if zopen and (zclaim < 0 or zclaim == local_pid):
+				break
+			if zclaim >= 0 and zclaim != local_pid:
+				return "REIVINDICADO POR %s" % _player_name(zclaim)
+			if zclaim < 0:
 				return "ROTA FECHADA — destranque o portão com o item certo"
+			break
 	# Item mais próximo
 	var best_item = null
 	var best_d := 1.9
@@ -1087,14 +1213,7 @@ func _compute_prompt(me: Dictionary) -> String:
 			best_dd = dist
 			best_door = did
 	if best_door != "":
-		var def: Dictionary = door_defs[best_door]
-		var st2 := _door_snapshot(best_door)
-		if bool(st2.get("locked", false)):
-			if def["type"] == "crowbar":
-				return "TRANCADA — selecione o Pé de Cabra e clique"
-			if def["type"] == "key":
-				return "TRANCADA — selecione a Chave do Portão e clique"
-		return ("E  Fechar %s" if bool(st2.get("open", false)) else "E  Abrir %s") % str(def["name"])
+		return _door_prompt(best_door)
 	# Esconderijo mais próximo
 	var best_h := ""
 	var best_dh := 1.8
@@ -1110,6 +1229,29 @@ func _compute_prompt(me: Dictionary) -> String:
 	if best_h != "":
 		return "E  Esconder  (%s)" % str(hideout_defs[best_h]["name"])
 	return ""
+
+func _door_prompt(door_id: String) -> String:
+	var def: Dictionary = door_defs[door_id]
+	var st := _door_snapshot(door_id)
+	var claim := int(st.get("claim", -1))
+	var open_now := bool(st.get("open", false))
+	if claim >= 0:
+		if claim != local_pid:
+			return "REIVINDICADO POR %s" % _player_name(claim)
+		if open_now:
+			return "ROTA SUA — extraia agora (%ds)" % int(ceil(float(st.get("gate_left", 0.0))))
+		var cd := float(st.get("gate_cd", 0.0))
+		if cd > 0.0:
+			return "ROTA SUA — reabre em %ds" % int(ceil(cd))
+		return "E  Abrir %s" % str(def["name"])
+	if bool(st.get("locked", false)):
+		if def["type"] == "crowbar":
+			return "TRANCADA — selecione o Pé de Cabra e clique"
+		if def["type"] == "key":
+			return "TRANCADA — selecione a Chave do Portão e clique"
+		if def["type"] == "cutter":
+			return "TRANCADA — selecione o Alicate de Corte e clique"
+	return ("E  Fechar %s" if open_now else "E  Abrir %s") % str(def["name"])
 
 # ---------------------------------------------------------------------------
 # Resultado

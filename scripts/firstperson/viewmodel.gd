@@ -17,7 +17,7 @@ const VM = preload("res://scripts/firstperson/vm_mesh.gd")
 const HandRig = preload("res://scripts/firstperson/hand_rig.gd")
 const Tools = preload("res://scripts/firstperson/tools.gd")
 
-const ITEM_KEYS := ["crowbar", "bottle", "key"]
+const ITEM_KEYS := ["crowbar", "bottle", "key", "cutter"]
 const ACTION_TIME := {"swing": 0.35, "throw": 0.45, "door": 0.35, "equip": 0.20}
 const THROW_WINDUP := 0.20
 
@@ -27,6 +27,7 @@ const RIGHT_POSE := {
 	"crowbar": {"pos": Vector3(0.200, -0.176, -0.305), "rot": Vector3(0.14, 0.48, -0.45), "curl": 0.95, "thumb": 0.88},
 	"bottle": {"pos": Vector3(0.192, -0.180, -0.300), "rot": Vector3(0.14, 0.44, -0.38), "curl": 0.84, "thumb": 0.78},
 	"key": {"pos": Vector3(0.160, -0.135, -0.290), "rot": Vector3(0.15, 0.15, -0.70), "curl": 0.66, "thumb": 0.72},
+	"cutter": {"pos": Vector3(0.196, -0.172, -0.302), "rot": Vector3(0.16, 0.46, -0.44), "curl": 0.92, "thumb": 0.86},
 }
 # Pose de descanso do pulso esquerdo por item.
 const LEFT_POSE := {
@@ -34,12 +35,14 @@ const LEFT_POSE := {
 	"crowbar": {"pos": Vector3(-0.232, -0.212, -0.330), "rot": Vector3(0.16, -0.42, 0.48), "curl": 0.50, "thumb": 0.42},
 	"bottle": {"pos": Vector3(-0.228, -0.205, -0.328), "rot": Vector3(0.18, -0.42, 0.44), "curl": 0.44, "thumb": 0.36},
 	"key": {"pos": Vector3(-0.215, -0.195, -0.322), "rot": Vector3(0.20, -0.44, 0.42), "curl": 0.50, "thumb": 0.42},
+	"cutter": {"pos": Vector3(-0.230, -0.210, -0.328), "rot": Vector3(0.16, -0.42, 0.46), "curl": 0.50, "thumb": 0.42},
 }
 # Encaixe de cada ferramenta no espaço local da mão direita (origem = pega).
 const TOOL_POSE := {
 	"crowbar": {"pos": Vector3(0.0, -0.030, -0.060), "rot": Vector3(-0.25, -0.40, 0.95), "scale": 0.94},
 	"bottle": {"pos": Vector3(0.0, -0.036, -0.060), "rot": Vector3(-0.22, 0.12, 0.26), "scale": 1.0},
 	"key": {"pos": Vector3(0.050, -0.007, -0.063), "rot": Vector3(-2.62, 0.0, 4.315), "scale": 1.16},
+	"cutter": {"pos": Vector3(0.0, -0.034, -0.062), "rot": Vector3(-0.28, -0.35, 0.92), "scale": 0.95},
 }
 
 var _ready_to_animate := false
@@ -175,6 +178,7 @@ func _build() -> void:
 		"crowbar": func() -> Node3D: return Tools.make_crowbar(base),
 		"bottle": func() -> Node3D: return Tools.make_bottle(base),
 		"key": func() -> Node3D: return Tools.make_key(base),
+		"cutter": func() -> Node3D: return Tools.make_cutter(base),
 	}
 	for k in ITEM_KEYS:
 		var tool: Node3D = builders[k].call()
