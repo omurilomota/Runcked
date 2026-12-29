@@ -3,8 +3,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // Cone de luz falsa sob os postes: aditivo, some perto da câmera e nas bordas.
 // barato para o renderizador Compatibility (web).
 
-uniform vec4 tint : source_color = vec4(0.56, 0.76, 1.0, 1.0);
-uniform float strength : hint_range(0.0, 1.0) = 0.34;
+uniform vec4 tint : source_color = vec4(1.0, 0.76, 0.48, 1.0);
+uniform float strength : hint_range(0.0, 1.0) = 0.2;
 uniform float cone_h = 4.6;
 
 varying float v_t;
