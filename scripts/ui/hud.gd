@@ -11,6 +11,7 @@ signal start_requested
 const D = preload("res://scripts/ui/design.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const W = preload("res://scripts/ui/hud_widgets.gd")
+const TOOL_ARTICLE := {"crowbar": "o", "key": "a", "cutter": "o", "bottle": "a"}
 
 var _root: Control
 var _hud_root: Control
@@ -64,6 +65,14 @@ var _routes_div: ColorRect
 var _routes_helper: Label
 var _routes_letters_sig := ""
 var _routes_focus := ""
+
+# Linha de objetivo: uma frase discreta sob o painel de rotas.
+var _obj_line: PanelContainer
+var _obj_line_dot: ColorRect
+var _obj_line_label: Label
+var _obj_line_sig := ""
+var _obj_line_shown := false
+var _obj_line_intro := false
 
 # Inventário e fôlego
 var _inv_bar: HBoxContainer
@@ -222,6 +231,7 @@ func _build() -> void:
 	_build_net()
 	_build_top()
 	_build_routes()
+	_build_objective_line()
 	_build_reticle()
 	_build_prompt()
 	_build_chips()
@@ -710,9 +720,111 @@ func _update_routes(routes: Array, ps: Array, pid: int, focus_door: String = "")
 		panel.modulate = Color(1.24, 1.18, 1.10, 1.0) if flash_on else Color(1.0, 1.0, 1.0, 1.0)
 	if _routes_div.visible != any_detail:
 		_routes_div.visible = any_detail
-	var show_helper := not has_own
+	# Fora do treino a linha de objetivo abaixo do painel já diz qual é o próximo passo.
+	var show_helper := not has_own and _tutorial_mode
 	if _routes_helper.visible != show_helper:
 		_routes_helper.visible = show_helper
+
+func _build_objective_line() -> void:
+	_obj_line = PanelContainer.new()
+	_obj_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_obj_line.anchor_left = 0.0
+	_obj_line.anchor_right = 0.0
+	_obj_line.anchor_top = 0.0
+	_obj_line.anchor_bottom = 0.0
+	_obj_line.offset_left = 14
+	_obj_line.offset_right = 14
+	_obj_line.offset_top = 120
+	_obj_line.offset_bottom = 120
+	_obj_line.grow_horizontal = Control.GROW_DIRECTION_END
+	_obj_line.grow_vertical = Control.GROW_DIRECTION_END
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.8), 4, 1, 0)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	_obj_line.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 7)
+	_obj_line_dot = D.dot(D.MUTED, 5.0)
+	_obj_line_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_obj_line_dot)
+	_obj_line_label = D.label("", D.FS_TINY, D.TEXT)
+	_obj_line_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_obj_line_label)
+	_obj_line.add_child(hb)
+	_obj_line.visible = false
+	_obj_line.modulate.a = 0.0
+	_hud_root.add_child(_obj_line)
+
+func _tool_phrase(type: String) -> String:
+	return "%s %s" % [str(TOOL_ARTICLE.get(type, "a")), str(CFG.ITEM_NAMES.get(type, type))]
+
+## Ferramenta de rota carregada (a selecionada tem preferência); "" se só há garrafas.
+func _carried_route_tool(me: Dictionary) -> String:
+	var inv: Array = me.get("inv", [])
+	var sel := clampi(int(me.get("sel", 0)), 0, maxi(0, inv.size() - 1))
+	if sel < inv.size() and TOOL_ARTICLE.has(str(inv[sel])) and str(inv[sel]) != "bottle":
+		return str(inv[sel])
+	for it in inv:
+		if TOOL_ARTICLE.has(str(it)) and str(it) != "bottle":
+			return str(it)
+	return ""
+
+## Próxima ação do jogador, em uma linha: rota própria aberta, rota reivindicada
+## ou o passo anterior (pegar ferramenta / ir até uma rota).
+func _objective_line_for(me: Dictionary, routes: Array, pid: int) -> Dictionary:
+	if me.is_empty() or _mode_of(me) != "free":
+		return {"text": "", "action": false}
+	for r in routes:
+		if int(r.get("claim", -1)) != pid:
+			continue
+		if bool(r.get("open", false)):
+			return {"text": "Extraia pelo seu portão (%ds)" % int(ceil(float(r.get("gate_left", 0.0)))), "action": true}
+		var cd := float(r.get("gate_cd", 0.0))
+		if cd > 0.0:
+			return {"text": "Seu portão reabre em %ds" % int(ceil(cd)), "action": false}
+		return {"text": "Volte ao seu portão e reabra com E", "action": true}
+	var tool := _carried_route_tool(me)
+	if tool == "":
+		return {"text": "Pegue uma ferramenta e reivindique uma rota", "action": false}
+	return {"text": "Vá até uma rota e reivindique com %s" % _tool_phrase(tool), "action": true}
+
+func _update_objective_line(me: Dictionary, info: Dictionary) -> void:
+	if _obj_line == null:
+		return
+	var routes: Array = info.get("routes", [])
+	var res := _objective_line_for(me, routes, _local_pid)
+	var text := str(res["text"])
+	var visible_now := text != "" and not _tutorial_mode and not bool(info.get("paused", false))
+	if not visible_now:
+		_obj_line_sig = ""
+		_obj_line_shown = false
+		if _obj_line.visible:
+			_obj_line.visible = false
+		return
+	var action := bool(res["action"])
+	var col: Color = D.AMBER_GLOW if action else D.TEXT
+	var sig := "%s|%s" % [text, str(action)]
+	if sig != _obj_line_sig:
+		_obj_line_sig = sig
+		if _obj_line_label.text != text:
+			_obj_line_label.text = text
+		_obj_line_label.add_theme_color_override("font_color", col)
+		_obj_line_dot.color = D.AMBER if action else D.MUTED
+	if not _obj_line.visible:
+		_obj_line.visible = true
+		# Entrada única por partida: fade curto de 0,6 s depois de o cenário abrir.
+		if not _obj_line_intro:
+			_obj_line_intro = true
+			_obj_line.modulate.a = 0.0
+			var tw := create_tween()
+			tw.tween_interval(0.4)
+			tw.tween_property(_obj_line, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			_obj_line.modulate.a = 1.0
+	_obj_line_shown = true
 
 func show_gate_alarm(route_name: String, player_name: String, by_pid: int) -> void:
 	show_alert("ALARME · %s abriu %s" % [player_name, route_name], D.AMBER, 3.2)
@@ -1691,6 +1803,9 @@ func update_view(info: Dictionary) -> void:
 
 	var online: bool = bool(info.get("online", false))
 	var net_txt := str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
+	if not online and not _tutorial_mode:
+		# Offline: o selo discreto assume o nome do mapa escolhido.
+		net_txt = "%s · OFFLINE" % Settings.map_name(str(Settings.map_id)).to_upper()
 	var net_sig := net_txt + ("|1" if online else "|0")
 	if net_sig != _net_sig:
 		_net_sig = net_sig
@@ -1770,6 +1885,7 @@ func update_view(info: Dictionary) -> void:
 
 	# --- Rotas de fuga: resumo compacto; detalhe só do que é seu ou está sob seu foco ---
 	_update_routes(info.get("routes", []), ps, pid, str(info.get("route_focus", "")))
+	_update_objective_line(me, info)
 
 	# --- Aviso do vigia (só perseguição) ---
 	var guard: Dictionary = snap.get("guard", {})
@@ -2283,6 +2399,11 @@ func _process(delta: float) -> void:
 			_route_flash.erase(did)
 		else:
 			_route_flash[did] = ft
+	# Linha de objetivo: encostada embaixo do painel de rotas.
+	if _obj_line.visible and _routes_panel != null:
+		var line_y: float = _routes_panel.position.y + _routes_panel.size.y + 6.0
+		if absf(_obj_line.position.y - line_y) > 0.5:
+			_obj_line.position.y = line_y
 	# Flash de dano
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)

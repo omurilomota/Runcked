@@ -23,6 +23,7 @@ func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
 	test_tutorial_flow()
 	test_tips_once_and_persist()
+	test_map_default_e_treino()
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
 	print("=== RESULTADO: %d passaram, %d falharam (%.1fs) ===" % [passed, failed, dt_ms / 1000.0])
@@ -57,6 +58,34 @@ func _walk_to(sess, target: Vector3, tol: float, max_seconds: float) -> bool:
 		t += DT
 	return false
 
+func test_map_default_e_treino() -> void:
+	print("--- Mapa padrão e treino na escola ---")
+	var S = root.get_node("Settings")
+	var real_path: String = str(S.settings_path)
+	var real_map: String = str(S.map_id)
+	var cfg_abs := ProjectSettings.globalize_path(TEST_CFG)
+	if FileAccess.file_exists(TEST_CFG):
+		DirAccess.remove_absolute(cfg_abs)
+	S.settings_path = TEST_CFG
+	S.map_id = "escola"
+	S.save_settings()
+	S.map_id = "bairro"
+	S.load_settings()
+	check(str(S.map_id) == "escola", "map_id persiste em user://settings.cfg (padrão escola)")
+	S.map_id = "nao_existe"
+	S.save_settings()
+	S.map_id = "escola"
+	S.load_settings()
+	check(str(S.map_id) == "escola", "map_id desconhecido cai no mapa padrão")
+	S.settings_path = real_path
+	S.map_id = real_map
+	if FileAccess.file_exists(TEST_CFG):
+		DirAccess.remove_absolute(cfg_abs)
+	var sess = TutorialSession.new(11, "Teste")
+	check(str(sess.sim.map.get("id", "")) == "escola", "treino roda na Escola Municipal")
+	check(str(sess.route_door) != "", "treino encontra a rota de chave do mapa")
+	check(str(sess.route_name) == "Portão da Portaria", "passo 3 cita o Portão da Portaria", str(sess.route_name))
+
 func _idle(sess, seconds: float) -> void:
 	var n := int(round(seconds / DT))
 	for _i in n:
@@ -80,7 +109,7 @@ func test_tutorial_flow() -> void:
 	var start_pos: Vector3 = sess.sim.players[0]["pos"]
 	var m0: Vector3 = mk0["pos"]
 	var d0 := Geom.dxz2(start_pos.x, start_pos.z, m0.x, m0.z)
-	check(d0 >= 4.5 and d0 <= 7.0, "marcador fica a ~6 m do início", "dist=%.2f" % d0)
+	check(d0 >= 2.0 and d0 <= 7.0, "marcador fica a alguns metros do início", "dist=%.2f" % d0)
 
 	# (1) Andar até o marcador
 	var ok1 := _walk_to(sess, m0, 0.6, 8.0)
@@ -97,23 +126,24 @@ func test_tutorial_flow() -> void:
 	check((p0["inv"] as Array).has("key"), "E pega a chave (inventário)")
 	check(int(sess.objective_info()["step"]) == 3, "passo 2 concluído -> passo 3 (reivindicar)")
 
-	# (3) Selecionar a chave e usar no Portão Principal
+	# (3) Selecionar a chave e usar no Portão da Portaria
 	var mk2: Dictionary = sess.marker_info()
-	check(bool(mk2["valid"]), "marcador aponta para o Portão Principal")
+	check(bool(mk2["valid"]), "marcador aponta para o Portão da Portaria")
 	var ok3 := _walk_to(sess, mk2["pos"], 0.6, 8.0)
-	check(ok3, "chega ao Portão Principal")
+	check(ok3, "chega ao Portão da Portaria")
 	sess.action("select", 0)
 	sess.action("use", {"pitch": 0.0})
-	check(sess.sim.route_claim_pid("portao_principal") == 0, "clique com a chave reivindica a rota")
+	var route_door: String = str(sess.route_door)
+	check(sess.sim.route_claim_pid(route_door) == 0, "clique com a chave reivindica a rota")
 	var dossie: Dictionary = {}
 	for d in sess.snapshot()["doors"]:
-		if str(d["id"]) == "portao_principal":
+		if str(d["id"]) == route_door:
 			dossie = d
 	check(bool(dossie.get("open", false)), "portão da rota abre após reivindicar")
 	check(int(sess.objective_info()["step"]) == 4, "passo 3 concluído -> passo 4 (segurar extração)")
 
 	# (4) Segurar a extração por 4 s
-	var ok4 := _walk_to(sess, Vector3(-30.6, 0.0, 0.0), 0.4, 6.0)
+	var ok4 := _walk_to(sess, sess.extract_pos, 0.4, 6.0)
 	check(ok4, "entra na área de extração")
 	var t_hold := float(sess.sim.time)
 	var hold_s := -1.0
@@ -130,11 +160,12 @@ func test_tutorial_flow() -> void:
 	check(sess.recap().size() >= 3, "recap traz as dicas finais")
 	check(not bool(sess.marker_info()["valid"]), "marcador some no recap")
 
-	# (5) Continuar no bairro (pós-recap)
+	# (5) Continuar na escola (pós-recap)
 	check(sess.continue_after_finish(), "continuar após o recap")
 	check(str(sess.sim.players[0]["mode"]) == "free" and not sess.sim.finished, "jogador volta a explorar livremente")
 	var before: Vector3 = sess.sim.players[0]["pos"]
-	_walk_to(sess, Vector3(-27.0, 0.0, 0.0), 0.6, 4.0)
+	# Volta pelo caminho do marcador inicial, um trecho além dele (sempre livre).
+	_walk_to(sess, sess.move_marker + (sess.move_marker - sess.extract_pos), 0.6, 4.0)
 	var after: Vector3 = sess.sim.players[0]["pos"]
 	check(Geom.dxz2(before.x, before.z, after.x, after.z) > 1.0, "movimento funciona depois do recap")
 

@@ -2,6 +2,13 @@ extends Node
 ## Configurações locais do jogador (salvas em user://settings.cfg).
 
 const PATH := "user://settings.cfg"
+const MAP_REGISTRY_PATH := "res://scripts/core/map_registry.gd"
+const DEFAULT_MAP_ID := "escola"
+# Usado só enquanto o registro de mapas não está disponível (ex.: branch isolada).
+const FALLBACK_MAPS := [
+	{"id": "escola", "name": "Escola Municipal", "blurb": "Portaria, pátio, quadra e refeitório."},
+	{"id": "bairro", "name": "Bairro Abandonado", "blurb": "O bairro original, com oficina, mercado e garagem."},
+]
 
 ## Textos das dicas contextuais de primeira vez (id -> texto curto).
 const TIP_TEXTS := {
@@ -22,6 +29,8 @@ var ui_volume := 1.0
 var fullscreen := false
 var player_name := "Fugitivo"
 var show_fps := false
+# Mapa padrão das partidas offline e do treino (id do registro de mapas).
+var map_id := DEFAULT_MAP_ID
 # Onboarding (persistido em [onboarding]): treino concluído e dicas de primeira vez já vistas.
 var tutorial_done := false
 var tips_seen: Dictionary = {}
@@ -45,6 +54,7 @@ func load_settings() -> void:
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	player_name = str(cfg.get_value("player", "name", player_name))
 	show_fps = bool(cfg.get_value("video", "show_fps", show_fps))
+	map_id = sanitize_map_id(str(cfg.get_value("game", "map_id", map_id)))
 	tutorial_done = bool(cfg.get_value("onboarding", "tutorial_done", tutorial_done))
 	var tips_raw = cfg.get_value("onboarding", "tips_seen", tips_seen)
 	tips_seen = tips_raw.duplicate() if tips_raw is Dictionary else {}
@@ -68,9 +78,45 @@ func save_settings() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("video", "show_fps", show_fps)
+	cfg.set_value("game", "map_id", sanitize_map_id(map_id))
 	cfg.set_value("onboarding", "tutorial_done", tutorial_done)
 	cfg.set_value("onboarding", "tips_seen", tips_seen)
 	cfg.save(settings_path)
+
+# ---------------------------------------------------------------------------
+# Mapas (registro em scripts/core/map_registry.gd, carregado sob demanda)
+# ---------------------------------------------------------------------------
+
+static func _map_registry():
+	if ResourceLoader.exists(MAP_REGISTRY_PATH):
+		var reg = load(MAP_REGISTRY_PATH)
+		if reg != null:
+			return reg
+	return null
+
+## Lista de mapas disponíveis: [{"id", "name", "blurb"}].
+static func maps() -> Array:
+	var reg = _map_registry()
+	if reg != null:
+		return reg.list()
+	return FALLBACK_MAPS
+
+## Nome legível do mapa (ou do mapa padrão, se o id for desconhecido).
+static func map_name(id: String) -> String:
+	var reg = _map_registry()
+	if reg != null:
+		return str(reg.name_of(id))
+	for m in FALLBACK_MAPS:
+		if str(m["id"]) == id:
+			return str(m["name"])
+	return str(FALLBACK_MAPS[0]["name"])
+
+## Id válido: devolve o próprio id se existir; senão, o mapa padrão.
+static func sanitize_map_id(id: String) -> String:
+	for m in maps():
+		if str(m["id"]) == id:
+			return id
+	return DEFAULT_MAP_ID
 
 ## A dica de primeira vez já foi mostrada?
 func has_tip(id: String) -> bool:
