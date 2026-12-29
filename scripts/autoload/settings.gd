@@ -5,6 +5,10 @@ const PATH := "user://settings.cfg"
 
 var mouse_sensitivity := 0.0022
 var master_volume := 0.8
+var music_volume := 1.0
+var sfx_volume := 1.0
+var ambient_volume := 1.0
+var ui_volume := 1.0
 var fullscreen := false
 var player_name := "Fugitivo"
 var show_fps := false
@@ -19,11 +23,19 @@ func load_settings() -> void:
 		return
 	mouse_sensitivity = float(cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity))
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
+	music_volume = float(cfg.get_value("audio", "music_volume", music_volume))
+	sfx_volume = float(cfg.get_value("audio", "sfx_volume", sfx_volume))
+	ambient_volume = float(cfg.get_value("audio", "ambient_volume", ambient_volume))
+	ui_volume = float(cfg.get_value("audio", "ui_volume", ui_volume))
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	player_name = str(cfg.get_value("player", "name", player_name))
 	show_fps = bool(cfg.get_value("video", "show_fps", show_fps))
 	mouse_sensitivity = clampf(mouse_sensitivity, 0.0004, 0.01)
 	master_volume = clampf(master_volume, 0.0, 1.0)
+	music_volume = clampf(music_volume, 0.0, 1.0)
+	sfx_volume = clampf(sfx_volume, 0.0, 1.0)
+	ambient_volume = clampf(ambient_volume, 0.0, 1.0)
+	ui_volume = clampf(ui_volume, 0.0, 1.0)
 	if player_name.strip_edges() == "":
 		player_name = "Fugitivo"
 
@@ -31,6 +43,10 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("audio", "master_volume", master_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "ambient_volume", ambient_volume)
+	cfg.set_value("audio", "ui_volume", ui_volume)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("video", "show_fps", show_fps)
@@ -41,10 +57,17 @@ func apply() -> void:
 	apply_fullscreen()
 
 func apply_audio() -> void:
-	var bus := AudioServer.get_bus_index("Master")
+	_set_bus_volume("Master", master_volume)
+	_set_bus_volume("Music", music_volume)
+	_set_bus_volume("SFX", sfx_volume)
+	_set_bus_volume("Ambient", ambient_volume)
+	_set_bus_volume("UI", ui_volume)
+
+func _set_bus_volume(bus_name: String, volume: float) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
 	if bus >= 0:
-		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(master_volume, 0.0001)))
-		AudioServer.set_bus_mute(bus, master_volume <= 0.001)
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
+		AudioServer.set_bus_mute(bus, volume <= 0.001)
 
 func apply_fullscreen() -> void:
 	if DisplayServer.get_name() == "headless":
