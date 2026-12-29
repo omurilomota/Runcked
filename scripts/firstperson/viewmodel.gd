@@ -22,27 +22,28 @@ const ACTION_TIME := {"swing": 0.35, "throw": 0.45, "door": 0.35, "equip": 0.20}
 const THROW_WINDUP := 0.20
 
 # Pose de descanso do pulso direito por item (espaço da câmera).
+# Mãos mais baixas e afastadas do centro: não cobrem a mira nem o prompt.
 const RIGHT_POSE := {
-	"": {"pos": Vector3(0.228, -0.186, -0.318), "rot": Vector3(0.20, 0.40, -0.46), "curl": 0.44, "thumb": 0.38},
-	"crowbar": {"pos": Vector3(0.200, -0.176, -0.305), "rot": Vector3(0.14, 0.48, -0.45), "curl": 0.95, "thumb": 0.88},
-	"bottle": {"pos": Vector3(0.192, -0.180, -0.300), "rot": Vector3(0.14, 0.44, -0.38), "curl": 0.84, "thumb": 0.78},
-	"key": {"pos": Vector3(0.160, -0.135, -0.290), "rot": Vector3(0.15, 0.15, -0.70), "curl": 0.66, "thumb": 0.72},
-	"cutter": {"pos": Vector3(0.196, -0.172, -0.302), "rot": Vector3(0.16, 0.46, -0.44), "curl": 0.92, "thumb": 0.86},
+	"": {"pos": Vector3(0.246, -0.224, -0.338), "rot": Vector3(0.16, 0.48, -0.40), "curl": 0.44, "thumb": 0.38},
+	"crowbar": {"pos": Vector3(0.218, -0.214, -0.330), "rot": Vector3(0.12, 0.52, -0.38), "curl": 0.95, "thumb": 0.88},
+	"bottle": {"pos": Vector3(0.210, -0.196, -0.330), "rot": Vector3(0.12, 0.46, -0.32), "curl": 0.84, "thumb": 0.78},
+	"key": {"pos": Vector3(0.172, -0.158, -0.318), "rot": Vector3(0.14, 0.18, -0.62), "curl": 0.66, "thumb": 0.72},
+	"cutter": {"pos": Vector3(0.212, -0.210, -0.326), "rot": Vector3(0.14, 0.50, -0.38), "curl": 0.92, "thumb": 0.86},
 }
 # Pose de descanso do pulso esquerdo por item.
 const LEFT_POSE := {
-	"": {"pos": Vector3(-0.238, -0.210, -0.330), "rot": Vector3(0.18, -0.40, 0.46), "curl": 0.46, "thumb": 0.38},
-	"crowbar": {"pos": Vector3(-0.232, -0.212, -0.330), "rot": Vector3(0.16, -0.42, 0.48), "curl": 0.50, "thumb": 0.42},
-	"bottle": {"pos": Vector3(-0.228, -0.205, -0.328), "rot": Vector3(0.18, -0.42, 0.44), "curl": 0.44, "thumb": 0.36},
-	"key": {"pos": Vector3(-0.215, -0.195, -0.322), "rot": Vector3(0.20, -0.44, 0.42), "curl": 0.50, "thumb": 0.42},
-	"cutter": {"pos": Vector3(-0.230, -0.210, -0.328), "rot": Vector3(0.16, -0.42, 0.46), "curl": 0.50, "thumb": 0.42},
+	"": {"pos": Vector3(-0.246, -0.222, -0.342), "rot": Vector3(0.16, -0.48, 0.40), "curl": 0.46, "thumb": 0.38},
+	"crowbar": {"pos": Vector3(-0.244, -0.234, -0.340), "rot": Vector3(0.14, -0.50, 0.42), "curl": 0.50, "thumb": 0.42},
+	"bottle": {"pos": Vector3(-0.242, -0.232, -0.340), "rot": Vector3(0.16, -0.50, 0.38), "curl": 0.44, "thumb": 0.36},
+	"key": {"pos": Vector3(-0.232, -0.222, -0.334), "rot": Vector3(0.18, -0.50, 0.38), "curl": 0.50, "thumb": 0.42},
+	"cutter": {"pos": Vector3(-0.244, -0.232, -0.340), "rot": Vector3(0.14, -0.50, 0.40), "curl": 0.50, "thumb": 0.42},
 }
 # Encaixe de cada ferramenta no espaço local da mão direita (origem = pega).
 const TOOL_POSE := {
-	"crowbar": {"pos": Vector3(0.0, -0.030, -0.060), "rot": Vector3(-0.25, -0.40, 0.95), "scale": 0.94},
-	"bottle": {"pos": Vector3(0.0, -0.036, -0.060), "rot": Vector3(-0.22, 0.12, 0.26), "scale": 1.0},
-	"key": {"pos": Vector3(0.050, -0.007, -0.063), "rot": Vector3(-2.62, 0.0, 4.315), "scale": 1.16},
-	"cutter": {"pos": Vector3(0.0, -0.034, -0.062), "rot": Vector3(-0.28, -0.35, 0.92), "scale": 0.95},
+	"crowbar": {"pos": Vector3(0.014, -0.026, -0.058), "rot": Vector3(-0.22, -0.42, 0.70), "scale": 0.86},
+	"bottle": {"pos": Vector3(0.0, -0.030, -0.058), "rot": Vector3(-0.22, 0.12, 0.26), "scale": 0.94},
+	"key": {"pos": Vector3(0.030, -0.006, -0.064), "rot": Vector3(-2.62, 0.0, 2.60), "scale": 1.08},
+	"cutter": {"pos": Vector3(0.0, -0.028, -0.060), "rot": Vector3(-0.28, -0.35, 0.92), "scale": 0.90},
 }
 
 var _ready_to_animate := false
@@ -53,6 +54,7 @@ var _hand_r: Node3D
 var _hand_l: Node3D
 var _tools: Dictionary = {}
 var _fill: OmniLight3D
+var _rim: OmniLight3D
 
 # Estado vindo de set_state.
 var _visible := true
@@ -190,17 +192,29 @@ func _build() -> void:
 		_hand_r.add_child(tool)
 		_tools[k] = tool
 
-	# Luz de preenchimento presa à câmera: só atinge a layer do viewmodel.
+	# Luz de preenchimento quente presa à câmera: só atinge a layer do viewmodel.
 	_fill = OmniLight3D.new()
 	_fill.name = "Fill"
-	_fill.light_color = Color("#FFE6CC")
-	_fill.light_energy = 0.42
-	_fill.omni_range = 2.4
-	_fill.omni_attenuation = 1.3
+	_fill.light_color = Color("#FFE9D4")
+	_fill.light_energy = 0.52
+	_fill.omni_range = 2.2
+	_fill.omni_attenuation = 1.4
 	_fill.shadow_enabled = false
 	_fill.light_cull_mask = VM.VM_LAYER
-	_fill.position = Vector3(-0.28, 0.32, -0.02)
+	_fill.position = Vector3(-0.26, 0.30, -0.04)
 	add_child(_fill)
+
+	# Recorte frio vindo de trás/direita para dar volume às luvas escuras.
+	_rim = OmniLight3D.new()
+	_rim.name = "Rim"
+	_rim.light_color = Color("#7FA6D9")
+	_rim.light_energy = 0.34
+	_rim.omni_range = 2.0
+	_rim.omni_attenuation = 1.6
+	_rim.shadow_enabled = false
+	_rim.light_cull_mask = VM.VM_LAYER
+	_rim.position = Vector3(0.30, 0.04, 0.12)
+	add_child(_rim)
 
 	_ready_to_animate = false
 
