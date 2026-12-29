@@ -427,13 +427,13 @@ func _make_item_node(type: String) -> Node3D:
 	tag.name = "Tag"
 	tag.text = str(CFG.ITEM_NAMES.get(type, type)).to_upper()
 	tag.font = Ui.D.font_bold()
-	tag.font_size = 40
-	tag.pixel_size = 0.0042
+	tag.font_size = 34
+	tag.pixel_size = 0.0032
 	tag.outline_size = 10
 	tag.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
 	tag.modulate = col.lightened(0.22)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0.0, 0.95, 0.0)
+	tag.position = Vector3(0.0, 0.78, 0.0)
 	tag.visible = false
 	node.add_child(tag)
 	return node

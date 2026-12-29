@@ -1508,6 +1508,9 @@ func update_view(info: Dictionary) -> void:
 
 	# --- Extração (anel junto à mira) ---
 	var prog: float = float(info.get("progress", -1.0))
+	# Durante a extração o anel ocupa o centro; o prompt desce para não sobrepor.
+	_prompt_wrap.offset_top = 170 if prog >= 0.0 else 38
+	_prompt_wrap.offset_bottom = 216 if prog >= 0.0 else 84
 	if prog >= 0.0:
 		_extract_wrap.visible = true
 		_extract_ring.set_value(clampf(prog, 0.0, 1.0), D.AMBER)

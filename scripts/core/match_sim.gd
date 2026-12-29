@@ -677,8 +677,6 @@ func _emit_route_alarm(p: Dictionary, d: Dictionary) -> void:
 	var pos := Vector3(d["x"], 0.0, d["z"])
 	emit_noise(pos, CFG.NOISE_ALARM, "alarm", pid)
 	events.append({"type": "alarm", "door": d["id"], "name": d["name"], "pos": [pos.x, pos.z], "by": pid})
-	for q in players:
-		_toast(int(q["id"]), "ALARME! %s abriu %s." % [str(p["name"]), str(d["name"])])
 
 ## Fecha a janela das rotas cujo tempo acabou. A reivindicação permanece com o dono.
 func _update_route_gates() -> void:
