@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.4.1"
+const APP_VERSION := "v0.5.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -421,6 +421,85 @@ func _step_card(parent: Control, num_text: String, title_text: String) -> VBoxCo
 	return v
 
 # ---------------------------------------------------------------------------
+# Seletor de mapa (chips segmentados)
+# ---------------------------------------------------------------------------
+
+func _map_blurb(id: String) -> String:
+	for m in Settings.maps():
+		if str(m["id"]) == id:
+			return str(m.get("blurb", ""))
+	return ""
+
+## Pinta os chips: o mapa escolhido fica em âmbar; os demais, neutros.
+func _refresh_map_chips(chips: Array) -> void:
+	for c in chips:
+		var btn: Button = c["btn"]
+		var on: bool = str(c["id"]) == str(Settings.map_id)
+		var pad_h := 8
+		var pad_v := 5
+		var n := _with_margins(D.style_panel(Color(D.AMBER, 0.16) if on else Color(D.PANEL_LO, 0.92), Color(D.AMBER, 0.65) if on else Color(D.LINE, 0.9), 4, 1, 0), pad_h, pad_v)
+		var h := _with_margins(D.style_panel(Color(D.AMBER, 0.10), Color(D.AMBER, 0.65), 4, 1, 0), pad_h, pad_v)
+		var p := _with_margins(D.style_panel(Color(D.AMBER, 0.22), D.AMBER_GLOW, 4, 1, 0), pad_h, pad_v)
+		var f := _with_margins(D.style_panel(Color(0, 0, 0, 0), D.AMBER_GLOW, 4, 2, 0), pad_h, pad_v - 1)
+		btn.add_theme_stylebox_override("normal", n)
+		btn.add_theme_stylebox_override("hover", h)
+		btn.add_theme_stylebox_override("pressed", p)
+		btn.add_theme_stylebox_override("hover_pressed", p)
+		btn.add_theme_stylebox_override("focus", f)
+		for cname in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			btn.add_theme_color_override(cname, D.AMBER_GLOW if on else D.MUTED)
+
+## Chips dos mapas do registro; clicar grava Settings.map_id. `on_change` recebe o id.
+func _map_selector(on_change: Callable = Callable()) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var chips: Array = []
+	for m in Settings.maps():
+		var mid := str(m.get("id", ""))
+		var chip := Button.new()
+		chip.name = "MapChip_" + mid
+		chip.text = str(m.get("name", mid)).to_upper()
+		chip.tooltip_text = str(m.get("blurb", ""))
+		chip.custom_minimum_size = Vector2(0, 30)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.focus_mode = Control.FOCUS_ALL
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		chip.add_theme_font_size_override("font_size", D.FS_TINY)
+		chip.pressed.connect(func():
+			if str(Settings.map_id) != mid:
+				Settings.map_id = mid
+				Settings.save_settings()
+				_refresh_map_chips(chips)
+				if on_change.is_valid():
+					on_change.call(mid)
+			chip.grab_focus()
+		)
+		row.add_child(chip)
+		chips.append({"id": mid, "btn": chip})
+	_refresh_map_chips(chips)
+	return row
+
+## Bloco do seletor: chips (com kicker opcional) e a descrição do mapa escolhido.
+func _map_picker(prefix_tag: String = "") -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var blurb := Ui.label("", D.FS_TINY, D.FAINT)
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	if prefix_tag != "":
+		var k := D.kicker(prefix_tag, D.FAINT, 2)
+		k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(k)
+	var sel := _map_selector(func(mid: String): blurb.text = _map_blurb(mid))
+	sel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sel)
+	v.add_child(row)
+	v.add_child(blurb)
+	blurb.text = _map_blurb(str(Settings.map_id))
+	return v
+
+# ---------------------------------------------------------------------------
 # Menu principal
 # ---------------------------------------------------------------------------
 
@@ -476,7 +555,7 @@ func _build_hero() -> VBoxContainer:
 	sub.add_theme_font_size_override("font_size", D.FS_SMALL)
 	v.add_child(sub)
 	v.add_child(D.divider(Color(D.AMBER, 0.45)))
-	var desc := _text("Quatro fugitivos. Um bairro abandonado. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", D.FS_BODY, D.TEXT, 560.0)
+	var desc := _text("Quatro fugitivos. Uma escola municipal. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", D.FS_BODY, D.TEXT, 560.0)
 	desc.add_theme_constant_override("line_spacing", 4)
 	v.add_child(desc)
 	var tags := HFlowContainer.new()
@@ -508,6 +587,7 @@ func _build_main_menu() -> PanelContainer:
 	var play_cap := Ui.label("Partida individual: você + 3 bots rivais + vigia", D.FS_TINY, D.MUTED)
 	play_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(play_cap)
+	v.add_child(_map_picker("MAPA"))
 	if not bool(Settings.tutorial_done):
 		# Primeira vez: convite discreto ao treino, sem bloquear o jogo normal.
 		var tut_card := PanelContainer.new()
@@ -592,15 +672,19 @@ func _local_profile_name() -> String:
 
 func _on_play_now() -> void:
 	var seed_v := (int(Time.get_ticks_usec()) % 1000000) + 1
-	var session = OfflineSession.new(seed_v, _local_profile_name())
-	_start_game(session, false)
+	var mid := str(Settings.sanitize_map_id(Settings.map_id))
+	# OfflineSession.new(seed, nome, map_id) — chamada dinâmica para o menu
+	# continuar parseável em branches sem o registro de mapas (aí vai o padrão).
+	var ctor: Variant = OfflineSession
+	var session = ctor.new(seed_v, _local_profile_name(), mid) if ResourceLoader.exists(Settings.MAP_REGISTRY_PATH) else ctor.new(seed_v, _local_profile_name())
+	_start_game(session, false, mid)
 
 func _on_play_tutorial() -> void:
 	var seed_v := (int(Time.get_ticks_usec()) % 1000000) + 1
 	var session = TutorialSession.new(seed_v, _local_profile_name())
-	_start_game(session, false)
+	_start_game(session, false, str(Settings.DEFAULT_MAP_ID))
 
-func _make_loading_veil() -> CanvasLayer:
+func _make_loading_veil(place_title: String = "") -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingVeil"
 	layer.layer = 40
@@ -621,7 +705,7 @@ func _make_loading_veil() -> CanvasLayer:
 	var sec := D.heading("CARREGANDO", D.FS_TINY, D.MUTED)
 	sec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sec)
-	var ttl := D.title("PREPARANDO O BAIRRO", 26, D.TEXT)
+	var ttl := D.title(place_title if place_title != "" else "PREPARANDO O MAPA", 26, D.TEXT)
 	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(ttl)
 	var line := D.divider(Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.85))
@@ -630,13 +714,17 @@ func _make_loading_veil() -> CanvasLayer:
 	v.add_child(line)
 	return layer
 
-func _start_game(session, online: bool) -> void:
+func _start_game(session, online: bool, map_id: String = "") -> void:
 	if ui_layer != null:
 		ui_layer.visible = false
 	_capture_mouse_off()
-	# Véu de carregamento: o bairro leva alguns quadros para ser construído e
+	# Véu de carregamento: o mapa leva alguns quadros para ser construído e
 	# os primeiros draws compilam shaders; mostramos o aviso em vez do menu congelado.
-	var veil := _make_loading_veil()
+	var veil_title := "PREPARANDO A PARTIDA"
+	if not online:
+		var mid := map_id if map_id != "" else str(Settings.map_id)
+		veil_title = "CARREGANDO %s" % Settings.map_name(mid).to_upper()
+	var veil := _make_loading_veil(veil_title)
 	add_child(veil)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -771,6 +859,22 @@ func _how_step(parent: Control, num_text: String, title_text: String, desc: Stri
 	v.add_child(_text(desc, D.FS_SMALL, D.TEXT, 250.0))
 	v.add_child(_text(foot, D.FS_TINY, D.MUTED, 250.0))
 
+func _route_cell(grid: GridContainer, route_name: String, tool_name: String) -> void:
+	var cell := HBoxContainer.new()
+	cell.add_theme_constant_override("separation", 8)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bullet := Ui.label("›", D.FS_SMALL, D.AMBER)
+	bullet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cell.add_child(bullet)
+	var name_l := Ui.label(route_name, D.FS_SMALL, D.TEXT)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cell.add_child(name_l)
+	var tool_l := Ui.label(tool_name, D.FS_SMALL, D.AMBER_GLOW)
+	tool_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cell.add_child(tool_l)
+	grid.add_child(cell)
+
 func _ctl_cell(grid: GridContainer, keys: Array, desc: String) -> void:
 	var cell := HBoxContainer.new()
 	cell.add_theme_constant_override("separation", 6)
@@ -816,9 +920,25 @@ func _show_how() -> void:
 	var steps := HBoxContainer.new()
 	steps.add_theme_constant_override("separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo bairro.", "E pega · 1, 2 ou 3 seleciona · clique usa")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola.", "E pega · 1, 2 ou 3 seleciona · clique usa")
 	_how_step(steps, "02", "Rota sua", "Mire no portão e clique para reivindicar a rota.", "O portão abre por 25 s e dispara o alarme")
 	_how_step(steps, "03", "Extração", "Fique na área marcada até o anel completar.", "4 s dentro da zona · a primeira extração vence")
+
+	# --- Rotas da escola: qual ferramenta abre cada saída ---
+	var c_routes := _section_card(v, "ROTAS DA ESCOLA", D.AMBER, 16, 10)
+	var rgrid := GridContainer.new()
+	rgrid.columns = 2
+	rgrid.add_theme_constant_override("h_separation", 24)
+	rgrid.add_theme_constant_override("v_separation", 4)
+	c_routes.add_child(rgrid)
+	for pair in [
+		["Portão da Portaria", "Chave do Portão"],
+		["Portão da Quadra", "Pé de cabra"],
+		["Janela do Refeitório", "Alicate de Corte"],
+		["Saída de Incêndio", "Chave do Portão"],
+	]:
+		_route_cell(rgrid, str(pair[0]), str(pair[1]))
+	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
 
 	# --- O vigia e os quatro princípios ---
 	var cols := HBoxContainer.new()
@@ -996,6 +1116,10 @@ func _show_settings() -> void:
 
 	var c_id := _section_card(left, "Jogador", D.AMBER, 14, 10)
 	var e_name := _field_row(c_id, "Seu nome", 92.0, "Fugitivo", str(Settings.player_name), 16)
+
+	var c_map := _section_card(left, "Mapa padrão", D.AMBER, 14, 10)
+	c_map.add_child(_map_picker())
+	c_map.add_child(_text("Vale para \"Jogar agora\". O treino sempre acontece na Escola Municipal.", D.FS_TINY, D.MUTED, 320.0))
 
 	var c_ctl := _section_card(right, "Controles e áudio", D.AMBER, 14, 10)
 	var s_slider := HSlider.new()

@@ -1,10 +1,13 @@
 extends RefCounted
 ## Sessão offline: roda a MatchSim (autoritativa localmente) com 1 humano e 3 bots.
 ## Não depende de servidor nem de rede.
-## Opções (3º argumento, opcional): {"solo": true} remove os bots; {"guard_off": true}
-## deixa o vigia parado (usado pelo treino).
+## 3º argumento opcional: map_id (String, vazio/desconhecido = mapa padrão) OU um
+## dicionário de opções: {"solo": true} remove os bots; {"guard_off": true} deixa
+## o vigia parado; "map_id": "bairro" escolhe o mapa. Um dicionário sem "map_id"
+## mantém o Bairro (compatibilidade com o Treino, que usa coordenadas do bairro).
 
 const MatchSim = preload("res://scripts/core/match_sim.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
 
 class _PassiveGuard:
 	func guard_would_see(_sim, _pos: Vector3, _crouch: bool) -> bool:
@@ -24,16 +27,24 @@ var local_name := "Você"
 var paused := false
 var seed_value := 0
 var options: Dictionary = {}
+var map_id := MapRegistry.DEFAULT_MAP
 
-func _init(seed_v: int, player_name: String, opts: Dictionary = {}) -> void:
+func _init(seed_v: int, player_name: String, map_or_opts = "", extra_opts = null) -> void:
 	local_name = player_name
 	seed_value = seed_v
-	options = opts.duplicate()
+	var mid := ""
+	if typeof(map_or_opts) == TYPE_DICTIONARY:
+		options = (map_or_opts as Dictionary).duplicate()
+		mid = str(options.get("map_id", "bairro"))
+	else:
+		mid = str(map_or_opts) if map_or_opts != null else ""
+		options = (extra_opts as Dictionary).duplicate() if typeof(extra_opts) == TYPE_DICTIONARY else {}
+	map_id = MapRegistry.resolve_id(mid)
 	_start()
 
 func _start() -> void:
 	sim = MatchSim.new()
-	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid])
+	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid], map_id)
 	if bool(options.get("solo", false)):
 		if sim.players.size() > 1:
 			sim.players.resize(1)

@@ -72,6 +72,8 @@ var _crouch_w := 0.0
 var _air_w := 0.0
 var _land := 0.0
 var _item_swap := 0.0
+# Peso das mãos vazias: 1 = descansam baixas e fora do caminho; 0 = com item.
+var _empty_w := 1.0
 var _action := ""
 var _act_t := 0.0
 
@@ -134,6 +136,7 @@ func update(delta: float) -> void:
 	_air_w = lerpf(_air_w, 1.0 if _air else 0.0, 1.0 - exp(-10.0 * delta))
 	_land = maxf(0.0, _land - delta / 0.24)
 	_item_swap = maxf(0.0, _item_swap - delta / 0.20)
+	_empty_w = lerpf(_empty_w, 1.0 if _item == "" else 0.0, 1.0 - exp(-7.0 * delta))
 
 	# Avança o passo (frequência acompanha velocidade; some quando parado).
 	if _speed > 0.08:
@@ -284,6 +287,18 @@ func _apply_pose(act_p: float, snap: bool) -> void:
 	r_pos.y -= 0.028 * swap_dip
 	l_pos.y -= 0.020 * swap_dip
 
+	# --- Mãos vazias: descansam mais baixas e recuadas, fora do caminho ---
+	# O peso `_empty_w` sobe ao esvaziar o inventário e desce ao equipar um item,
+	# então as mãos abaixam e sobem suavemente sem mexer nas poses dos itens.
+	r_pos += Vector3(0.014, -0.118, 0.034) * _empty_w
+	l_pos += Vector3(-0.014, -0.118, 0.034) * _empty_w
+	r_rot += Vector3(0.26, 0.0, -0.10) * _empty_w
+	l_rot += Vector3(0.26, 0.0, 0.10) * _empty_w
+	r_curl = lerpf(r_curl, 0.30, 0.55 * _empty_w)
+	r_thumb = lerpf(r_thumb, 0.26, 0.55 * _empty_w)
+	l_curl = lerpf(l_curl, 0.30, 0.55 * _empty_w)
+	l_thumb = lerpf(l_thumb, 0.26, 0.55 * _empty_w)
+
 	# --- Ações ---
 	match _action:
 		"swing":
@@ -341,6 +356,12 @@ func _apply_pose(act_p: float, snap: bool) -> void:
 		l_rot = lp["rot"]
 		sway_pos = Vector3.ZERO
 		sway_rot = Vector3.ZERO
+		_empty_w = 1.0 if _item == "" else 0.0
+		if _item == "":
+			r_pos += Vector3(0.014, -0.118, 0.034)
+			l_pos += Vector3(-0.014, -0.118, 0.034)
+			r_rot += Vector3(0.26, 0.0, -0.10)
+			l_rot += Vector3(0.26, 0.0, 0.10)
 
 	_sway.position = sway_pos
 	_sway.rotation = sway_rot

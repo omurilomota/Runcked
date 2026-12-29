@@ -3,6 +3,7 @@ extends Node
 ## Vive em /root/Net no processo servidor. Não usa renderização nem GPU.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 
 var sim = null
@@ -10,6 +11,7 @@ var peer: WebSocketMultiplayerPeer = null
 var port := CFG.NET_DEFAULT_PORT
 var bind_addr := "*"
 var password_hash := ""
+var map_id := MapRegistry.DEFAULT_MAP
 var autostart := false
 var autostart_delay := 8.0
 var started := false
@@ -35,6 +37,9 @@ func configure(cfg: Dictionary) -> void:
 	password_hash = str(cfg.get("password_hash", ""))
 	autostart = bool(cfg.get("autostart", false))
 	autostart_delay = float(cfg.get("autostart_delay", 8.0))
+	# Online usa sempre o mapa padrão: o cliente monta o cenário antes do lobby,
+	# então um servidor com outro mapa dessincronizaria o visual da partida.
+	map_id = MapRegistry.DEFAULT_MAP
 	slots.clear()
 	for i in CFG.PLAYER_COUNT:
 		slots.append({"peer": 0, "name": ""})
@@ -188,7 +193,7 @@ func _start_match() -> void:
 		else:
 			names.append("Bot %d" % (i + 1))
 	sim = MatchSim.new()
-	sim.setup(seed_used, names, humans)
+	sim.setup(seed_used, names, humans, map_id)
 	phase = "playing"
 	tick_accum = 0.0
 	snap_accum = 0.0
@@ -196,7 +201,7 @@ func _start_match() -> void:
 	action_window = elapsed
 	action_count = 0
 	_send_snapshot()
-	print("[FUGA] Partida iniciada: seed=%d humanos=%s" % [seed_used, str(humans)])
+	print("[FUGA] Partida iniciada: seed=%d mapa=%s humanos=%s" % [seed_used, map_id, str(humans)])
 
 # ---------------------------------------------------------------------------
 # RPCs recebidos dos clientes

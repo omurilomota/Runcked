@@ -5,6 +5,7 @@ extends RefCounted
 ## aqui dentro, de modo que o cliente nunca decide o resultado das ações.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const MapDef = preload("res://scripts/core/map_def.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const NavGraph = preload("res://scripts/core/nav_graph.gd")
@@ -22,6 +23,7 @@ const PICK_CONE_DOT := 0.86
 const PICK_AIM_BONUS := 1.4
 
 # --- Estado da partida ---
+var map_id := MapRegistry.DEFAULT_MAP
 var map: Dictionary = {}
 var static_boxes: Array = []
 var boxes_by_kind: Dictionary = {}
@@ -37,7 +39,8 @@ var nav_blocked: Dictionary = {}
 var blocking: Array = []
 var blocking_by_pid: Dictionary = {} # pid (-1 = vigia/padrão) -> caixas sólidas para ele
 var patrol_routes: Array = []
-var item_points: Dictionary = {}
+var item_anchors: Dictionary = {} # type -> [{pos, room}]
+var item_points: Dictionary = {} # type -> [Vector3] (derivado das âncoras; usado pela IA)
 var item_spawn: Dictionary = {} # type -> posição escolhida nesta partida
 var spawns: Dictionary = {}
 var detain_pos: Vector3 = Vector3.ZERO
@@ -70,11 +73,12 @@ var bot_ai
 # Inicialização
 # ---------------------------------------------------------------------------
 
-func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
+func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id: String = "") -> void:
 	seed_used = seed_value
 	rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
-	map = MapDef.build()
+	map_id = MapRegistry.resolve_id(p_map_id)
+	map = MapRegistry.get_map(map_id)
 	static_boxes = map["boxes"]
 	boxes_by_kind.clear()
 	for b in static_boxes:
@@ -106,31 +110,37 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 		route_door_to_zone[str(z["door"])] = str(z["id"])
 	waypoints = map["waypoints"]
 	patrol_routes = map["patrol_routes"]
-	item_points = map["item_points"]
+	item_anchors = map.get("item_anchors", {})
+	item_points.clear()
+	for type in item_anchors.keys():
+		var pts: Array = []
+		for a in item_anchors[type]:
+			pts.append(a["pos"])
+		item_points[type] = pts
 	spawns = map["spawns"]
 	detain_pos = map["detain"]
 
 	nav = NavGraph.new()
 	nav.setup(waypoints, map["edges"])
 
-	# Itens: quantidades fixas por tipo, posições sorteadas sem repetição entre os pontos.
+	# Itens: quantidades fixas por tipo, âncoras sorteadas sem repetição entre os pontos.
 	items.clear()
 	item_spawn.clear()
-	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 2, "cutter": 2, "bottle": int(map.get("bottle_count", 8))})
+	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 2, "cutter": 2, "bottle": 6})
 	for type in ["key", "crowbar", "cutter", "bottle"]:
-		if not item_points.has(type):
+		if not item_anchors.has(type):
 			continue
-		var pts: Array = (item_points[type] as Array).duplicate()
-		for i in range(pts.size() - 1, 0, -1):
+		var anchors: Array = (item_anchors[type] as Array).duplicate()
+		for i in range(anchors.size() - 1, 0, -1):
 			var j := rng.randi() % (i + 1)
-			var tmp = pts[i]
-			pts[i] = pts[j]
-			pts[j] = tmp
-		var n: int = min(int(counts.get(type, 0)), pts.size())
+			var tmp = anchors[i]
+			anchors[i] = anchors[j]
+			anchors[j] = tmp
+		var n: int = min(int(counts.get(type, 0)), anchors.size())
 		for i in n:
-			items.append({"id": "%s_%d" % [type, i], "type": type, "pos": pts[i], "available": true})
+			items.append({"id": "%s_%d" % [type, i], "type": type, "pos": anchors[i]["pos"], "available": true})
 		if n > 0:
-			item_spawn[type] = pts[0]
+			item_spawn[type] = anchors[0]["pos"]
 
 	# Jogadores
 	players.clear()
@@ -483,7 +493,7 @@ func _toast(pid: int, text: String) -> void:
 
 func _spawn_ground_item(type: String, pos: Vector3) -> Dictionary:
 	drop_seq += 1
-	var it := {"id": "drop_%d" % drop_seq, "type": type, "pos": pos, "available": true}
+	var it := {"id": "drop_%d" % drop_seq, "type": type, "pos": Vector3(pos.x, 0.0, pos.z), "available": true}
 	items.append(it)
 	return it
 
@@ -838,18 +848,19 @@ func _release_player(p: Dictionary) -> void:
 	events.append({"type": "auto_released", "pid": p["id"]})
 	_toast(int(p["id"]), "Libertação automática: você perdeu os itens e está lento por %ds." % int(CFG.DETAIN_SLOW_TIME))
 
-## Ponto seguro para soltar o detido: um waypoint da rua longe do vigia.
+## Ponto seguro para soltar o detido: o waypoint mais longe do vigia,
+## preferindo os que estão fora da linha de visão dele.
 func _release_point() -> Vector3:
-	var candidates: Array = ["r_bs1", "r_w2", "r_e1", "r_e2"]
 	var best: Vector3 = detain_pos + Vector3(0.0, 0.0, -6.0)
-	var best_d := -1.0
-	for wid in candidates:
-		if not waypoints.has(wid):
-			continue
+	var best_score := -INF
+	var geye := Vector3(guard["pos"].x, CFG.GUARD_EYE_HEIGHT, guard["pos"].z)
+	for wid in waypoints.keys():
 		var wp: Vector3 = waypoints[wid]
 		var d: float = Geom.dxz(wp, guard["pos"])
-		if d > best_d:
-			best_d = d
+		var hidden: bool = not Geom.los_clear(geye, Vector3(wp.x, 1.1, wp.z), blocking_by_pid.get(-1, blocking))
+		var score: float = d + (8.0 if hidden else 0.0)
+		if score > best_score:
+			best_score = score
 			best = wp
 	return best
 
@@ -1176,7 +1187,7 @@ func build_snapshot() -> Dictionary:
 	var its: Array = []
 	for it in items:
 		if it["available"]:
-			its.append({"id": it["id"], "type": it["type"], "x": it["pos"].x, "z": it["pos"].z})
+			its.append({"id": it["id"], "type": it["type"], "x": it["pos"].x, "y": float(it["pos"].y), "z": it["pos"].z})
 	var bs: Array = []
 	for b in bottles:
 		bs.append({"x": b["pos"].x, "y": b["pos"].y, "z": b["pos"].z})

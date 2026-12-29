@@ -504,17 +504,23 @@ func _wait_point(center: Vector3, desired: float, guard_pos: Vector3, use_guard:
 			best = wp
 	return best
 
+## Ponto de aproximação de uma porta: o waypoint mais próximo dela (qualquer mapa).
 func _door_approach(door_id: String) -> Vector3:
-	var names := {
-		"portao_principal": "ext_a", "portao_servico": "p_esc",
-		"cerca_patio": "p_cerca", "bueiro_viela": "v_esc",
-	}
-	if names.has(door_id) and sim.waypoints.has(names[door_id]):
-		return sim.waypoints[names[door_id]]
-	if sim.door_by_id.has(door_id):
-		var d: Dictionary = sim.door_by_id[door_id]
-		return Vector3(d["x"], 0.0, d["z"])
-	return sim.waypoints["r_gr"]
+	if not sim.door_by_id.has(door_id):
+		if not sim.waypoints.is_empty():
+			return sim.waypoints[sim.waypoints.keys()[0]]
+		return Vector3.ZERO
+	var d: Dictionary = sim.door_by_id[door_id]
+	var dpos := Vector3(d["x"], 0.0, d["z"])
+	var best := dpos
+	var best_dist := INF
+	for wid in sim.waypoints.keys():
+		var wp: Vector3 = sim.waypoints[wid]
+		var dist := Geom.dxz(wp, dpos)
+		if dist < best_dist:
+			best_dist = dist
+			best = wp
+	return best
 
 # ---------------------------------------------------------------------------
 # Execução (movimento e interações)

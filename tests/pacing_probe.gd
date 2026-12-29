@@ -1,11 +1,13 @@
 extends SceneTree
 ## Sonda de ritmo: roda partidas só com bots (4 bots, sem humano) e mede a duração
 ## até a primeira extração, alarmes, capturas, ferramentas pegas e velocidade média.
-## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd>]
+## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd> [mapa]]
+## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
 ## Falha (exit 1) se a mediana sair de [150, 300] s ou se alguma partida acabar < 90 s.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 
 const DT := 1.0 / 30.0
@@ -18,17 +20,25 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var first_seed := 1
 	var seed_count := 30
-	if args.size() >= 1:
-		first_seed = int(args[0])
-	if args.size() >= 2:
-		seed_count = int(args[1])
+	var map_id := MapRegistry.DEFAULT_MAP
+	var nums: Array = []
+	for a in args:
+		var s := str(a)
+		if s == "escola" or s == "bairro":
+			map_id = s
+		else:
+			nums.append(int(s))
+	if nums.size() >= 1:
+		first_seed = int(nums[0])
+	if nums.size() >= 2:
+		seed_count = int(nums[1])
 
 	var rows: Array = []
 	for i in seed_count:
-		rows.append(_run_seed(first_seed + i))
+		rows.append(_run_seed(first_seed + i, map_id))
 
 	print("")
-	print("=== RITMO: %d seeds, 4 bots, sem humano ===" % seed_count)
+	print("=== RITMO: %d seeds, 4 bots, sem humano, mapa=%s ===" % [seed_count, map_id])
 	print("seed | duracao | motivo      | alarmes | capturas | ferramentas | vel_bots")
 	for r in rows:
 		print("%4d | %6.1fs | %-11s | %7d | %8d | %11d | %.2f m/s" % [
@@ -89,9 +99,9 @@ func _percentile(sorted: Array, q: float) -> float:
 	var frac: float = pos - float(lo)
 	return float(sorted[lo]) * (1.0 - frac) + float(sorted[hi]) * frac
 
-func _run_seed(seed_v: int) -> Dictionary:
+func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Dictionary:
 	var sim = MatchSim.new()
-	sim.setup(seed_v, ["Bot 1", "Bot 2", "Bot 3", "Bot 4"], [])
+	sim.setup(seed_v, ["Bot 1", "Bot 2", "Bot 3", "Bot 4"], [], map_id)
 	var max_ticks := int(CFG.MATCH_TIME / DT) + 10
 	var prev_pos: Array = []
 	for p in sim.players:
