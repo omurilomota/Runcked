@@ -15,6 +15,12 @@ const BotAI = preload("res://scripts/ai/bot_ai.gd")
 const MAP_LIMIT_X := 32.0
 const MAP_LIMIT_Z := 28.0
 
+## Alcance de pegar item: perto vale sempre; mais longe só mirando nele.
+const PICK_NEAR := 1.9
+const PICK_FAR := 3.0
+const PICK_CONE_DOT := 0.86
+const PICK_AIM_BONUS := 1.4
+
 # --- Estado da partida ---
 var map: Dictionary = {}
 var static_boxes: Array = []
@@ -391,7 +397,7 @@ func cmd_interact(pid: int) -> void:
 	if p["hidden"] >= 0:
 		_leave_hideout(p)
 		return
-	var it: Variant = _nearest_item(p["pos"], 1.9)
+	var it: Variant = _nearest_item(p["pos"], p["yaw"])
 	if it != null:
 		_pickup(p, it)
 		return
@@ -481,15 +487,32 @@ func _spawn_ground_item(type: String, pos: Vector3) -> Dictionary:
 	items.append(it)
 	return it
 
-func _nearest_item(pos: Vector3, max_dist: float) -> Variant:
+## Pontuação de um item como candidato a pegar a partir de pos/yaw.
+## Devolve INF quando fora de alcance (longe demais ou fora do cone de mira).
+static func item_pick_score(pos: Vector3, yaw: float, ix: float, iz: float) -> float:
+	var d := Geom.dxz2(pos.x, pos.z, ix, iz)
+	if d > PICK_FAR:
+		return INF
+	if d <= PICK_NEAR:
+		return d
+	var fwd := Geom.dir_from_yaw(yaw)
+	var dx := ix - pos.x
+	var dz := iz - pos.z
+	var l := sqrt(dx * dx + dz * dz)
+	if l <= 0.001 or (fwd.x * dx + fwd.z * dz) / l < PICK_CONE_DOT:
+		return INF
+	return d - PICK_AIM_BONUS
+
+func _nearest_item(pos: Vector3, yaw: float) -> Variant:
 	var best = null
-	var best_d := max_dist
+	var best_s := INF
 	for it in items:
 		if not it["available"]:
 			continue
-		var d := Geom.dxz(pos, it["pos"])
-		if d <= best_d:
-			best_d = d
+		var ip: Vector3 = it["pos"]
+		var s := item_pick_score(pos, yaw, ip.x, ip.z)
+		if s < best_s:
+			best_s = s
 			best = it
 	return best
 

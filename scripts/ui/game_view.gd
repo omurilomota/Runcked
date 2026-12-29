@@ -14,6 +14,7 @@ const GameHud = preload("res://scripts/ui/hud.gd")
 const Ui = preload("res://scripts/ui/ui_theme.gd")
 const CharacterRig = preload("res://scripts/world/character_rig.gd")
 const ViewmodelScript = preload("res://scripts/firstperson/viewmodel.gd")
+const MatchSim = preload("res://scripts/core/match_sim.gd")
 
 const ROUTE_DOOR_IDS := ["portao_principal", "portao_servico", "cerca_patio", "bueiro_viela"]
 const ROUTE_BASE_COLORS := {
@@ -22,6 +23,13 @@ const ROUTE_BASE_COLORS := {
 	"cerca_patio": Color(0.90, 0.34, 0.14),
 	"bueiro_viela": Color(0.66, 0.44, 0.22),
 }
+const ITEM_STYLE := {
+	"key": {"color": Color(1.0, 0.78, 0.25), "scale": 1.5, "ring": 0.34},
+	"crowbar": {"color": Color(1.0, 0.42, 0.16), "scale": 1.25, "ring": 0.48},
+	"cutter": {"color": Color(1.0, 0.30, 0.08), "scale": 1.3, "ring": 0.4},
+	"bottle": {"color": Color(0.35, 0.9, 0.5), "scale": 1.15, "ring": 0.3},
+}
+static var _halo_tex: GradientTexture2D = null
 
 var session = null
 var is_online := false
@@ -303,7 +311,14 @@ func _build_actors() -> void:
 
 func _make_item_node(type: String) -> Node3D:
 	var node := Node3D.new()
+	node.set_meta("type", type)
+	var st: Dictionary = ITEM_STYLE.get(type, ITEM_STYLE["bottle"])
+	var col: Color = st["color"]
 	var mat: Material = item_mats.get(type, item_mats["bottle"])
+	var body := Node3D.new()
+	body.name = "Body"
+	body.scale = Vector3.ONE * float(st["scale"])
+	node.add_child(body)
 	if type == "crowbar":
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
@@ -311,7 +326,7 @@ func _make_item_node(type: String) -> Node3D:
 		mi.mesh = bm
 		mi.material_override = mat
 		mi.rotation.z = 0.25
-		node.add_child(mi)
+		body.add_child(mi)
 		var hook := MeshInstance3D.new()
 		var hb := BoxMesh.new()
 		hb.size = Vector3(0.08, 0.07, 0.28)
@@ -319,16 +334,15 @@ func _make_item_node(type: String) -> Node3D:
 		hook.material_override = mat
 		hook.position = Vector3(0.33, 0.09, 0.0)
 		hook.rotation.z = 0.25
-		node.add_child(hook)
+		body.add_child(hook)
 	elif type == "cutter":
-		# Alicate pequeno: haste diagonal laranja/vermelha com duas mandíbulas metálicas.
-		var body := MeshInstance3D.new()
+		var body_mi := MeshInstance3D.new()
 		var bb := BoxMesh.new()
 		bb.size = Vector3(0.42, 0.06, 0.09)
-		body.mesh = bb
-		body.material_override = mat
-		body.rotation.z = 0.55
-		node.add_child(body)
+		body_mi.mesh = bb
+		body_mi.material_override = mat
+		body_mi.rotation.z = 0.55
+		body.add_child(body_mi)
 		var edge_mat: Material = item_mats.get("cutter_edge", mat)
 		for side in [-1.0, 1.0]:
 			var jaw := MeshInstance3D.new()
@@ -338,28 +352,28 @@ func _make_item_node(type: String) -> Node3D:
 			jaw.material_override = edge_mat
 			jaw.position = Vector3(0.17, 0.12 * side, 0.0)
 			jaw.rotation.z = 0.55 + 0.55 * side
-			node.add_child(jaw)
+			body.add_child(jaw)
 	elif type == "key":
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
 		bm2.size = Vector3(0.26, 0.06, 0.1)
 		mi2.mesh = bm2
 		mi2.material_override = mat
-		node.add_child(mi2)
+		body.add_child(mi2)
 		var tooth := MeshInstance3D.new()
 		var tb := BoxMesh.new()
 		tb.size = Vector3(0.06, 0.06, 0.2)
 		tooth.mesh = tb
 		tooth.material_override = mat
 		tooth.position = Vector3(0.11, 0.0, 0.1)
-		node.add_child(tooth)
+		body.add_child(tooth)
 		var ring := MeshInstance3D.new()
 		var rb := BoxMesh.new()
 		rb.size = Vector3(0.12, 0.06, 0.12)
 		ring.mesh = rb
 		ring.material_override = mat
 		ring.position = Vector3(-0.13, 0.0, 0.0)
-		node.add_child(ring)
+		body.add_child(ring)
 	else:
 		var mi3 := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -369,7 +383,59 @@ func _make_item_node(type: String) -> Node3D:
 		cm.radial_segments = 8
 		mi3.mesh = cm
 		mi3.material_override = mat
-		node.add_child(mi3)
+		body.add_child(mi3)
+	# Anel emissivo no chão, na cor do tipo do item.
+	var r := float(st["ring"])
+	var ring_mi := MeshInstance3D.new()
+	ring_mi.name = "Ring"
+	var tm := TorusMesh.new()
+	tm.inner_radius = r - 0.035
+	tm.outer_radius = r
+	tm.rings = 28
+	tm.ring_segments = 6
+	ring_mi.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color(col.r, col.g, col.b, 0.5)
+	rm.emission_enabled = true
+	rm.emission = col
+	rm.emission_energy_multiplier = 0.55
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mi.material_override = rm
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(ring_mi)
+	# Halo aditivo suave ao redor do item.
+	var halo := MeshInstance3D.new()
+	halo.name = "Halo"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.95, 0.95)
+	halo.mesh = qm
+	var hm := StandardMaterial3D.new()
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hm.billboard_keep_scale = true
+	hm.albedo_texture = _halo_texture()
+	hm.albedo_color = Color(col.r, col.g, col.b, 0.5)
+	hm.disable_receive_shadows = true
+	halo.material_override = hm
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(halo)
+	# Etiqueta com o nome, visível quando o jogador está perto ou mirando.
+	var tag := Label3D.new()
+	tag.name = "Tag"
+	tag.text = str(CFG.ITEM_NAMES.get(type, type)).to_upper()
+	tag.font = Ui.D.font_bold()
+	tag.font_size = 40
+	tag.pixel_size = 0.0042
+	tag.outline_size = 10
+	tag.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
+	tag.modulate = col.lightened(0.22)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position = Vector3(0.0, 0.95, 0.0)
+	tag.visible = false
+	node.add_child(tag)
 	return node
 
 # ---------------------------------------------------------------------------
@@ -833,7 +899,14 @@ func _update_visuals(delta: float) -> void:
 		m.emission_energy_multiplier = (0.75 + 0.3 * sin(t * 4.0)) if open else 0.22
 		var lbl: Label3D = zn["label"]
 		lbl.modulate = Color(zcol.r, zcol.g, zcol.b, 0.95) if open else Color(1.0, 0.6, 0.55, 0.55)
-	# Itens no chão
+	# Itens no chão: destaque no que está mirando, anel/halo e etiqueta de nome.
+	var it_lp := _local_player()
+	var it_cand := ""
+	if not it_lp.is_empty() and it_lp["mode"] == "free" and not bool(it_lp["hid"]) and not bool(it_lp["stun"]):
+		var it_pick := _pick_item(it_lp)
+		if not it_pick.is_empty():
+			it_cand = str(it_pick["id"])
+	var it_pos := Vector3(float(it_lp.get("x", 0.0)), 0.0, float(it_lp.get("z", 0.0)))
 	var seen := {}
 	for it in snap.get("items", []):
 		var iid: String = str(it["id"])
@@ -843,8 +916,14 @@ func _update_visuals(delta: float) -> void:
 			node = _make_item_node(str(it["type"]))
 			world["root"].add_child(node)
 			item_nodes[iid] = node
-		node.position = Vector3(float(it["x"]), 0.55 + 0.07 * sin(t * 2.3 + float(it["x"]) * 0.7), float(it["z"]))
-		node.rotation.y = t * 1.4
+		var ix := float(it["x"])
+		var iz := float(it["z"])
+		var active := iid == it_cand
+		var dl := Geom.dxz2(it_pos.x, it_pos.z, ix, iz) if not it_lp.is_empty() else 99.0
+		var bob := 0.6 + 0.1 * sin(t * (5.2 if active else 2.3) + ix * 0.7 + iz * 0.4)
+		node.position = Vector3(ix, bob, iz)
+		node.rotation.y = t * (2.0 if active else 1.1)
+		_style_item_node(node, active, t, dl)
 	for iid in item_nodes.keys():
 		if not seen.has(iid):
 			item_nodes[iid].queue_free()
@@ -1192,15 +1271,9 @@ func _compute_prompt(me: Dictionary) -> String:
 			if zclaim < 0:
 				return "ROTA FECHADA — destranque o portão com o item certo"
 			break
-	# Item mais próximo
-	var best_item = null
-	var best_d := 1.9
-	for it in snap.get("items", []):
-		var di := Geom.dxz2(pos.x, pos.z, float(it["x"]), float(it["z"]))
-		if di <= best_d:
-			best_d = di
-			best_item = it
-	if best_item != null:
+	# Item mais próximo (ou o que está mirando, até 3 m)
+	var best_item := _pick_item(me)
+	if not best_item.is_empty():
 		return "E  Pegar %s" % str(CFG.ITEM_NAMES.get(best_item["type"], best_item["type"]))
 	# Porta mais próxima
 	var best_door := ""
@@ -1229,6 +1302,53 @@ func _compute_prompt(me: Dictionary) -> String:
 	if best_h != "":
 		return "E  Esconder  (%s)" % str(hideout_defs[best_h]["name"])
 	return ""
+
+func _pick_item(me: Dictionary) -> Dictionary:
+	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
+	var me_yaw := float(me.get("yaw", 0.0))
+	var best: Dictionary = {}
+	var best_s := INF
+	for it in snap.get("items", []):
+		var sc := MatchSim.item_pick_score(pos, me_yaw, float(it["x"]), float(it["z"]))
+		if sc < best_s:
+			best_s = sc
+			best = it
+	return best
+
+func _style_item_node(node: Node3D, active: bool, t: float, dist: float) -> void:
+	var ring := node.get_node_or_null("Ring") as MeshInstance3D
+	if ring != null:
+		# O anel fica sempre colado no piso, independente do balanço do item.
+		ring.position.y = -node.position.y + 0.025
+		var rm := ring.material_override as StandardMaterial3D
+		if rm != null:
+			var base := rm.albedo_color
+			rm.albedo_color = Color(base.r, base.g, base.b, (0.78 + 0.18 * sin(t * 6.0)) if active else 0.42)
+			rm.emission_energy_multiplier = 2.4 if active else 0.55
+		ring.scale = Vector3.ONE * ((1.0 + 0.12 * sin(t * 6.0)) if active else 1.0)
+	var halo := node.get_node_or_null("Halo") as MeshInstance3D
+	if halo != null:
+		halo.visible = active or dist < 6.0
+		halo.scale = Vector3.ONE * ((0.9 + 0.12 * sin(t * 5.0)) if active else 0.62)
+	var tag := node.get_node_or_null("Tag") as Label3D
+	if tag != null:
+		tag.visible = active or dist < 4.6
+
+static func _halo_texture() -> Texture2D:
+	if _halo_tex != null:
+		return _halo_tex
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.42), Color(1, 1, 1, 0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 64
+	gt.height = 64
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	_halo_tex = gt
+	return _halo_tex
 
 func _door_prompt(door_id: String) -> String:
 	var def: Dictionary = door_defs[door_id]
