@@ -2,16 +2,19 @@
 
 Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.3.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.4.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
 - **Objetivo**: ser o primeiro fugitivo a completar a extração. Se o tempo acabar sem ninguém escapar, o vigia vence.
 - **Cada um por si**: 4 fugitivos (cada um com sua cor) e 1 **vigia**, que é uma ameaça neutra — prende qualquer um que vir ou ouvir.
-- **Duas rotas de fuga**:
-  - **Rota A — Portão Principal** (oeste da rua): destrancado com a **Chave do Portão**; a extração é rápida, mas dispara o alarme e atrai o vigia.
-  - **Rota B — Portão de Serviço** (canto nordeste, atrás do pátio): aberto com o **Pé de Cabra**; não precisa de chave nem dispara alarme, mas a extração é mais demorada.
-- **Itens**: Pé de Cabra (abre passagens emperradas e atordoa o vigia ou outro fugitivo), Garrafa (arremessável; quebra fazendo barulho e atrai o vigia) e Chave do Portão. Os pontos de surgimento variam entre partidas.
+- **Quatro rotas de fuga — e a rota é sua**:
+  - **A · Portão Principal** (oeste da rua) — **Chave do Portão**
+  - **B · Portão de Serviço** (canto nordeste, atrás do pátio) — **Pé de Cabra**
+  - **C · Cerca do Pátio** (leste do pátio) — **Alicate de Corte**
+  - **D · Bueiro da Viela Sul** (muro sul) — **Pé de Cabra**
+- **Reivindicar**: ao destrancar/forçar/cortar uma rota, ela passa a ser **sua**. Só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…"). A rota fica aberta por **25 s**, o alarme leva o vigia até lá e a extração exige **4 s** na zona sob perseguição. Se fechar, você reabre sem gastar outro item (cooldown de 5 s). Primeira extração vence.
+- **Itens**: Pé de Cabra, Alicate de Corte, Chave do Portão e Garrafa (arremessável; quebra fazendo barulho e atrai o vigia). Há ferramentas suficientes para os quatro jogadores; os pontos de surgimento variam entre partidas. O vigia prender derruba seus itens no chão.
 - **Barulho importa**: correr, abrir/forçar portas, garrafas e o alarme atraem o vigia. Agachar é quase silencioso e mais difícil de ver.
 - **Esconderijos**: armários e caixas permitem quebrar a linha de visão (E para entrar/sair).
 - **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (perde os itens e fica mais lento por um tempo). Não há resgate entre rivais.
@@ -57,6 +60,9 @@ godot --headless --path . --script res://tests/trace_match.gd -- 42
 
 # multiplayer: sobe um servidor dedicado local e conecta 2 clientes
 godot --headless --path . --script res://tests/net_autotest.gd
+
+# áudio: valida biblioteca de sons, buses e mixagem
+godot --headless --path . --script res://tests/audio_autotest.gd
 ```
 
 ## Arquitetura
@@ -96,7 +102,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.3.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.4.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
@@ -107,6 +113,8 @@ A release **v0.3.0** anexa o zip da build Web, o binário Linux do servidor e o 
 ## Design e assets
 
 - Identidade visual **Perímetro Noturno** (tokens em `scripts/ui/design.gd`): paleta azul-noite/âmbar, tipografia Chakra Petch, keycaps, chips e scanlines; HUD, menus, viewmodel em primeira pessoa e personagens procedurais próprios.
+- Ambiente 3.0: fachadas detalhadas por prédio (kit em `scripts/world/facade_kit.gd`), props com MultiMesh, texturas PBR CC0 do ambientCG, céu estrelado e iluminação noturna.
+- Áudio 3.0: efeitos gravados CC0 (Kenney, OpenGameArt, Freesound) em `assets/audio/sfx/`, mixagem em buses com limiter/reverb e síntese apenas como fallback. Créditos em `CREDITS.md`.
 
 - Cenário, personagens, animações, UI, ícones e efeitos sonoros foram criados em código no próprio projeto (procedurais). Poucos assets externos (fonte OFL e faixas de áudio CC0) estão listados em [`CREDITS.md`](CREDITS.md), mantendo o design original.
 

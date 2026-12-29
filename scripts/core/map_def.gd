@@ -15,8 +15,8 @@ static func build() -> Dictionary:
 	var boxes: Array = []
 
 	# ---------------- Muros externos ----------------
-	_wall_x(boxes, 28.3, -32.6, 32.6) # sul
-	_wall_z(boxes, 32.3, -28.6, 28.6) # leste
+	_wall_x(boxes, 28.3, -32.6, 32.6, [[-17.2, -14.4]]) # sul (vão do Bueiro da Viela Sul)
+	_wall_z(boxes, 32.3, -28.6, 28.6, [[-23.2, -20.4]]) # leste (vão da Cerca do Pátio)
 	_wall_z(boxes, -32.3, -28.6, 28.6, [[-2.0, 2.0]]) # oeste (vão do Portão Principal)
 	_wall_x(boxes, -28.3, -32.6, 32.6, [[21.5, 24.5]]) # norte (vão do Portão de Serviço)
 
@@ -54,7 +54,8 @@ static func build() -> Dictionary:
 
 	# ---------------- Blocos fechados ao sudeste e ao sul ----------------
 	_box(boxes, 12.0, 32.6, 5.0, 28.6, BUILDING_H, "building") # leste do Beco S2 / sul-leste
-	_box(boxes, -32.6, 12.0, 24.0, 28.6, BUILDING_H, "building") # atrás da viela sul
+	_box(boxes, -32.6, -17.2, 24.0, 28.6, BUILDING_H, "building") # atrás da viela sul (oeste do Bueiro)
+	_box(boxes, -14.4, 12.0, 24.0, 28.6, BUILDING_H, "building") # atrás da viela sul (leste do Bueiro)
 
 	# ---------------- Guarita / posto do vigia ----------------
 	_box(boxes, -5.6, -2.8, 3.0, 5.0, THIN_WALL_H, "booth", 2.6)
@@ -62,6 +63,8 @@ static func build() -> Dictionary:
 	var doors: Array = [
 		{"id": "portao_principal", "name": "Portão Principal", "x": -32.3, "z": 0.0, "w": 4.0, "h": GATE_H, "axis": "z", "type": "key"},
 		{"id": "portao_servico", "name": "Portão de Serviço", "x": 23.0, "z": -28.3, "w": 3.0, "h": GATE_H, "axis": "x", "type": "crowbar"},
+		{"id": "cerca_patio", "name": "Cerca do Pátio", "x": 32.3, "z": -21.8, "w": 2.8, "h": GATE_H, "axis": "z", "type": "cutter"},
+		{"id": "bueiro_viela", "name": "Bueiro da Viela Sul", "x": -15.8, "z": 28.3, "w": 2.8, "h": GATE_H, "axis": "x", "type": "crowbar"},
 		{"id": "oficina_frente", "name": "Porta da Oficina", "x": -21.2, "z": -5.2, "w": 1.6, "h": DOOR_H, "axis": "x", "type": "normal"},
 		{"id": "oficina_fundos", "name": "Porta dos Fundos da Oficina", "x": -11.8, "z": -16.2, "w": 1.6, "h": DOOR_H, "axis": "z", "type": "crowbar"},
 		{"id": "residencia_frente", "name": "Porta da Residência", "x": -0.2, "z": -5.2, "w": 1.6, "h": DOOR_H, "axis": "x", "type": "crowbar"},
@@ -103,11 +106,14 @@ static func build() -> Dictionary:
 		{"id": "garagem", "name": "Garagem", "x0": -7.6, "x1": 7.6, "z0": 5.4, "z1": 20.0, "color": Color(0.24, 0.25, 0.27)},
 		{"id": "beco_s2", "name": "Beco da Garagem", "x0": 8.0, "x1": 12.0, "z0": 5.0, "z1": 24.0, "color": Color(0.22, 0.23, 0.27)},
 		{"id": "viela", "name": "Viela Sul", "x0": -32.0, "x1": 12.0, "z0": 20.4, "z1": 24.0, "color": Color(0.21, 0.22, 0.25)},
+		{"id": "bueiro", "name": "Passagem do Bueiro", "x0": -17.2, "x1": -14.4, "z0": 24.0, "z1": 28.3, "color": Color(0.18, 0.19, 0.22)},
 	]
 
 	var extraction: Array = [
 		{"id": "A", "name": "Portão Principal", "x0": -31.6, "x1": -29.6, "z0": -1.6, "z1": 1.6, "door": "portao_principal"},
 		{"id": "B", "name": "Portão de Serviço", "x0": 21.9, "x1": 24.1, "z0": -27.8, "z1": -25.4, "door": "portao_servico"},
+		{"id": "C", "name": "Cerca do Pátio", "x0": 30.7, "x1": 32.1, "z0": -23.0, "z1": -20.6, "door": "cerca_patio"},
+		{"id": "D", "name": "Bueiro da Viela Sul", "x0": -17.0, "x1": -14.6, "z0": 26.7, "z1": 28.1, "door": "bueiro_viela"},
 	]
 
 	var item_points: Dictionary = {
@@ -119,12 +125,17 @@ static func build() -> Dictionary:
 			Vector3(-4.0, 0, -16.5), Vector3(5.0, 0, -18.0), Vector3(4.0, 0, 14.5),
 			Vector3(28.0, 0, -22.0), Vector3(-3.0, 0, -25.5), Vector3(25.0, 0, -12.0),
 		],
+		"cutter": [
+			Vector3(-25.0, 0, -12.5), Vector3(-16.0, 0, -10.5), Vector3(-5.5, 0, 15.0),
+		],
 		"bottle": [
 			Vector3(-18.0, 0, -19.0), Vector3(-18.0, 0, 14.0), Vector3(4.0, 0, 14.5), Vector3(28.0, 0, -22.0),
 			Vector3(-9.5, 0, -20.0), Vector3(-10.0, 0, 13.5), Vector3(10.0, 0, 13.5), Vector3(-18.0, 0, 22.0),
 		],
 	}
-	var bottle_count := 6
+	# Quantos itens de cada tipo são espalhados pelo mapa a cada partida.
+	var item_counts: Dictionary = {"key": 2, "crowbar": 3, "cutter": 2, "bottle": 8}
+	var bottle_count := 8
 
 	# ---------------- Waypoints de navegação ----------------
 	var wp_raw: Array = [
@@ -156,7 +167,9 @@ static func build() -> Dictionary:
 		["bn_2", -9.3, -25.5], ["cf_1", -3.0, -25.5], ["cf_2", 2.8, -25.5], ["cf_3", 10.5, -25.6],
 		# Pátio
 		["p_in", 18.5, -8.0], ["p_a", 25.0, -12.0], ["p_b", 14.5, -25.6], ["p_esc", 23.0, -26.3],
-		["p_h", 29.3, -9.5], ["p_bt", 28.0, -22.0],
+		["p_h", 29.3, -9.5], ["p_bt", 28.0, -22.0], ["p_cerca", 30.9, -21.8],
+		# Passagem do Bueiro (viela sul -> muro sul)
+		["v_mouth", -15.8, 22.6], ["v_cor", -15.8, 25.2], ["v_esc", -15.8, 27.3],
 	]
 	var waypoints: Dictionary = {}
 	for w in wp_raw:
@@ -196,7 +209,10 @@ static func build() -> Dictionary:
 		["bn_2", "cf_1"], ["cf_1", "cf_2"], ["cf_2", "cf_3"], ["cf_3", "p_b", "patio_fundos"],
 		# Pátio
 		["r_e3", "p_in"], ["p_in", "p_a"], ["p_a", "p_b"], ["p_a", "p_esc"], ["p_a", "p_h"],
-		["p_b", "p_esc"], ["p_a", "p_bt"], ["p_bt", "p_esc"],
+		["p_b", "p_esc"], ["p_a", "p_bt"], ["p_bt", "p_esc"], ["p_b", "p_bt"],
+		["p_a", "p_cerca"], ["p_bt", "p_cerca"], ["p_esc", "p_cerca"],
+		# Passagem do Bueiro
+		["v_a", "v_mouth"], ["v_gr", "v_mouth"], ["v_mouth", "v_cor"], ["v_cor", "v_esc"],
 	]
 	var edges: Array = []
 	for e in edge_raw:
@@ -207,9 +223,9 @@ static func build() -> Dictionary:
 
 	var patrol_routes: Array = [
 		["r_w3", "r_res", "r_gr", "r_e1", "r_bs2", "r_e2", "r_e3", "p_in", "p_a", "p_esc", "p_b",
-			"cf_3", "cf_2", "cf_1", "bn_2", "bn_1", "bn_0", "r_bs1", "r_w3"],
-		["r_w3", "r_res", "r_gr", "r_e1", "r_bs2", "bs2_1", "bs2_2", "bs2_3", "v_gr", "bs1_3",
-			"bs1_2", "bs1_1", "r_bs1", "r_w3"],
+			"p_bt", "p_cerca", "p_bt", "p_b", "cf_3", "cf_2", "cf_1", "bn_2", "bn_1", "bn_0", "r_bs1", "r_w3"],
+		["r_w3", "r_res", "r_gr", "r_e1", "r_bs2", "bs2_1", "bs2_2", "bs2_3", "v_gr", "v_mouth",
+			"v_cor", "v_esc", "v_cor", "v_mouth", "v_a", "bs1_3", "bs1_2", "bs1_1", "r_bs1", "r_w3"],
 	]
 
 	return {
@@ -220,6 +236,7 @@ static func build() -> Dictionary:
 		"areas": areas,
 		"extraction": extraction,
 		"item_points": item_points,
+		"item_counts": item_counts,
 		"bottle_count": bottle_count,
 		"waypoints": waypoints,
 		"edges": edges,

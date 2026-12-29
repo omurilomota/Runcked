@@ -407,3 +407,52 @@ class SegmentBar extends Control:
 				col.a = clampf(col.a * (0.88 + pulse * 0.12), 0.0, 1.0)
 				_sb_seg.bg_color = col
 				draw_style_box(_sb_seg, Rect2(x, inner.position.y, maxf(seg_w * f, 2.0), inner.size.y))
+
+# ---------------------------------------------------------------------------
+# Anel de extração (ao redor da mira)
+# ---------------------------------------------------------------------------
+
+class ExtractRing extends Control:
+	var value := 0.0
+	var shown := 0.0
+	var color := D.AMBER
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(92, 92)
+		size = Vector2(92, 92)
+
+	func set_value(v: float, c: Color) -> void:
+		value = clampf(v, 0.0, 1.0)
+		color = c
+		if shown <= 0.001 and value > 0.0:
+			shown = value * 0.5
+
+	func _process(delta: float) -> void:
+		shown = lerpf(shown, value, 1.0 - exp(-delta * 12.0))
+		if absf(shown - value) < 0.001:
+			shown = value
+		queue_redraw()
+
+	func _draw() -> void:
+		var ctr: Vector2 = size * 0.5
+		var r := 34.0
+		# fundo escuro para leitura sobre o cenário
+		draw_arc(ctr, r, 0.0, TAU, 64, Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), 8.0, true)
+		draw_arc(ctr, r, 0.0, TAU, 64, Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.9), 2.0, true)
+		# trilho pontilhado (12 marcas)
+		for i in 12:
+			var a := TAU * float(i) / 12.0 - PI * 0.5
+			var p1: Vector2 = ctr + Vector2(cos(a), sin(a)) * (r + 7.0)
+			var p2: Vector2 = ctr + Vector2(cos(a), sin(a)) * (r + 10.5)
+			draw_line(p1, p2, Color(D.MUTED.r, D.MUTED.g, D.MUTED.b, 0.55), 1.6, true)
+		# arco de progresso (horário, a partir do topo)
+		if shown > 0.002:
+			var start := -PI * 0.5
+			var end := start + TAU * shown
+			draw_arc(ctr, r, start, end, 64, Color(color.r, color.g, color.b, 0.35), 8.0, true)
+			draw_arc(ctr, r, start, end, 64, color, 4.6, true)
+			var tip: Vector2 = ctr + Vector2(cos(end), sin(end)) * r
+			draw_circle(tip, 4.8, D.INK_DEEP)
+			draw_circle(tip, 3.1, D.AMBER_GLOW)
+

@@ -51,7 +51,12 @@ var _chips_sig := ""
 # Extração
 var _extract_wrap: CenterContainer
 var _extract_pct: Label
-var _extract_bar
+var _extract_ring
+
+# --- Rotas de fuga (Cerco) ---
+var _routes_panel: PanelContainer
+var _route_rows: Array = []
+var _route_flash: Dictionary = {}
 
 # Inventário e fôlego
 var _inv_bar: HBoxContainer
@@ -176,6 +181,7 @@ func _build() -> void:
 
 	_build_net()
 	_build_top()
+	_build_routes()
 	_build_reticle()
 	_build_prompt()
 	_build_chips()
@@ -401,39 +407,261 @@ func _build_chips() -> void:
 	_chips_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_chips_wrap.add_child(_chips_box)
 
+func _build_routes() -> void:
+	_routes_panel = PanelContainer.new()
+	_routes_panel.anchor_left = 0.0
+	_routes_panel.anchor_right = 0.0
+	_routes_panel.anchor_top = 0.0
+	_routes_panel.anchor_bottom = 0.0
+	_routes_panel.offset_left = 14
+	_routes_panel.offset_right = 282
+	_routes_panel.offset_top = 46
+	_routes_panel.offset_bottom = 46
+	_routes_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.9), 6, 10, Color(0, 0, 0, 0.35), 10)
+	sb.content_margin_left = 9
+	sb.content_margin_right = 9
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 8
+	_routes_panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sec := W.section("ROTAS DE FUGA")
+	sec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sec)
+	var sub := D.label("JANELA %ds" % int(CFG.GATE_WINDOW), D.FS_TINY, D.FAINT)
+	head.add_child(sub)
+	v.add_child(head)
+	v.add_child(D.divider(Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.7)))
+	for _i in 4:
+		var row := _make_route_row()
+		v.add_child(row["panel"])
+		_route_rows.append(row)
+	_routes_panel.add_child(v)
+	_hud_root.add_child(_routes_panel)
+
+func _make_route_row() -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := D.style_panel(Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.55), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.6), 4, 1, 0)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lpanel := PanelContainer.new()
+	lpanel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lpanel.custom_minimum_size = Vector2(20, 18)
+	var lsb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.92), D.LINE_HI, 3, 1, 0)
+	lsb.content_margin_left = 0
+	lsb.content_margin_right = 0
+	lsb.content_margin_top = 0
+	lsb.content_margin_bottom = 0
+	lpanel.add_theme_stylebox_override("panel", lsb)
+	var l_lbl := D.heading("A", D.FS_TINY, D.TEXT)
+	l_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lpanel.add_child(l_lbl)
+	top.add_child(lpanel)
+	var name_lbl := D.heading("—", D.FS_SMALL, D.TEXT)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	top.add_child(name_lbl)
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bsb := W.chip_style(D.OK)
+	badge.add_theme_stylebox_override("panel", bsb)
+	var b_lbl := D.heading("LIVRE", D.FS_TINY, D.OK)
+	b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.add_child(b_lbl)
+	top.add_child(badge)
+	v.add_child(top)
+	var bot := HBoxContainer.new()
+	bot.add_theme_constant_override("separation", 5)
+	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(14, 14)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot.add_child(icon)
+	var detail := D.label("", D.FS_TINY, D.MUTED)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.clip_text = true
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bot.add_child(detail)
+	var bar = W.SegmentBar.new(12, 5.0)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.visible = false
+	bot.add_child(bar)
+	var secs := D.heading("", D.FS_TINY, D.AMBER_GLOW)
+	secs.visible = false
+	bot.add_child(secs)
+	v.add_child(bot)
+	panel.add_child(v)
+	return {
+		"panel": panel, "sb": sb, "letter_sb": lsb, "letter": l_lbl, "name": name_lbl,
+		"badge": badge, "badge_sb": bsb, "badge_lbl": b_lbl, "icon": icon,
+		"detail": detail, "bar": bar, "secs": secs, "door_id": "",
+	}
+
+func _update_routes(routes: Array, ps: Array, pid: int) -> void:
+	if _route_rows.is_empty():
+		return
+	var names_by_pid := {}
+	var colors_by_pid := {}
+	for p in ps:
+		var i := int(p["id"])
+		names_by_pid[i] = _player_name(p)
+		colors_by_pid[i] = D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()]
+	for i in _route_rows.size():
+		var row: Dictionary = _route_rows[i]
+		var panel: Control = row["panel"]
+		if i >= routes.size():
+			panel.visible = false
+			continue
+		panel.visible = true
+		var r: Dictionary = routes[i]
+		var door_id := str(r.get("door", ""))
+		row["door_id"] = door_id
+		var claim := int(r.get("claim", -1))
+		var open := bool(r.get("open", false))
+		var tool := str(r.get("tool", ""))
+		var left := float(r.get("gate_left", 0.0))
+		var gmax := maxf(1.0, float(r.get("gate_max", CFG.GATE_WINDOW)))
+		var cd := float(r.get("gate_cd", 0.0))
+		var badge_text := "LIVRE"
+		var badge_col: Color = D.OK
+		var detail_text := ""
+		var detail_col: Color = D.MUTED
+		var tool_icon: Texture2D = null
+		var show_bar := false
+		var bar_f := 0.0
+		var bar_col: Color = D.AMBER
+		var secs_text := ""
+		var secs_col: Color = D.AMBER_GLOW
+		var row_border := Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.6)
+		var row_bg := Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.55)
+		if claim < 0:
+			tool_icon = _item_icon(tool)
+			detail_text = str(CFG.ITEM_NAMES.get(tool, tool))
+			detail_col = D.MUTED
+			badge_text = "LIVRE"
+			badge_col = D.OK
+			row_border = Color(D.OK.r, D.OK.g, D.OK.b, 0.26)
+		elif claim == pid:
+			var pcol: Color = colors_by_pid.get(claim, D.AMBER)
+			badge_text = "SUA"
+			badge_col = pcol
+			show_bar = true
+			bar_f = clampf(left / gmax, 0.0, 1.0) if open else 0.0
+			bar_col = pcol
+			if open:
+				secs_text = "%ds" % int(ceil(left))
+			elif cd > 0.0:
+				secs_text = "REABRE %ds" % int(ceil(cd))
+			else:
+				secs_text = "E REABRIR"
+			secs_col = pcol
+			row_border = Color(pcol.r, pcol.g, pcol.b, 0.72)
+			row_bg = D.PANEL_HI.lerp(pcol, 0.14)
+		else:
+			var ocol: Color = colors_by_pid.get(claim, D.AMBER)
+			badge_text = "REIV."
+			badge_col = ocol
+			detail_text = "REIVINDICADA POR %s" % str(names_by_pid.get(claim, "Jogador"))
+			detail_col = ocol
+			secs_text = "ABERTA" if open else "FECHADA"
+			secs_col = ocol
+			row_border = Color(ocol.r, ocol.g, ocol.b, 0.45)
+			row_bg = D.PANEL_HI.lerp(ocol, 0.07)
+		var rsb: StyleBoxFlat = row["sb"]
+		rsb.bg_color = row_bg
+		rsb.border_color = row_border
+		(row["letter"] as Label).text = str(r.get("id", "?"))
+		(row["name"] as Label).text = str(r.get("name", "Rota"))
+		var blbl: Label = row["badge_lbl"]
+		blbl.text = badge_text
+		blbl.add_theme_color_override("font_color", badge_col)
+		var bsb: StyleBoxFlat = row["badge_sb"]
+		bsb.bg_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.15)
+		bsb.border_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.6)
+		var icon: TextureRect = row["icon"]
+		icon.visible = tool_icon != null
+		icon.texture = tool_icon
+		var detail: Label = row["detail"]
+		detail.visible = detail_text != ""
+		detail.text = detail_text
+		detail.add_theme_color_override("font_color", detail_col)
+		var bar = row["bar"]
+		bar.visible = show_bar
+		if show_bar:
+			bar.set_value(bar_f, bar_col)
+		var secs: Label = row["secs"]
+		secs.visible = secs_text != ""
+		secs.text = secs_text
+		secs.add_theme_color_override("font_color", secs_col)
+		var flash: float = float(_route_flash.get(door_id, 0.0))
+		panel.modulate = Color(1.0, 1.0, 1.0, 1.0) if flash <= 0.0 else Color(1.25, 1.2, 1.12, 1.0)
+
+func show_gate_alarm(route_name: String, player_name: String, by_pid: int) -> void:
+	show_alert("ALARME! %s abriu %s" % [player_name, route_name], D.DANGER, 3.6)
+	var col: Color = D.PLAYER_COLORS[by_pid % D.PLAYER_COLORS.size()] if by_pid >= 0 else D.AMBER
+	_push_feed("%s abriu %s" % [player_name, route_name], col, "alert")
+	for row in _route_rows:
+		if str(row["name"].text) == route_name:
+			_route_flash[str(row.get("door_id", ""))] = 1.5
+
 func _build_extract() -> void:
 	_extract_wrap = CenterContainer.new()
 	_extract_wrap.anchor_left = 0.5
 	_extract_wrap.anchor_right = 0.5
-	_extract_wrap.anchor_top = 1.0
-	_extract_wrap.anchor_bottom = 1.0
-	_extract_wrap.offset_left = -210
-	_extract_wrap.offset_right = 210
-	_extract_wrap.offset_top = -170
-	_extract_wrap.offset_bottom = -122
+	_extract_wrap.anchor_top = 0.5
+	_extract_wrap.anchor_bottom = 0.5
+	_extract_wrap.offset_left = -110
+	_extract_wrap.offset_right = 110
+	_extract_wrap.offset_top = 34
+	_extract_wrap.offset_bottom = 160
 	_extract_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_extract_wrap.visible = false
 	_hud_root.add_child(_extract_wrap)
-	var card := PanelContainer.new()
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.custom_minimum_size = Vector2(380, 0)
-	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.95), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.60), 5, 10, Color(D.AMBER, 0.20), 8)
-	card.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_extract_ring = W.ExtractRing.new()
+	_extract_ring.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(_extract_ring)
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var psb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.55), 4, 1, 0)
+	psb.content_margin_left = 10
+	psb.content_margin_right = 10
+	psb.content_margin_top = 3
+	psb.content_margin_bottom = 3
+	pill.add_theme_stylebox_override("panel", psb)
 	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 7)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hl := D.heading("EXTRAINDO", D.FS_TINY, D.AMBER)
-	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(hl)
-	_extract_pct = D.heading("0%", D.FS_TINY, D.AMBER_GLOW)
+	hb.add_child(D.dot(D.AMBER, 7.0))
+	_extract_pct = D.heading("EXTRAINDO 0%", D.FS_TINY, D.AMBER_GLOW)
 	hb.add_child(_extract_pct)
-	v.add_child(hb)
-	_extract_bar = W.SegmentBar.new(24, 9.0)
-	v.add_child(_extract_bar)
-	card.add_child(v)
-	_extract_wrap.add_child(card)
+	pill.add_child(hb)
+	v.add_child(pill)
+	_extract_wrap.add_child(v)
 
 func _build_inventory() -> void:
 	var wrap := Control.new()
@@ -1278,14 +1506,20 @@ func update_view(info: Dictionary) -> void:
 	_reticle.active = prompt != ""
 	_update_chips(me)
 
-	# --- Extração ---
+	# --- Extração (anel junto à mira) ---
 	var prog: float = float(info.get("progress", -1.0))
+	# Durante a extração o anel ocupa o centro; o prompt desce para não sobrepor.
+	_prompt_wrap.offset_top = 170 if prog >= 0.0 else 38
+	_prompt_wrap.offset_bottom = 216 if prog >= 0.0 else 84
 	if prog >= 0.0:
 		_extract_wrap.visible = true
-		_extract_bar.set_value(clampf(prog, 0.0, 1.0), D.AMBER)
-		_extract_pct.text = "%d%%" % int(round(clampf(prog, 0.0, 1.0) * 100.0))
+		_extract_ring.set_value(clampf(prog, 0.0, 1.0), D.AMBER)
+		_extract_pct.text = "EXTRAINDO %d%%" % int(round(clampf(prog, 0.0, 1.0) * 100.0))
 	else:
 		_extract_wrap.visible = false
+
+	# --- Rotas de fuga (Cerco) ---
+	_update_routes(info.get("routes", []), ps, pid)
 
 	# --- Aviso direcional do vigia ---
 	var guard: Dictionary = snap.get("guard", {})
@@ -1538,6 +1772,8 @@ func _item_kind_label(type: String) -> String:
 			return "DISTRAÇÃO"
 		"key":
 			return "CHAVE"
+		"cutter":
+			return "FERRAMENTA"
 	return "ITEM"
 
 func _update_inventory(inv: Array, sel: int) -> void:
@@ -1777,6 +2013,13 @@ func _process(delta: float) -> void:
 		f["time"] = float(f["time"]) - delta
 		if float(f["time"]) <= 0.0:
 			_close_feed(f)
+	# Destaque temporário das rotas após alarme
+	for did in _route_flash.keys():
+		var ft: float = float(_route_flash[did]) - delta
+		if ft <= 0.0:
+			_route_flash.erase(did)
+		else:
+			_route_flash[did] = ft
 	# Flash de dano
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)
