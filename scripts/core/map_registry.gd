@@ -1,0 +1,50 @@
+extends RefCounted
+## Registro de mapas jogáveis. Fonte única para o menu, sessões e servidor.
+
+const DEFAULT_MAP := "escola"
+
+const MapBairro = preload("res://scripts/core/maps/map_bairro.gd")
+const MapEscola = preload("res://scripts/core/maps/map_escola.gd")
+
+const _INFO := {
+	"escola": {
+		"id": "escola",
+		"name": "Escola Municipal",
+		"blurb": "Escola pública abandonada à noite: quadra, refeitório, salas e coordenação em volta do corredor principal.",
+	},
+	"bairro": {
+		"id": "bairro",
+		"name": "Bairro Abandonado",
+		"blurb": "Rua principal entre oficina, residência, mercado, garagem e pátio — o mapa clássico.",
+	},
+}
+const _ORDER := ["escola", "bairro"]
+
+## Lista de mapas disponíveis (ordem do menu; o primeiro é o padrão).
+static func list() -> Array:
+	var out: Array = []
+	for id in _ORDER:
+		out.append(_INFO[id].duplicate())
+	return out
+
+## Id válido para um mapa: o próprio id se conhecido, senão o padrão.
+static func resolve_id(id) -> String:
+	var key := str(id) if id != null else ""
+	if _INFO.has(key):
+		return key
+	return DEFAULT_MAP
+
+## Dados completos do mapa. Id vazio ou desconhecido devolve o mapa padrão.
+static func get_map(id: String = "") -> Dictionary:
+	var key := resolve_id(id)
+	var data: Dictionary
+	if key == "bairro":
+		data = MapBairro.build()
+	else:
+		data = MapEscola.build()
+	data["id"] = key
+	data["name"] = str(_INFO[key]["name"])
+	return data
+
+static func name_of(id) -> String:
+	return str(_INFO[resolve_id(id)]["name"])
