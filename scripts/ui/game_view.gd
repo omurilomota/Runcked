@@ -796,7 +796,7 @@ func _process_events(events: Array) -> void:
 				hud.add_toast("O vigia foi atordoado!", Ui.COL_OK)
 			"captured":
 				var nm := _player_name(int(e["pid"]))
-				hud.show_alert("%s foi capturado pelo vigia!" % nm, Ui.COL_DANGER, 3.0)
+				hud.add_toast("%s foi capturado pelo vigia" % nm, Ui.COL_DANGER)
 				sfx.play_at("capture", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
 				if int(e["pid"]) == local_pid:
 					hud.flash(Color(0.95, 0.2, 0.2), 0.4)
@@ -811,8 +811,7 @@ func _process_events(events: Array) -> void:
 					_shake_t = maxf(_shake_t, 0.4)
 			"escaped":
 				var nm2 := _player_name(int(e["pid"]))
-				var col := Ui.COL_OK if int(e["pid"]) == local_pid else Ui.COL_ACCENT
-				hud.show_alert("%s escapou e venceu!" % nm2, col, 2.6)
+				hud.add_toast("%s escapou e venceu!" % nm2, Ui.COL_OK)
 				sfx.play_at("escape", sim_pos_or_zero(e, "pos"), 0.0)
 			"toast":
 				if int(e.get("pid", -1)) == local_pid:

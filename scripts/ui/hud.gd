@@ -24,6 +24,8 @@ var _font_regular: Font
 var _font_semibold: Font
 
 # Topo
+var _card_board: PanelContainer
+var _card_mode: PanelContainer
 var _timer_label: Label
 var _timer_sb: StyleBoxFlat
 var _timer_low := false
@@ -57,6 +59,11 @@ var _extract_ring
 var _routes_panel: PanelContainer
 var _route_rows: Array = []
 var _route_flash: Dictionary = {}
+var _route_letters: Array = []
+var _routes_div: ColorRect
+var _routes_helper: Label
+var _routes_letters_sig := ""
+var _routes_focus := ""
 
 # Inventário e fôlego
 var _inv_bar: HBoxContainer
@@ -92,6 +99,25 @@ var _toasts_box: VBoxContainer
 var _toasts: Array = []
 var _feed_box: VBoxContainer
 var _feed_items: Array = []
+
+# Caches de atualização (HUD change-driven: só toca em texto/estilo quando muda)
+var _timer_bar_f := -1.0
+var _timer_bar_col := Color(0, 0, 0, 0)
+var _board_sig: Array = ["", "", "", ""]
+var _escaped_text := ""
+var _net_sig := ""
+var _fps_timer := 0.0
+var _stamina_bar_val := -1.0
+var _stamina_pct_int := -1
+var _prompt_sig := ""
+var _prompt_shifted := false
+var _extract_on := false
+var _extract_pct_int := -1
+var _extract_prog := -1.0
+var _dark_amt := -1.0
+var _hints_left := 22.0
+var _inv_last: Array = []
+var _inv_sel_last := -1
 
 # Estatísticas acompanhadas nos snapshots
 var _local_pid := 0
@@ -249,16 +275,15 @@ func _build_top() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(top)
 
-	# --- Placar individual dos 4 fugitivos ---
-	var card_board := PanelContainer.new()
-	card_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_board.custom_minimum_size = Vector2(252, 0)
-	card_board.add_theme_stylebox_override("panel", W.card_style())
+	# --- Faixa mínima dos fugitivos: ponto de cor + nome (sem chips de status) ---
+	_card_board = PanelContainer.new()
+	_card_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_board.custom_minimum_size = Vector2(196, 0)
+	_card_board.add_theme_stylebox_override("panel", W.card_style())
 	var board_v := VBoxContainer.new()
 	board_v.add_theme_constant_override("separation", 3)
 	board_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var b_head := W.section("FUGITIVOS")
-	board_v.add_child(b_head)
+	board_v.add_child(W.section("FUGITIVOS"))
 	for i in CFG.PLAYER_COUNT:
 		var row_panel := PanelContainer.new()
 		row_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -269,33 +294,20 @@ func _build_top() -> void:
 		row_sb.content_margin_bottom = 1
 		row_panel.add_theme_stylebox_override("panel", row_sb)
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 6)
+		hb.add_theme_constant_override("separation", 7)
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var dot: ColorRect = D.dot(D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()], 8.0)
+		var dot: ColorRect = D.dot(D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()], 6.0)
 		hb.add_child(dot)
 		var nm_lbl := D.label("Fugitivo %d" % (i + 1), D.FS_SMALL, D.TEXT)
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_lbl.clip_text = true
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		hb.add_child(nm_lbl)
-		var you_chip := W.chip("VOCÊ", D.AMBER)
-		you_chip.visible = false
-		hb.add_child(you_chip)
-		var st_chip := PanelContainer.new()
-		st_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		st_chip.custom_minimum_size = Vector2(64, 0)
-		st_chip.visible = false
-		var st_sb := W.chip_style(D.MUTED)
-		st_chip.add_theme_stylebox_override("panel", st_sb)
-		var st_lbl := D.heading("", D.FS_TINY, D.MUTED)
-		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		st_chip.add_child(st_lbl)
-		hb.add_child(st_chip)
 		row_panel.add_child(hb)
 		board_v.add_child(row_panel)
-		_board_rows.append({"sb": row_sb, "dot": dot, "name": nm_lbl, "you": you_chip, "chip": st_chip, "chip_sb": st_sb, "chip_lbl": st_lbl})
-	card_board.add_child(board_v)
-	top.add_child(card_board)
+		_board_rows.append({"sb": row_sb, "dot": dot, "name": nm_lbl})
+	_card_board.add_child(board_v)
+	top.add_child(_card_board)
 
 	# --- Cartão central de tempo ---
 	var card_t := PanelContainer.new()
@@ -321,6 +333,7 @@ func _build_top() -> void:
 
 	# --- Cartão de modo ---
 	var card_m := PanelContainer.new()
+	_card_mode = card_m
 	card_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card_m.custom_minimum_size = Vector2(162, 0)
 	card_m.add_theme_stylebox_override("panel", W.card_style())
@@ -332,7 +345,7 @@ func _build_top() -> void:
 	var ml := W.section("MODO")
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mv.add_child(ml)
-	var mode_lbl := D.heading("CADA UM POR SI", 14, D.AMBER)
+	var mode_lbl := D.heading("CADA UM POR SI", 14, D.TEXT)
 	mode_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mv.add_child(mode_lbl)
 	var div := D.divider(Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.8))
@@ -414,32 +427,46 @@ func _build_routes() -> void:
 	_routes_panel.anchor_top = 0.0
 	_routes_panel.anchor_bottom = 0.0
 	_routes_panel.offset_left = 14
-	_routes_panel.offset_right = 282
+	_routes_panel.offset_right = 14
 	_routes_panel.offset_top = 46
 	_routes_panel.offset_bottom = 46
+	_routes_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	_routes_panel.grow_vertical = Control.GROW_DIRECTION_END
 	_routes_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.9), 6, 10, Color(0, 0, 0, 0.35), 10)
+	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.90), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.85), 6, 10, Color(0, 0, 0, 0.30), 8)
 	sb.content_margin_left = 9
 	sb.content_margin_right = 9
-	sb.content_margin_top = 7
-	sb.content_margin_bottom = 8
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 7
 	_routes_panel.add_theme_stylebox_override("panel", sb)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Resumo compacto: só as letras das rotas; a sua fica em âmbar.
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sec := W.section("ROTAS DE FUGA")
-	sec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_theme_constant_override("separation", 8)
+	var sec := W.section("ROTAS")
+	sec.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sec)
-	var sub := D.label("JANELA %ds" % int(CFG.GATE_WINDOW), D.FS_TINY, D.FAINT)
-	head.add_child(sub)
+	for i in 4:
+		var letter_lbl := D.heading("ABCD".substr(i, 1), D.FS_TINY, D.MUTED)
+		letter_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(letter_lbl)
+		_route_letters.append(letter_lbl)
 	v.add_child(head)
-	v.add_child(D.divider(Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.7)))
+	_routes_div = D.divider(Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.6))
+	_routes_div.visible = false
+	v.add_child(_routes_div)
 	for _i in 4:
 		var row := _make_route_row()
+		row["panel"].visible = false
 		v.add_child(row["panel"])
 		_route_rows.append(row)
+	_routes_helper = D.label("Sem rota sua: pegue a ferramenta certa e reivindique um portão.", D.FS_TINY, D.MUTED)
+	_routes_helper.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_routes_helper.custom_minimum_size = Vector2(214, 0)
+	v.add_child(_routes_helper)
 	_routes_panel.add_child(v)
 	_hud_root.add_child(_routes_panel)
 
@@ -452,6 +479,7 @@ func _make_route_row() -> Dictionary:
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 4
 	panel.add_theme_stylebox_override("panel", sb)
+	panel.custom_minimum_size = Vector2(230, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -479,9 +507,9 @@ func _make_route_row() -> Dictionary:
 	top.add_child(name_lbl)
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bsb := W.chip_style(D.OK)
+	var bsb := W.neutral_badge_style()
 	badge.add_theme_stylebox_override("panel", bsb)
-	var b_lbl := D.heading("LIVRE", D.FS_TINY, D.OK)
+	var b_lbl := D.heading("LIVRE", D.FS_TINY, D.TEXT)
 	b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge.add_child(b_lbl)
 	top.add_child(badge)
@@ -489,6 +517,9 @@ func _make_route_row() -> Dictionary:
 	var bot := HBoxContainer.new()
 	bot.add_theme_constant_override("separation", 5)
 	bot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var claim_dot: ColorRect = D.dot(D.MUTED, 6.0)
+	claim_dot.visible = false
+	bot.add_child(claim_dot)
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(14, 14)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -514,36 +545,64 @@ func _make_route_row() -> Dictionary:
 	return {
 		"panel": panel, "sb": sb, "letter_sb": lsb, "letter": l_lbl, "name": name_lbl,
 		"badge": badge, "badge_sb": bsb, "badge_lbl": b_lbl, "icon": icon,
-		"detail": detail, "bar": bar, "secs": secs, "door_id": "",
+		"claim_dot": claim_dot, "detail": detail, "bar": bar, "secs": secs, "door_id": "",
 	}
 
-func _update_routes(routes: Array, ps: Array, pid: int) -> void:
+## Painel de rotas discreto: resumo compacto (letras) e detalhe apenas do que
+## importa para você — sua rota reivindicada (com timer) ou a rota que você
+## está mirando/encostando (focus_door). O estado das rotas dos outros fica no mundo.
+func _update_routes(routes: Array, ps: Array, pid: int, focus_door: String = "") -> void:
 	if _route_rows.is_empty():
 		return
+	_routes_focus = focus_door
 	var names_by_pid := {}
 	var colors_by_pid := {}
 	for p in ps:
 		var i := int(p["id"])
 		names_by_pid[i] = _player_name(p)
 		colors_by_pid[i] = D.PLAYER_COLORS[i % D.PLAYER_COLORS.size()]
+	var has_own := false
+	var own_letters := ""
+	for r in routes:
+		if int(r.get("claim", -1)) == pid:
+			has_own = true
+			own_letters += str(r.get("id", ""))
+	var letters_sig := "%s|%d" % [own_letters, routes.size()]
+	if letters_sig != _routes_letters_sig:
+		_routes_letters_sig = letters_sig
+		for i in _route_letters.size():
+			var l: Label = _route_letters[i]
+			var col: Color = D.FAINT
+			if i < routes.size():
+				col = D.AMBER if own_letters.contains(str(routes[i].get("id", ""))) else D.MUTED
+			l.add_theme_color_override("font_color", col)
+	var any_detail := false
 	for i in _route_rows.size():
 		var row: Dictionary = _route_rows[i]
 		var panel: Control = row["panel"]
 		if i >= routes.size():
-			panel.visible = false
+			if panel.visible:
+				panel.visible = false
+				row["sig"] = ""
 			continue
-		panel.visible = true
 		var r: Dictionary = routes[i]
 		var door_id := str(r.get("door", ""))
-		row["door_id"] = door_id
 		var claim := int(r.get("claim", -1))
+		var relevant := claim == pid or (focus_door != "" and door_id == focus_door)
+		if not relevant:
+			if panel.visible:
+				panel.visible = false
+				row["sig"] = ""
+			continue
+		any_detail = true
 		var open := bool(r.get("open", false))
 		var tool := str(r.get("tool", ""))
 		var left := float(r.get("gate_left", 0.0))
 		var gmax := maxf(1.0, float(r.get("gate_max", CFG.GATE_WINDOW)))
 		var cd := float(r.get("gate_cd", 0.0))
 		var badge_text := "LIVRE"
-		var badge_col: Color = D.OK
+		var badge_col: Color = D.TEXT
+		var neutral_badge := true
 		var detail_text := ""
 		var detail_col: Color = D.MUTED
 		var tool_icon: Texture2D = null
@@ -551,59 +610,81 @@ func _update_routes(routes: Array, ps: Array, pid: int) -> void:
 		var bar_f := 0.0
 		var bar_col: Color = D.AMBER
 		var secs_text := ""
-		var secs_col: Color = D.AMBER_GLOW
-		var row_border := Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.6)
-		var row_bg := Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.55)
+		var secs_col: Color = D.MUTED
+		var row_border := Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.7)
+		var row_bg := Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.45)
+		var dot_col: Color = D.MUTED
+		var show_dot := false
 		if claim < 0:
 			tool_icon = _item_icon(tool)
 			detail_text = str(CFG.ITEM_NAMES.get(tool, tool))
-			detail_col = D.MUTED
-			badge_text = "LIVRE"
-			badge_col = D.OK
-			row_border = Color(D.OK.r, D.OK.g, D.OK.b, 0.26)
 		elif claim == pid:
-			var pcol: Color = colors_by_pid.get(claim, D.AMBER)
 			badge_text = "SUA"
-			badge_col = pcol
+			badge_col = D.AMBER
+			neutral_badge = false
 			show_bar = true
 			bar_f = clampf(left / gmax, 0.0, 1.0) if open else 0.0
-			bar_col = pcol
+			bar_col = D.AMBER
 			if open:
 				secs_text = "%ds" % int(ceil(left))
 			elif cd > 0.0:
 				secs_text = "REABRE %ds" % int(ceil(cd))
 			else:
 				secs_text = "E REABRIR"
-			secs_col = pcol
-			row_border = Color(pcol.r, pcol.g, pcol.b, 0.72)
-			row_bg = D.PANEL_HI.lerp(pcol, 0.14)
+			secs_col = D.AMBER_GLOW
+			row_border = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.55)
+			row_bg = D.PANEL_HI.lerp(D.AMBER, 0.07)
 		else:
-			var ocol: Color = colors_by_pid.get(claim, D.AMBER)
+			var ocol: Color = colors_by_pid.get(claim, D.MUTED)
 			badge_text = "REIV."
-			badge_col = ocol
-			detail_text = "REIVINDICADA POR %s" % str(names_by_pid.get(claim, "Jogador"))
+			badge_col = D.MUTED
+			show_dot = true
+			dot_col = ocol
+			detail_text = "REIVINDICADA POR %s" % str(names_by_pid.get(claim, "Jogador")).to_upper()
 			detail_col = ocol
 			secs_text = "ABERTA" if open else "FECHADA"
-			secs_col = ocol
-			row_border = Color(ocol.r, ocol.g, ocol.b, 0.45)
-			row_bg = D.PANEL_HI.lerp(ocol, 0.07)
+			secs_col = D.MUTED
+		var rname := str(r.get("name", "Rota"))
+		var flash_on := float(_route_flash.get(door_id, 0.0)) > 0.0 or float(_route_flash.get("name:" + rname, 0.0)) > 0.0
+		var sig := "%s|%s|%s|%d|%s|%s|%s|%s|%s|%d|%s" % [
+			door_id, str(r.get("id", "?")), rname, claim, str(open),
+			badge_text, detail_text, secs_text, str(flash_on), int(round(bar_f * 200.0)), str(neutral_badge),
+		]
+		if sig == str(row.get("sig", "")) and panel.visible:
+			continue
+		row["sig"] = sig
+		row["door_id"] = door_id
+		if not panel.visible:
+			panel.visible = true
 		var rsb: StyleBoxFlat = row["sb"]
 		rsb.bg_color = row_bg
 		rsb.border_color = row_border
 		(row["letter"] as Label).text = str(r.get("id", "?"))
-		(row["name"] as Label).text = str(r.get("name", "Rota"))
+		var name_lbl: Label = row["name"]
+		if name_lbl.text != rname:
+			name_lbl.text = rname
 		var blbl: Label = row["badge_lbl"]
-		blbl.text = badge_text
+		if blbl.text != badge_text:
+			blbl.text = badge_text
 		blbl.add_theme_color_override("font_color", badge_col)
 		var bsb: StyleBoxFlat = row["badge_sb"]
-		bsb.bg_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.15)
-		bsb.border_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.6)
+		if neutral_badge:
+			bsb.bg_color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.45)
+			bsb.border_color = Color(D.LINE_HI.r, D.LINE_HI.g, D.LINE_HI.b, 0.85)
+		else:
+			bsb.bg_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.12)
+			bsb.border_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.55)
 		var icon: TextureRect = row["icon"]
 		icon.visible = tool_icon != null
 		icon.texture = tool_icon
+		var cdot: ColorRect = row["claim_dot"]
+		cdot.visible = show_dot
+		if show_dot:
+			cdot.color = dot_col
 		var detail: Label = row["detail"]
 		detail.visible = detail_text != ""
-		detail.text = detail_text
+		if detail.text != detail_text:
+			detail.text = detail_text
 		detail.add_theme_color_override("font_color", detail_col)
 		var bar = row["bar"]
 		bar.visible = show_bar
@@ -611,18 +692,19 @@ func _update_routes(routes: Array, ps: Array, pid: int) -> void:
 			bar.set_value(bar_f, bar_col)
 		var secs: Label = row["secs"]
 		secs.visible = secs_text != ""
-		secs.text = secs_text
+		if secs.text != secs_text:
+			secs.text = secs_text
 		secs.add_theme_color_override("font_color", secs_col)
-		var flash: float = float(_route_flash.get(door_id, 0.0))
-		panel.modulate = Color(1.0, 1.0, 1.0, 1.0) if flash <= 0.0 else Color(1.25, 1.2, 1.12, 1.0)
+		panel.modulate = Color(1.24, 1.18, 1.10, 1.0) if flash_on else Color(1.0, 1.0, 1.0, 1.0)
+	if _routes_div.visible != any_detail:
+		_routes_div.visible = any_detail
+	var show_helper := not has_own
+	if _routes_helper.visible != show_helper:
+		_routes_helper.visible = show_helper
 
 func show_gate_alarm(route_name: String, player_name: String, by_pid: int) -> void:
-	show_alert("ALARME! %s abriu %s" % [player_name, route_name], D.DANGER, 3.6)
-	var col: Color = D.PLAYER_COLORS[by_pid % D.PLAYER_COLORS.size()] if by_pid >= 0 else D.AMBER
-	_push_feed("%s abriu %s" % [player_name, route_name], col, "alert")
-	for row in _route_rows:
-		if str(row["name"].text) == route_name:
-			_route_flash[str(row.get("door_id", ""))] = 1.5
+	show_alert("ALARME · %s abriu %s" % [player_name, route_name], D.AMBER, 3.2)
+	_route_flash["name:" + route_name] = 1.5
 
 func _build_extract() -> void:
 	_extract_wrap = CenterContainer.new()
@@ -647,7 +729,7 @@ func _build_extract() -> void:
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var psb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.55), 4, 1, 0)
+	var psb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.LINE_HI.r, D.LINE_HI.g, D.LINE_HI.b, 0.9), 4, 1, 0)
 	psb.content_margin_left = 10
 	psb.content_margin_right = 10
 	psb.content_margin_top = 3
@@ -656,8 +738,7 @@ func _build_extract() -> void:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(D.dot(D.AMBER, 7.0))
-	_extract_pct = D.heading("EXTRAINDO 0%", D.FS_TINY, D.AMBER_GLOW)
+	_extract_pct = D.heading("EXTRAINDO 0%", D.FS_TINY, D.TEXT)
 	hb.add_child(_extract_pct)
 	pill.add_child(hb)
 	v.add_child(pill)
@@ -771,6 +852,12 @@ func _build_hints() -> void:
 	_hints_panel.add_child(_hints_label)
 	_hud_root.add_child(_hints_panel)
 
+## Esconde a dica de controles do rodapé (some sozinha após ~22 s ou no primeiro uso).
+func dismiss_hints() -> void:
+	_hints_left = 0.0
+	if _hints_panel != null and _hints_panel.visible:
+		_hints_panel.visible = false
+
 func _build_overlay_column() -> void:
 	_overlay_col = VBoxContainer.new()
 	_overlay_col.anchor_left = 0.5
@@ -800,13 +887,13 @@ func _build_overlay_column() -> void:
 	_alert_banner.add_child(ahb)
 	_overlay_col.add_child(_alert_banner)
 
-	# Aviso direcional do vigia
+	# Aviso do vigia: discreto, sem seta nem direção — só quando ele persegue você.
 	_guard_strip = PanelContainer.new()
 	_guard_strip.visible = false
 	_guard_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_guard_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_guard_sb = D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.DANGER.r, D.DANGER.g, D.DANGER.b, 0.55), 4, 1, 0)
-	_guard_sb.border_width_left = 3
+	_guard_sb = D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.88), Color(D.DANGER.r, D.DANGER.g, D.DANGER.b, 0.40), 4, 1, 0)
+	_guard_sb.border_width_left = 2
 	_guard_sb.border_color = D.DANGER
 	_guard_sb.content_margin_left = 12
 	_guard_sb.content_margin_right = 16
@@ -814,17 +901,16 @@ func _build_overlay_column() -> void:
 	_guard_sb.content_margin_bottom = 5
 	_guard_strip.add_theme_stylebox_override("panel", _guard_sb)
 	var ghb := HBoxContainer.new()
-	ghb.add_theme_constant_override("separation", 9)
+	ghb.add_theme_constant_override("separation", 8)
 	ghb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_guard_arrow = W.Icon.new("arrow", D.DANGER, 18.0)
-	_guard_arrow.pivot_offset = Vector2(9, 9)
+	_guard_arrow = W.Icon.new("alert", D.DANGER, 14.0)
 	ghb.add_child(_guard_arrow)
 	var gv := VBoxContainer.new()
 	gv.add_theme_constant_override("separation", 0)
 	gv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_guard_label = D.heading("VIGIA EM PERSEGUIÇÃO", D.FS_SMALL, D.DANGER)
+	_guard_label = D.heading("VIGIA ATRÁS DE VOCÊ", D.FS_SMALL, D.DANGER)
 	gv.add_child(_guard_label)
-	_guard_sub = D.label("", D.FS_TINY, D.MUTED)
+	_guard_sub = D.label("Corra ou esconda-se", D.FS_TINY, D.MUTED)
 	gv.add_child(_guard_sub)
 	ghb.add_child(gv)
 	_guard_strip.add_child(ghb)
@@ -1335,7 +1421,7 @@ func add_toast(text: String, color: Color = D.TEXT) -> void:
 		return
 	for t in _toasts:
 		if str(t["text"]) == text and float(t["time"]) > 0.6 and not bool(t["closing"]):
-			t["time"] = 3.4
+			t["time"] = 2.4
 			return
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1359,8 +1445,8 @@ func add_toast(text: String, color: Color = D.TEXT) -> void:
 	panel.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(panel, "modulate:a", 1.0, D.T_FAST + 0.02).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_toasts.append({"panel": panel, "text": text, "time": 3.4, "closing": false})
-	while _toasts.size() > 5:
+	_toasts.append({"panel": panel, "text": text, "time": 2.4, "closing": false})
+	while _toasts.size() > 3:
 		var old = _toasts.pop_front()
 		if is_instance_valid(old["panel"]):
 			old["panel"].queue_free()
@@ -1413,7 +1499,7 @@ func update_view(info: Dictionary) -> void:
 			break
 	_track_events(snap, ps)
 
-	# --- Placar e tempo ---
+	# --- Tempo (discreto) ---
 	var left: float = float(snap.get("left", 0.0))
 	var secs := int(ceil(left))
 	var tstr := "%02d:%02d" % [secs / 60, secs % 60]
@@ -1423,118 +1509,162 @@ func update_view(info: Dictionary) -> void:
 	if low != _timer_low:
 		_timer_low = low
 		if low:
-			_timer_sb.border_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.75)
-			_timer_sb.shadow_color = Color(D.AMBER, 0.18)
-			_timer_sb.shadow_size = 9
-			_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.DANGER)
+			_timer_sb.border_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.70)
+			_timer_sb.shadow_color = Color(D.AMBER, 0.14)
+			_timer_sb.shadow_size = 7
 		else:
 			_timer_sb.border_color = D.LINE
 			_timer_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
 			_timer_sb.shadow_size = 10
 			_timer_label.add_theme_color_override("font_color", D.TEXT)
-			_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.AMBER)
-	_time_bar.set_value(clampf(left / CFG.MATCH_TIME, 0.0, 1.0), D.DANGER if low else D.AMBER)
+	var bar_f := clampf(left / CFG.MATCH_TIME, 0.0, 1.0)
+	var bar_col: Color = D.AMBER if low else D.MUTED
+	if absf(bar_f - _timer_bar_f) > 0.002 or bar_col != _timer_bar_col:
+		_timer_bar_f = bar_f
+		_timer_bar_col = bar_col
+		_time_bar.set_value(bar_f, bar_col)
 
+	# --- Faixa dos fugitivos: ponto + nome; só "escapou" é destacado ---
 	var escaped_n := 0
 	for p in ps:
 		var i := int(p["id"])
 		if i < 0 or i >= _board_rows.size():
 			continue
-		var row: Dictionary = _board_rows[i]
-		var is_me: bool = i == pid
 		var mode := _mode_of(p)
-		var nm := _player_name(p)
-		(row["name"] as Label).text = nm
-		var f := _font_semibold if is_me else _font_regular
-		if f != null:
-			(row["name"] as Label).add_theme_font_override("font", f)
-		var nm_col: Color = D.AMBER_GLOW if is_me else D.TEXT
-		if mode == "detained":
-			nm_col = D.MUTED
-		elif mode == "escaped":
-			nm_col = D.OK if not is_me else D.AMBER_GLOW
-		(row["name"] as Label).add_theme_color_override("font_color", nm_col)
-		(row["you"] as Control).visible = is_me
-		var row_sb: StyleBoxFlat = row["sb"]
-		row_sb.bg_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.10) if is_me else Color(0, 0, 0, 0)
-		row_sb.border_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.34) if is_me else Color(0, 0, 0, 0)
-		(row["dot"] as ColorRect).modulate.a = 0.40 if (mode == "detained" or mode == "escaped") else 1.0
-		var st := ""
-		var st_col: Color = D.MUTED
 		if mode == "escaped":
-			st = "ESCAPOU"
-			st_col = D.OK
 			escaped_n += 1
-		elif mode == "detained":
-			st = "DETIDO"
-			st_col = D.DANGER
-		elif bool(p.get("stun", false)):
-			st = "ATORDADO"
-			st_col = D.AMBER
-		_set_board_chip(row, st, st_col)
-	_escaped_label.text = "%d já escaparam" % escaped_n
+		_update_board_row(i, p, mode, i == pid)
+	var esc_txt := "%d já escaparam" % escaped_n
+	if _escaped_text != esc_txt:
+		_escaped_text = esc_txt
+		_escaped_label.text = esc_txt
 
 	var online: bool = bool(info.get("online", false))
-	_net_label.text = str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
-	_net_dot.color = D.INFO if online else D.FAINT
-	_fps_label.text = ("%d FPS" % Engine.get_frames_per_second()) if _show_fps else ""
+	var net_txt := str(info.get("net_label", "ONLINE" if online else "OFFLINE · BOTS"))
+	var net_sig := net_txt + ("|1" if online else "|0")
+	if net_sig != _net_sig:
+		_net_sig = net_sig
+		_net_label.text = net_txt
+		_net_dot.color = D.INFO if online else D.FAINT
+	if _show_fps:
+		_fps_timer -= 1.0
+		if _fps_timer <= 0.0:
+			_fps_timer = 30.0
+			_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+	elif _fps_label.text != "":
+		_fps_label.text = ""
 
 	# --- Inventário e fôlego ---
 	if not me.is_empty():
 		_update_inventory(me.get("inv", []), int(me.get("sel", 0)))
 		var stam := clampf(float(me.get("stam", 1.0)), 0.0, 1.0)
 		_stamina_val = stam
-		_stamina_pct.text = "%d%%" % int(round(stam * 100.0))
+		var pct := int(round(stam * 100.0))
+		if pct != _stamina_pct_int:
+			_stamina_pct_int = pct
+			_stamina_pct.text = "%d%%" % pct
 		var is_low := stam < 0.25
 		if is_low != _stamina_low:
 			_stamina_low = is_low
 			var col: Color = D.DANGER if is_low else D.AMBER
 			_stamina_bar.set_value(stam, col)
+			_stamina_bar_val = stam
 			_stamina_label.add_theme_color_override("font_color", D.DANGER if is_low else D.MUTED)
 			_stamina_pct.add_theme_color_override("font_color", D.DANGER if is_low else D.MUTED)
 			if not is_low:
 				_stamina_label.modulate.a = 1.0
-				_stamina_bar.set_value(stam, D.AMBER, 0.0)
-		else:
+				_stamina_pct.modulate.a = 1.0
+		elif absf(stam - _stamina_bar_val) > 0.003:
+			_stamina_bar_val = stam
 			_stamina_bar.set_value(stam, D.DANGER if is_low else D.AMBER, 0.0)
-		if not is_low:
+		if not is_low and _stamina_label.modulate.a != 1.0:
 			_stamina_label.modulate.a = 1.0
+			_stamina_pct.modulate.a = 1.0
 
-	# --- Prompt, mira e chips ---
+	# --- Prompt, mira e indicadores ---
 	var prompt: String = str(info.get("prompt", ""))
 	_set_prompt(prompt)
-	_reticle.active = prompt != ""
+	var ret_active := prompt != ""
+	if _reticle.active != ret_active:
+		_reticle.active = ret_active
 	_update_chips(me)
 
 	# --- Extração (anel junto à mira) ---
 	var prog: float = float(info.get("progress", -1.0))
 	# Durante a extração o anel ocupa o centro; o prompt desce para não sobrepor.
-	_prompt_wrap.offset_top = 170 if prog >= 0.0 else 38
-	_prompt_wrap.offset_bottom = 216 if prog >= 0.0 else 84
-	if prog >= 0.0:
-		_extract_wrap.visible = true
-		_extract_ring.set_value(clampf(prog, 0.0, 1.0), D.AMBER)
-		_extract_pct.text = "EXTRAINDO %d%%" % int(round(clampf(prog, 0.0, 1.0) * 100.0))
-	else:
+	var ext_on := prog >= 0.0
+	if _prompt_shifted != ext_on:
+		_prompt_shifted = ext_on
+		_prompt_wrap.offset_top = 170 if ext_on else 38
+		_prompt_wrap.offset_bottom = 216 if ext_on else 84
+	if ext_on:
+		var p2 := clampf(prog, 0.0, 1.0)
+		if not _extract_on:
+			_extract_on = true
+			_extract_prog = p2
+			_extract_pct_int = int(round(p2 * 100.0))
+			_extract_wrap.visible = true
+			_extract_ring.set_value(p2, D.AMBER)
+			_extract_pct.text = "EXTRAINDO %d%%" % _extract_pct_int
+		else:
+			if absf(p2 - _extract_prog) > 0.004:
+				_extract_prog = p2
+				_extract_ring.set_value(p2, D.AMBER)
+			var pi := int(round(p2 * 100.0))
+			if pi != _extract_pct_int:
+				_extract_pct_int = pi
+				_extract_pct.text = "EXTRAINDO %d%%" % pi
+	elif _extract_on:
+		_extract_on = false
 		_extract_wrap.visible = false
 
-	# --- Rotas de fuga (Cerco) ---
-	_update_routes(info.get("routes", []), ps, pid)
+	# --- Rotas de fuga: resumo compacto; detalhe só do que é seu ou está sob seu foco ---
+	_update_routes(info.get("routes", []), ps, pid, str(info.get("route_focus", "")))
 
-	# --- Aviso direcional do vigia ---
+	# --- Aviso do vigia (só perseguição) ---
 	var guard: Dictionary = snap.get("guard", {})
 	_update_guard(guard, me)
 
 	# --- Overlays de tela ---
 	var hide_amt: float = 0.62 if bool(info.get("hidden", false)) else 0.0
-	_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, hide_amt)
+	if _dark_amt != hide_amt:
+		_dark_amt = hide_amt
+		_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, hide_amt)
 	var spectator := bool(info.get("spectator", false))
-	_reticle.visible = not spectator and not bool(info.get("hidden", false))
-	_hints_panel.visible = not bool(info.get("paused", false))
+	var ret_vis := not spectator and not bool(info.get("hidden", false))
+	if _reticle.visible != ret_vis:
+		_reticle.visible = ret_vis
+	var hints_vis := not bool(info.get("paused", false)) and _hints_left > 0.0
+	if _hints_panel.visible != hints_vis:
+		_hints_panel.visible = hints_vis
 
 # ---------------------------------------------------------------------------
 # Atualizações internas
 # ---------------------------------------------------------------------------
+
+func _update_board_row(i: int, p: Dictionary, mode: String, is_me: bool) -> void:
+	var row: Dictionary = _board_rows[i]
+	var nm := _player_name(p)
+	var suffix := " · escapou" if mode == "escaped" else ""
+	var sig := "%s|%s|%s" % [nm, suffix, str(is_me)]
+	if sig == str(_board_sig[i]):
+		return
+	_board_sig[i] = sig
+	var lbl: Label = row["name"]
+	lbl.text = nm + suffix
+	var f := _font_semibold if is_me else _font_regular
+	if f != null:
+		lbl.add_theme_font_override("font", f)
+	var nm_col: Color = D.AMBER_GLOW if is_me else D.TEXT
+	if mode == "escaped":
+		nm_col = D.OK if not is_me else D.AMBER_GLOW
+	elif mode == "detained":
+		nm_col = D.MUTED
+	lbl.add_theme_color_override("font_color", nm_col)
+	var row_sb: StyleBoxFlat = row["sb"]
+	row_sb.bg_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.07) if is_me else Color(0, 0, 0, 0)
+	row_sb.border_color = Color(0, 0, 0, 0)
+	(row["dot"] as ColorRect).modulate.a = 0.40 if (mode == "detained" or mode == "escaped") else 1.0
 
 func _mode_of(p: Dictionary) -> String:
 	var mode := str(p.get("mode", "free"))
@@ -1548,19 +1678,6 @@ func _player_name(p: Dictionary) -> String:
 		var i := int(p.get("id", 0)) + 1
 		nm = ("Bot %d" % i) if bool(p.get("bot", false)) else ("Fugitivo %d" % i)
 	return nm
-
-func _set_board_chip(row: Dictionary, text: String, color: Color) -> void:
-	var chip: PanelContainer = row["chip"]
-	if text == "":
-		chip.visible = false
-		return
-	chip.visible = true
-	var lbl: Label = row["chip_lbl"]
-	lbl.text = text
-	lbl.add_theme_color_override("font_color", color)
-	var sb: StyleBoxFlat = row["chip_sb"]
-	sb.bg_color = Color(color.r, color.g, color.b, 0.15)
-	sb.border_color = Color(color.r, color.g, color.b, 0.58)
 
 func _reset_match_stats() -> void:
 	_prev_modes.clear()
@@ -1577,7 +1694,6 @@ func _track_events(snap: Dictionary, ps: Array) -> void:
 	_last_left = left
 	_last_winner = int(snap.get("winner", -1))
 	_last_finished = bool(snap.get("finished", false))
-	var first := _prev_modes.is_empty()
 	for p in ps:
 		var id := int(p["id"])
 		var mode := str(p.get("mode", "free"))
@@ -1585,22 +1701,14 @@ func _track_events(snap: Dictionary, ps: Array) -> void:
 			var prev := str(_prev_modes[id])
 			if prev == "free" and mode == "detained":
 				_captures[id] = int(_captures.get(id, 0)) + 1
-				_push_feed("%s foi capturado" % _player_name(p), D.DANGER, "lock")
-			elif prev == "detained" and mode == "free":
-				_push_feed("%s foi libertado" % _player_name(p), D.AMBER, "check")
 			elif prev != "escaped" and mode == "escaped":
 				if not _escape_order.has(id):
 					_escape_order.append(id)
-				_push_feed("%s escapou" % _player_name(p), D.OK, "arrow")
+				_push_feed("%s escapou" % _player_name(p))
 		if not _captures.has(id):
 			_captures[id] = 0
 		_prev_modes[id] = mode
-	var guard: Dictionary = snap.get("guard", {})
-	var gstun := bool(guard.get("stun", false))
-	if not first and gstun and not _prev_guard_stun:
-		_push_feed("Vigia atordoado", D.OK, "bolt")
-	_prev_guard_stun = gstun
-	_prev_players = ps.duplicate(true)
+	_prev_players = ps
 
 func _parse_prompt(p: String) -> Dictionary:
 	var sp := p.find("  ")
@@ -1615,132 +1723,116 @@ func _parse_prompt(p: String) -> Dictionary:
 
 func _set_prompt(prompt: String) -> void:
 	if prompt == "":
-		if _prompt_card.visible:
+		if _prompt_sig != "":
+			_prompt_sig = ""
 			_prompt_card.visible = false
 		return
+	if _prompt_card.visible and prompt == _prompt_sig:
+		return
+	_prompt_sig = prompt
 	var parsed := _parse_prompt(prompt)
 	var kind := str(parsed["kind"])
 	var text := str(parsed["text"])
-	if _prompt_text.text != text or not _prompt_card.visible:
+	if _prompt_text.text != text:
 		_prompt_text.text = text
 	var col: Color = D.AMBER
 	if kind == "action":
 		_prompt_key.visible = true
 		_prompt_icon.visible = false
-		_prompt_key_lbl.text = str(parsed["key"])
-		_prompt_text.add_theme_color_override("font_color", D.TEXT)
+		var k := str(parsed["key"])
+		if _prompt_key_lbl.text != k:
+			_prompt_key_lbl.text = k
 		col = D.AMBER
 	elif kind == "locked":
 		_prompt_key.visible = false
 		_prompt_icon.visible = true
-		_prompt_icon.set_kind("lock", D.DANGER)
-		_prompt_text.add_theme_color_override("font_color", D.TEXT)
-		col = D.DANGER
+		_prompt_icon.set_kind("lock", D.AMBER)
+		col = D.AMBER
 	else:
 		_prompt_key.visible = false
 		_prompt_icon.visible = true
-		_prompt_icon.set_kind("info", D.INFO)
-		_prompt_text.add_theme_color_override("font_color", D.TEXT)
-		col = D.INFO
+		_prompt_icon.set_kind("info", D.MUTED)
+		col = D.LINE_HI
+	_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(col, kind == "action"))
 	if not _prompt_card.visible:
 		_prompt_card.visible = true
-		_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(col, kind == "action"))
 		_prompt_card.modulate.a = 0.0
 		var tw := create_tween()
 		tw.tween_property(_prompt_card, "modulate:a", 1.0, D.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	else:
-		_prompt_card.add_theme_stylebox_override("panel", W.prompt_style(col, kind == "action"))
 
+## Indicadores permanentes: só ícones minúsculos e neutros (sem texto nem cor).
+## Texto apenas para os estados terminais (DETIDO / ESCAPOU).
 func _update_chips(me: Dictionary) -> void:
-	var chips: Array = []
-	if not me.is_empty():
-		var mode := str(me.get("mode", "free"))
-		if mode == "escaped":
-			chips.append({"t": "ESCAPOU · ASSISTINDO", "c": D.OK})
-		elif mode == "detained":
-			var left := int(ceil(float(me.get("det", 0.0))))
-			chips.append({"t": ("DETIDO · %ds" % left) if left > 0 else "DETIDO", "c": D.DANGER})
-		if bool(me.get("stun", false)):
-			chips.append({"t": "ATORDADO", "c": D.AMBER})
-		if bool(me.get("slow", false)) and mode == "free":
-			chips.append({"t": "CANSAÇO", "c": D.AMBER})
-		if bool(me.get("hid", false)):
-			chips.append({"t": "ESCONDIDO", "c": D.INFO})
-		if bool(me.get("crouch", false)) and not bool(me.get("hid", false)):
-			chips.append({"t": "AGACHADO", "c": D.INFO})
-	var sig := ""
-	for c in chips:
-		sig += str(c["t"]) + "|" + str(c["c"]) + ";"
+	var mode := "" if me.is_empty() else str(me.get("mode", "free"))
+	var det_left := 0
+	if mode == "detained":
+		det_left = int(ceil(float(me.get("det", 0.0))))
+	var stun := not me.is_empty() and bool(me.get("stun", false))
+	var slow := not me.is_empty() and bool(me.get("slow", false)) and mode == "free"
+	var hid := not me.is_empty() and bool(me.get("hid", false))
+	var crouch := not me.is_empty() and bool(me.get("crouch", false)) and not hid
+	var sig := "%s|%d|%s|%s|%s|%s" % [mode, det_left, str(stun), str(slow), str(hid), str(crouch)]
 	if sig == _chips_sig:
 		return
 	_chips_sig = sig
 	for c in _chips_box.get_children():
 		_chips_box.remove_child(c)
 		c.queue_free()
-	for c in chips:
-		_chips_box.add_child(W.chip(str(c["t"]), c["c"], D.FS_TINY))
+	if mode == "escaped":
+		_chips_box.add_child(W.chip("ESCAPOU · ASSISTINDO", D.TEXT, D.FS_TINY))
+	elif mode == "detained":
+		_chips_box.add_child(W.chip(("DETIDO · %ds" % det_left) if det_left > 0 else "DETIDO", D.DANGER, D.FS_TINY))
+	if stun:
+		_chips_box.add_child(W.icon_badge("bolt"))
+	if slow:
+		_chips_box.add_child(W.icon_badge("wind"))
+	if hid:
+		_chips_box.add_child(W.icon_badge("hide"))
+	elif crouch:
+		_chips_box.add_child(W.icon_badge("crouch"))
 
+## Aviso do vigia: só quando ele está de fato perseguindo você (chase/capture).
+## Sem seta nem direção — um aviso discreto, sem revelar posição.
 func _update_guard(g: Dictionary, me: Dictionary) -> void:
 	var gstate := str(g.get("state", ""))
-	var active: bool = (gstate == "chase" or gstate == "investigate") and not me.is_empty()
+	var active: bool = (gstate == "chase" or gstate == "capture") and not me.is_empty()
 	_guard_wanted = active
-	if not active:
-		_guard_strip.visible = false
-		_guard_state = ""
-		return
-	var chasing := gstate == "chase"
-	var col: Color = D.DANGER if chasing else D.AMBER
-	if gstate != _guard_state:
-		_guard_state = gstate
-		_guard_chasing = chasing
-		_guard_label.text = "VIGIA EM PERSEGUIÇÃO" if chasing else "VIGIA INVESTIGANDO"
-		_guard_label.add_theme_color_override("font_color", col)
-		_guard_arrow.set_kind("arrow", col)
-		_guard_sb.bg_color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.88)
-		_guard_sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	_guard_chasing = active
 	if _alert_time > 0.0:
-		_guard_strip.visible = false
+		if _guard_strip.visible:
+			_guard_strip.visible = false
 		return
-	_guard_strip.visible = true
-	var dx := float(g.get("x", 0.0)) - float(me.get("x", 0.0))
-	var dz := float(g.get("z", 0.0)) - float(me.get("z", 0.0))
-	var rel: float = wrapf(atan2(-dx, -dz) - float(me.get("yaw", 0.0)), -PI, PI)
-	_guard_arrow.rotation = -rel
-	var deg := rad_to_deg(rel)
-	var adeg := absf(deg)
-	var dir_text := "À frente"
-	if adeg >= 145.0:
-		dir_text = "Atrás de você"
-	elif adeg > 35.0:
-		dir_text = "À sua esquerda" if deg > 0.0 else "À sua direita"
-	_guard_sub.text = dir_text
+	if _guard_strip.visible != active:
+		_guard_strip.visible = active
 
-func _toast_icon(color: Color) -> String:
-	if color.g > color.r * 1.05:
-		return "check"
-	if color.r > 0.85 and color.g < 0.5 and color.b < 0.5:
+func _col_near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.3
+
+func _color_icon_kind(color: Color) -> String:
+	if _col_near(color, D.DANGER):
 		return "alert"
-	if color.r > color.b + 0.15:
+	if _col_near(color, D.OK):
+		return "check"
+	if _col_near(color, D.AMBER) or _col_near(color, D.AMBER_GLOW):
 		return "bolt"
 	return "info"
 
-func _alert_icon_for(color: Color) -> String:
-	if color.g > color.r * 1.05:
-		return "check"
-	if color.r > 0.85 and color.g < 0.62:
-		return "alert"
-	return "bolt"
+func _toast_icon(color: Color) -> String:
+	return _color_icon_kind(color)
 
-func _push_feed(text: String, color: Color, icon_kind: String) -> void:
+func _alert_icon_for(color: Color) -> String:
+	return _color_icon_kind(color)
+
+func _push_feed(text: String) -> void:
 	var row := PanelContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_horizontal = Control.SIZE_SHRINK_END
-	row.add_theme_stylebox_override("panel", W.feed_style(color))
+	row.add_theme_stylebox_override("panel", W.feed_style(D.MUTED))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 7)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(W.Icon.new(icon_kind, color, 12.0))
-	var lbl := D.label(text, D.FS_SMALL, D.TEXT)
+	hb.add_child(W.Icon.new("arrow", D.OK, 11.0))
+	var lbl := D.label(text, D.FS_SMALL, D.MUTED)
 	hb.add_child(lbl)
 	row.add_child(hb)
 	_feed_box.add_child(row)
@@ -1748,8 +1840,8 @@ func _push_feed(text: String, color: Color, icon_kind: String) -> void:
 	row.modulate.a = 0.0
 	var tw := create_tween()
 	tw.tween_property(row, "modulate:a", 1.0, D.T_FAST + 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_feed_items.push_front({"panel": row, "time": 5.5, "closing": false})
-	while _feed_items.size() > 6:
+	_feed_items.push_front({"panel": row, "time": 4.0, "closing": false})
+	while _feed_items.size() > 4:
 		var old = _feed_items.pop_back()
 		if is_instance_valid(old["panel"]):
 			old["panel"].queue_free()
@@ -1777,31 +1869,48 @@ func _item_kind_label(type: String) -> String:
 	return "ITEM"
 
 func _update_inventory(inv: Array, sel: int) -> void:
+	var n := inv.size()
+	if sel == _inv_sel_last and n == _inv_last.size():
+		var same := true
+		for i in n:
+			if str(inv[i]) != str(_inv_last[i]):
+				same = false
+				break
+		if same:
+			return
+	_inv_sel_last = sel
+	_inv_last.clear()
+	for t in inv:
+		_inv_last.append(str(t))
 	var counts: Dictionary = {}
 	for t in inv:
 		counts[t] = int(counts.get(t, 0)) + 1
 	for i in _inv_slots.size():
 		var s: Dictionary = _inv_slots[i]
-		var has_item := i < inv.size()
+		var has_item := i < n
 		var selected := has_item and i == sel
 		var icon: TextureRect = s["icon"]
 		var nm_lbl: Label = s["name"]
 		var sub_lbl: Label = s["sub"]
+		var nm := "—"
+		var sub := "VAZIO"
+		var tex: Texture2D = null
 		if has_item:
 			var type := str(inv[i])
-			var nm := str(CFG.ITEM_NAMES.get(type, type))
+			nm = str(CFG.ITEM_NAMES.get(type, type))
 			if type == "bottle":
 				nm = "Garrafa x%d" % int(counts.get("bottle", 1))
+			sub = _item_kind_label(type)
+			tex = _item_icon(type)
+		if nm_lbl.text != nm:
 			nm_lbl.text = nm
-			sub_lbl.text = _item_kind_label(type)
-			var tex := _item_icon(type)
+		if sub_lbl.text != sub:
+			sub_lbl.text = sub
+		if icon.texture != tex:
 			icon.texture = tex
-			icon.modulate = Color(1, 1, 1, 1) if tex != null else Color(1, 1, 1, 0)
-		else:
-			nm_lbl.text = "—"
-			sub_lbl.text = "VAZIO"
-			icon.texture = null
-			icon.modulate = Color(1, 1, 1, 0)
+		var ic_mod: Color = Color(1, 1, 1, 1) if tex != null else Color(1, 1, 1, 0)
+		if icon.modulate != ic_mod:
+			icon.modulate = ic_mod
 		var state := "empty" if not has_item else ("sel" if selected else "idle")
 		if str(s["state"]) == state:
 			continue
@@ -1978,6 +2087,10 @@ func _make_rank_row(p: Dictionary, place: int) -> Control:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _hints_left > 0.0:
+		_hints_left = maxf(0.0, _hints_left - delta)
+		if _hints_left <= 0.0 and _hints_panel.visible:
+			_hints_panel.visible = false
 	if _alert_time > 0.0:
 		_alert_time -= delta
 		if _alert_time <= 0.0:
