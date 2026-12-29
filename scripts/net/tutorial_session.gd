@@ -1,20 +1,22 @@
 extends RefCounted
-## Sessão "Treino": partida offline com o MapDef/MatchSim reais, sem bots e com
-## o vigia passivo. Conduz o jogador por 5 objetivos (4 obrigatórios + dicas
-## opcionais): ir ao marcador, pegar a chave, reivindicar o Portão Principal,
-## segurar a extração e, por fim, praticar as dicas opcionais no bairro.
+## Sessão "Treino": partida offline na Escola Municipal com o MapDef/MatchSim
+## reais, sem bots e com o vigia passivo. Conduz o jogador por 5 objetivos
+## (4 obrigatórios + dicas opcionais): ir ao marcador, pegar a chave da
+## portaria, reivindicar o Portão da Portaria, segurar a extração e, por fim,
+## praticar as dicas opcionais na escola.
 ## Expõe a mesma interface da OfflineSession para o GameView.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const OfflineSession = preload("res://scripts/net/offline_session.gd")
 
+## O treino acontece sempre na escola (o jogador pode estar com outro mapa escolhido).
+const MAP_ID := "escola"
 const TOTAL_STEPS := 5
-const MOVE_MARKER := Vector3(-29.0, 0.0, 0.6)
-const KEY_POS := Vector3(-26.3, 0.0, 1.2)
-const BOTTLE_POS := Vector3(-24.6, 0.0, -2.2)
-const ROUTE_DOOR := "portao_principal"
-const ROUTE_MARKER := Vector3(-30.4, 0.0, 0.0)
+## Marcador inicial: até 6 m à frente do spawn, na direção da rota.
+const MOVE_DIST := 6.0
+## Chave da portaria: entre o portão e o spawn, sempre no lado de dentro.
+const KEY_DIST := 2.6
 
 var off = null
 var sim = null
@@ -25,26 +27,78 @@ var seed_value := 0
 var step := 0 # objetivo atual (0..4)
 var recap_pending := false
 
+# Pontos do treino, derivados dos dados do mapa da escola.
+var route_door := ""
+var route_name := "Portão da Portaria"
+var move_marker := Vector3.ZERO
+var key_pos := Vector3.ZERO
+var bottle_pos := Vector3.ZERO
+var extract_pos := Vector3.ZERO
+
 func _init(seed_v: int, player_name: String) -> void:
 	local_name = player_name
 	seed_value = seed_v
 	_start()
 
 func _start() -> void:
-	off = OfflineSession.new(seed_value, local_name, {"solo": true, "guard_off": true})
+	var opts := {"solo": true, "guard_off": true}
+	# OfflineSession.new(seed, nome, map_id, opts); sem o registro de mapas
+	# (branch anterior ao mapa novo) o treino cai na assinatura antiga.
+	var ctor: Variant = OfflineSession
+	if ResourceLoader.exists("res://scripts/core/map_registry.gd"):
+		off = ctor.new(seed_value, local_name, MAP_ID, opts)
+	else:
+		off = ctor.new(seed_value, local_name, opts)
 	sim = off.sim
 	step = 0
 	recap_pending = false
+	_place_tutorial()
 	_setup_items()
 	_sync()
+
+func _door_def(door_id: String) -> Dictionary:
+	for d in sim.map.get("doors", []):
+		if str(d.get("id", "")) == door_id:
+			return d
+	return {}
+
+## Rota do treino: a primeira saída de chave do mapa (o Portão da Portaria).
+func _pick_extraction() -> Dictionary:
+	var ex: Array = sim.map.get("extraction", [])
+	for z in ex:
+		if str(_door_def(str(z.get("door", ""))).get("type", "")) == "key":
+			return z
+	return ex[0] if not ex.is_empty() else {}
+
+func _place_tutorial() -> void:
+	if sim == null or sim.map.is_empty() or sim.players.is_empty():
+		return
+	var spawn: Vector3 = sim.players[local_pid]["pos"]
+	var zone := _pick_extraction()
+	route_door = str(zone.get("door", ""))
+	route_name = str(zone.get("name", "Portão da Portaria"))
+	extract_pos = Vector3(
+		(float(zone.get("x0", spawn.x)) + float(zone.get("x1", spawn.x))) * 0.5,
+		0.0,
+		(float(zone.get("z0", spawn.z)) + float(zone.get("z1", spawn.z))) * 0.5)
+	var door := _door_def(route_door)
+	var dpos := Vector3(float(door.get("x", extract_pos.x)), 0.0, float(door.get("z", extract_pos.z)))
+	var dir := dpos - spawn
+	dir.y = 0.0
+	var dist := dir.length()
+	dir = dir / dist if dist > 0.01 else Vector3(1.0, 0.0, 0.0)
+	move_marker = spawn + dir * minf(MOVE_DIST, maxf(2.5, dist * 0.6))
+	key_pos = dpos - dir * KEY_DIST
+	bottle_pos = key_pos + Vector3(-dir.z, 0.0, dir.x) * 1.6
 
 func _setup_items() -> void:
 	if sim == null:
 		return
-	# Só os itens do treino: a chave perto do início e uma garrafa para as dicas finais.
+	# Só os itens do treino: a chave da portaria perto do portão e uma garrafa
+	# para as dicas finais.
 	sim.items.clear()
-	sim.items.append({"id": "tut_key", "type": "key", "pos": KEY_POS, "available": true})
-	sim.items.append({"id": "tut_bottle", "type": "bottle", "pos": BOTTLE_POS, "available": true})
+	sim.items.append({"id": "tut_key", "type": "key", "pos": key_pos, "available": true})
+	sim.items.append({"id": "tut_bottle", "type": "bottle", "pos": bottle_pos, "available": true})
 
 func is_tutorial() -> bool:
 	return true
@@ -117,13 +171,13 @@ func _sync() -> void:
 	var pos: Vector3 = p["pos"]
 	match step:
 		0:
-			if Geom.dxz2(pos.x, pos.z, MOVE_MARKER.x, MOVE_MARKER.z) <= 1.15:
+			if Geom.dxz2(pos.x, pos.z, move_marker.x, move_marker.z) <= 1.15:
 				step = 1
 		1:
 			if (p["inv"] as Array).has("key"):
 				step = 2
 		2:
-			if sim.route_claim_pid(ROUTE_DOOR) == local_pid:
+			if sim.route_claim_pid(route_door) == local_pid:
 				step = 3
 		3:
 			if p["mode"] == "escaped" or sim.finished:
@@ -136,12 +190,12 @@ func objective_info() -> Dictionary:
 	match step:
 		0:
 			title = "Vá até o marcador"
-			body = "Use W, A, S, D e o mouse. Siga o marcador no chão."
+			body = "Use W, A, S, D e o mouse. Siga o marcador no chão até a entrada da escola."
 		1:
-			title = "Pegue a chave"
+			title = "Pegue a chave da portaria"
 			body = "Aproxime-se da chave e pressione E para pegar."
 		2:
-			title = "Reivindique o Portão Principal"
+			title = "Reivindique o %s" % route_name
 			body = "Selecione a chave com 1 (ou 2/3) e clique no portão para reivindicar a rota."
 		3:
 			title = "Segure a extração"
@@ -156,14 +210,14 @@ func marker_info() -> Dictionary:
 		return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
 	match step:
 		0:
-			return {"valid": true, "pos": MOVE_MARKER, "radius": 1.0}
+			return {"valid": true, "pos": move_marker, "radius": 1.0}
 		1:
 			for it in sim.items:
 				if it["type"] == "key" and bool(it["available"]):
 					return {"valid": true, "pos": it["pos"], "radius": 0.9}
 			return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
 		2, 3:
-			return {"valid": true, "pos": ROUTE_MARKER, "radius": 1.7}
+			return {"valid": true, "pos": extract_pos, "radius": 1.7}
 	return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
 
 func recap() -> Array:
