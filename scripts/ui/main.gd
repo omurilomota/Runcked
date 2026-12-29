@@ -600,10 +600,46 @@ func _on_play_tutorial() -> void:
 	var session = TutorialSession.new(seed_v, _local_profile_name())
 	_start_game(session, false)
 
+func _make_loading_veil() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "LoadingVeil"
+	layer.layer = 40
+	var bg := ColorRect.new()
+	bg.color = D.INK_DEEP
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(v)
+	var sec := D.heading("CARREGANDO", D.FS_TINY, D.MUTED)
+	sec.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sec)
+	var ttl := D.title("PREPARANDO O BAIRRO", 26, D.TEXT)
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(ttl)
+	var line := D.divider(Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.85))
+	line.custom_minimum_size = Vector2(220, 2)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(line)
+	return layer
+
 func _start_game(session, online: bool) -> void:
 	if ui_layer != null:
 		ui_layer.visible = false
 	_capture_mouse_off()
+	# Véu de carregamento: o bairro leva alguns quadros para ser construído e
+	# os primeiros draws compilam shaders; mostramos o aviso em vez do menu congelado.
+	var veil := _make_loading_veil()
+	add_child(veil)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var gv := GameViewScript.new()
 	gv.name = "GameView"
 	gv.session = session
@@ -612,6 +648,10 @@ func _start_game(session, online: bool) -> void:
 	gv.exit_to_menu.connect(_on_game_exit.bind(gv))
 	add_child(gv)
 	_game_view = gv
+	for _i in 3:
+		await get_tree().process_frame
+	if is_instance_valid(veil):
+		veil.queue_free()
 
 func _on_game_exit(gv: Node) -> void:
 	if gv != null:

@@ -259,11 +259,11 @@ static func _build_environment(root: Node3D) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.30, 0.35, 0.42)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.78
 	env.ambient_light_sky_contribution = 0.5
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 1.12
 	env.tonemap_white = 1.4
 	env.glow_enabled = true
 	env.glow_intensity = 0.18
@@ -273,7 +273,7 @@ static func _build_environment(root: Node3D) -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.09, 0.11, 0.14)
-	env.fog_light_energy = 0.65
+	env.fog_light_energy = 0.72
 	env.fog_density = 0.008
 	env.fog_sky_affect = 0.4
 	env.fog_aerial_perspective = 0.25
@@ -292,7 +292,7 @@ static func _build_environment(root: Node3D) -> void:
 	moon.name = "MoonLight"
 	moon.rotation_degrees = Vector3(-52.0, -38.0, 0.0)
 	moon.light_color = Color(0.5, 0.6, 0.75)
-	moon.light_energy = 0.25
+	moon.light_energy = 0.34
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 42.0
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

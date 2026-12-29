@@ -153,8 +153,8 @@ static func _lamp_post(root: Node3D, b: Batch, base: Vector3, head_offset: Vecto
 	light.name = "LampLight"
 	light.position = base + Vector3(hx, 5.3, hz)
 	light.light_color = LAMP_SODIUM
-	light.light_energy = 1.1
-	light.omni_range = 10.0
+	light.light_energy = 1.35
+	light.omni_range = 11.5
 	light.omni_attenuation = 1.4
 	light.light_specular = 0.3
 	light.shadow_enabled = false
