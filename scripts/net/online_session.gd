@@ -141,9 +141,14 @@ func _sync_shadow(snap: Dictionary) -> void:
 	for d in shadow.doors:
 		if by_id.has(d["id"]):
 			var sd: Dictionary = by_id[d["id"]]
-			if d["open"] != bool(sd["open"]) or d["locked"] != bool(sd["locked"]):
+			var sd_claim := int(sd.get("claim", -1))
+			if d["open"] != bool(sd["open"]) or d["locked"] != bool(sd["locked"]) or int(d.get("claim_pid", -1)) != sd_claim:
 				d["open"] = bool(sd["open"])
 				d["locked"] = bool(sd["locked"])
+				d["claim_pid"] = sd_claim
+				var gl := float(sd.get("gate_left", 0.0))
+				d["gate_until"] = shadow.time + gl if gl > 0.0 else 0.0
+				d["gate_cd_until"] = shadow.time + float(sd.get("gate_cd", 0.0))
 	shadow._rebuild_blocking()
 
 func _get_player(snap: Dictionary, pid: int) -> Dictionary:
@@ -200,7 +205,7 @@ func _predict(dt: float, inp: Dictionary) -> void:
 	var dir: Vector3 = right * move.x + fwd * move.y
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	predicted_pos = shadow.move_pos(predicted_pos, dir * speed * dt, CFG.PLAYER_RADIUS)
+	predicted_pos = shadow.move_pos(predicted_pos, dir * speed * dt, CFG.PLAYER_RADIUS, local_pid)
 
 func action(type: String, arg = null) -> void:
 	if net == null or status != "playing":

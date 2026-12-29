@@ -180,8 +180,10 @@ func step(sim, dt: float) -> void:
 			for n in noises:
 				if str(n["source"]) == "guard":
 					continue
+				var is_alarm: bool = str(n["kind"]) == "alarm"
 				var nd := Geom.dxz(g["pos"], n["pos"])
-				if nd > float(n["radius"]):
+				# O alarme de uma rota de fuga é global: o vigia sempre vai investigar.
+				if not is_alarm and nd > float(n["radius"]):
 					continue
 				var region: String = sim.nav.nearest_id(n["pos"])
 				if n["kind"] == "bottle":
