@@ -2,7 +2,7 @@
 
 Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.4.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.4.1 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
@@ -19,6 +19,12 @@ Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Go
 - **Esconderijos**: armários e caixas permitem quebrar a linha de visão (E para entrar/sair).
 - **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (perde os itens e fica mais lento por um tempo). Não há resgate entre rivais.
 - **Distrações repetidas**: o vigia aprende a desconfiar de barulhos repetidos na mesma região.
+
+### Primeiros passos
+
+- Na primeira vez que abre o jogo, o menu oferece o **treino guiado de 2 min** (sem bots): mover, pegar a chave, reivindicar o Portão Principal, extrair e dicas de agachar/esconder/garrafa.
+- O treino também fica em **Como jogar → Jogar treino**; a tela *Como jogar* resume a fuga em três passos (Ferramenta → Rota sua → Extração).
+- Dicas contextuais aparecem uma única vez em partidas normais (pegar item, rota trancada, alarme, fôlego, esconderijo, garrafa).
 
 ### Controles
 
@@ -102,7 +108,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.4.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.4.1** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
