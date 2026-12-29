@@ -1,0 +1,232 @@
+extends SceneTree
+## Autoteste de portas para os dois mapas: colisão com a porta fechada, passagem
+## aberta, regras de reivindicação das rotas, bloqueio por jogador e casamento
+## entre a caixa de colisão da porta e o vão real na parede.
+## Uso: godot --headless --path . --script res://tests/doors_autotest.gd
+
+const CFG = preload("res://scripts/autoload/game_config.gd")
+const Geom = preload("res://scripts/core/geom.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
+const MapDef = preload("res://scripts/core/map_def.gd")
+const MatchSim = preload("res://scripts/core/match_sim.gd")
+
+var passed := 0
+var failed := 0
+var failures: Array = []
+
+func _initialize() -> void:
+	var t0 := Time.get_ticks_msec()
+	for map_id in ["escola", "bairro"]:
+		test_map(map_id)
+	var dt_ms := Time.get_ticks_msec() - t0
+	print("")
+	print("=== RESULTADO: %d passaram, %d falharam (%.1fs) ===" % [passed, failed, dt_ms / 1000.0])
+	for f in failures:
+		print("FALHA: " + str(f))
+	quit(0 if failed == 0 else 1)
+
+func check(cond: bool, name: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+		print("  [OK] " + name)
+	else:
+		failed += 1
+		var msg := name + (" — " + detail if detail != "" else "")
+		failures.append(msg)
+		print("  [FALHA] " + msg)
+
+# ---------------------------------------------------------------------------
+# Simulação de travessia: anda em direção à porta e devolve a projeção final
+# ao longo da normal (positivo = lado de partida, negativo = lado oposto).
+# ---------------------------------------------------------------------------
+
+func _cross(sim, door: Dictionary, inward: Vector3, pid: int, start_proj: float, dist: float) -> float:
+	var center := Vector3(float(door["x"]), 0.0, float(door["z"]))
+	var pos := center + inward * start_proj
+	var steps := int(ceil(dist / 0.06))
+	for _i in steps:
+		pos = sim.move_pos(pos, -inward * 0.06, CFG.PLAYER_RADIUS, pid)
+	return (pos - center).dot(inward)
+
+func _inward_of(door: Dictionary) -> Vector3:
+	# Normal da parede apontando para o interior do mapa (em direção ao centro 0,0).
+	if str(door["axis"]) == "x":
+		return Vector3(0.0, 0.0, 1.0 if float(door["z"]) < 0.0 else -1.0)
+	return Vector3(1.0 if float(door["x"]) < 0.0 else -1.0, 0.0, 0.0)
+
+func _has_door_box(boxes: Array, door_id: String) -> bool:
+	for b in boxes:
+		if str(b.get("kind", "")) == "door" and str(b.get("id", "")) == door_id:
+			return true
+	return false
+
+func _blocked_for_any_player(sim, door_id: String) -> bool:
+	if _has_door_box(sim.blocking, door_id):
+		return true
+	for pid in sim.blocking_by_pid.keys():
+		if _has_door_box(sim.blocking_by_pid[pid], door_id):
+			return true
+	return false
+
+func test_map(map_id: String) -> void:
+	print("--- Portas: %s ---" % map_id)
+	var m: Dictionary = MapRegistry.get_map(map_id)
+	var sim = MatchSim.new()
+	sim.setup(17, ["P0", "P1", "P2", "P3"], [], map_id)
+	sim.guard["stun_until"] = 10000000.0
+	sim.guard["immune_until"] = 10000000.0
+	check(sim.map_id == map_id, "simulação carregou o mapa %s" % map_id)
+
+	# 1) Geometria: caixa da porta x vão da parede.
+	var gap_problems: Array = []
+	for d in sim.doors:
+		gap_problems.append_array(_door_gap_problems(m, d))
+	check(gap_problems.is_empty(), "%s: caixa de colisão de cada porta casa com o vão (sem parede sobrando)" % map_id, "\n    " + "\n    ".join(gap_problems))
+
+	# 2) Porta fechada bloqueia TODOS os jogadores.
+	var closed_bad: Array = []
+	for d in sim.doors:
+		var thick: float = float(d.get("thick", MapDef.THICK))
+		var inward: Vector3 = _inward_of(d)
+		var min_stop := 0.5 * thick + CFG.PLAYER_RADIUS - 0.06
+		if _has_door_box(sim.blocking, d["id"]) == false:
+			closed_bad.append("%s: sem caixa na colisão global" % str(d["id"]))
+		for pid in 4:
+			if _has_door_box(sim.blocking_by_pid[pid], d["id"]) == false:
+				closed_bad.append("%s: sem caixa para pid %d" % [str(d["id"]), pid])
+			var final_proj: float = _cross(sim, d, inward, pid, 1.25, 2.6)
+			if final_proj < min_stop or final_proj < 0.05:
+				closed_bad.append("%s pid %d atravessou fechada (proj=%.2f)" % [str(d["id"]), pid, final_proj])
+	check(closed_bad.is_empty(), "%s: porta fechada bloqueia os 4 jogadores" % map_id, "; ".join(closed_bad))
+
+	# 3) Porta normal aberta: sem caixa bloqueante para nenhum jogador e passagem livre.
+	var normal_bad: Array = []
+	var normal_count := 0
+	for d in sim.doors:
+		if str(d["type"]) != "normal":
+			continue
+		normal_count += 1
+		sim.force_open_door(str(d["id"]), "teste")
+		if not bool(d["open"]):
+			normal_bad.append("%s não abriu" % str(d["id"]))
+			continue
+		var thick: float = float(d.get("thick", MapDef.THICK))
+		var inward: Vector3 = _inward_of(d)
+		for pid in 4:
+			if _has_door_box(sim.blocking_by_pid[pid], str(d["id"])):
+				normal_bad.append("%s ainda bloqueia pid %d aberta" % [str(d["id"]), pid])
+			var final_proj: float = _cross(sim, d, inward, pid, 1.25, 2.8)
+			if final_proj > 0.5 * thick + CFG.PLAYER_RADIUS - 0.15:
+				normal_bad.append("%s pid %d não atravessou aberta (proj=%.2f)" % [str(d["id"]), pid, final_proj])
+		d["open"] = false
+		sim._rebuild_blocking()
+	check(normal_count >= 5, "%s: mapa tem portas normais para testar (%d)" % [map_id, normal_count])
+	check(normal_bad.is_empty(), "%s: porta normal aberta não bloqueia ninguém e deixa passar" % map_id, "; ".join(normal_bad))
+
+	# 4) Rotas: fechada bloqueia; ao reivindicar, só o dono passa (aberta e reivindicada).
+	var route_bad: Array = []
+	var route_count := 0
+	for d in sim.doors:
+		var did := str(d["id"])
+		if str(d["type"]) == "normal" or not sim.route_door_to_zone.has(did):
+			continue
+		route_count += 1
+		var tool := str(d["type"])
+		var thick: float = float(d.get("thick", MapDef.THICK))
+		var inward: Vector3 = _inward_of(d)
+		var owner: Dictionary = sim.players[0]
+		# posiciona o dono logo dentro da porta e entrega a ferramenta certa
+		owner["pos"] = Vector3(float(d["x"]), 0.0, float(d["z"])) + inward * 1.25
+		owner["inv"] = [tool]
+		owner["sel"] = 0
+		sim.cmd_use(0)
+		if not (bool(d["open"]) and not bool(d["locked"]) and int(d.get("claim_pid", -1)) == 0):
+			route_bad.append("%s não foi reivindicada pelo dono" % did)
+			continue
+		if not sim.door_is_open_for(0, did):
+			route_bad.append("%s aberta mas não acessível ao dono" % did)
+		if _has_door_box(sim.blocking_by_pid[0], did):
+			route_bad.append("%s ainda bloqueia o dono" % did)
+		var owner_proj: float = _cross(sim, d, inward, 0, 1.25, 2.8)
+		if owner_proj > 0.5 * thick + CFG.PLAYER_RADIUS - 0.15:
+			route_bad.append("%s dono não atravessou (proj=%.2f)" % [did, owner_proj])
+		for pid in [1, 2, 3]:
+			if sim.door_is_open_for(pid, did):
+				route_bad.append("%s aberta para não-dono pid %d" % [did, pid])
+			if not _has_door_box(sim.blocking_by_pid[pid], did):
+				route_bad.append("%s sem bloqueio para não-dono pid %d" % [did, pid])
+			var other_proj: float = _cross(sim, d, inward, pid, 1.25, 2.8)
+			if other_proj < 0.5 * thick + CFG.PLAYER_RADIUS - 0.06:
+				route_bad.append("%s não-dono pid %d atravessou (proj=%.2f)" % [did, pid, other_proj])
+		# Interação de outro jogador não altera a rota alheia.
+		sim.players[1]["pos"] = owner["pos"]
+		sim.cmd_interact(1)
+		if not bool(d["open"]) or int(d.get("claim_pid", -1)) != 0:
+			route_bad.append("%s outro jogador mexeu na rota reivindicada" % did)
+	check(route_count == 4, "%s: 4 rotas de fuga testadas" % map_id, str(route_count))
+	check(route_bad.is_empty(), "%s: rota reivindicada aberta só passa para o dono; outros bloqueados" % map_id, "; ".join(route_bad))
+
+	# 5) Consistência global: nenhuma caixa de porta aberta bloqueia quem pode passar.
+	var gate_bad: Array = []
+	for d in sim.doors:
+		for pid in [-1, 0, 1, 2, 3]:
+			var can_pass: bool = (bool(d["open"]) and sim.door_is_open_for(pid, str(d["id"]))) if pid >= 0 else (bool(d["open"]) and int(d.get("claim_pid", -1)) < 0)
+			var pb: Array = sim.blocking_by_pid[pid]
+			var has_box: bool = _has_door_box(pb, str(d["id"]))
+			if can_pass and has_box:
+				gate_bad.append("%s: caixa presente para pid %d que deveria passar" % [str(d["id"]), pid])
+			if not can_pass and not has_box:
+				gate_bad.append("%s: caixa ausente para pid %d que deveria ser bloqueado" % [str(d["id"]), pid])
+	check(gate_bad.is_empty(), "%s: colisão por jogador coerente com o estado das portas" % map_id, "; ".join(gate_bad))
+
+func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
+	var out: Array = []
+	var b: Dictionary = MapDef.door_box(door)
+	var did := str(door["id"])
+	var axis := str(door["axis"])
+	var x: float = door["x"]
+	var z: float = door["z"]
+	var w: float = door["w"]
+	var half := w * 0.5
+	for box in m["boxes"]:
+		if str(box["kind"]) != "wall" and str(box["kind"]) != "hideout":
+			continue
+		var ox: float = minf(float(box["x1"]), float(b["x1"])) - maxf(float(box["x0"]), float(b["x0"]))
+		var oz: float = minf(float(box["z1"]), float(b["z1"])) - maxf(float(box["z0"]), float(b["z0"]))
+		if ox > 0.001 and oz > 0.001:
+			out.append("%s: %s invade o vão (%.2f x %.2f m)" % [did, str(box["kind"]), ox, oz])
+	var jambs: Array = []
+	if axis == "x":
+		jambs = [Vector3(x - half - 0.15, 0.0, z), Vector3(x + half + 0.15, 0.0, z)]
+	else:
+		jambs = [Vector3(x, 0.0, z - half - 0.15), Vector3(x, 0.0, z + half + 0.15)]
+	for jp in jambs:
+		var wall_box: Dictionary = {}
+		for box in m["boxes"]:
+			if str(box["kind"]) != "wall":
+				continue
+			if jp.x >= float(box["x0"]) and jp.x <= float(box["x1"]) and jp.z >= float(box["z0"]) and jp.z <= float(box["z1"]):
+				wall_box = box
+				break
+		if wall_box.is_empty():
+			out.append("%s: sem parede na ombreira %s" % [did, str(jp)])
+			continue
+		if axis == "x":
+			if absf(float(wall_box["z0"]) - float(b["z0"])) > 0.02 or absf(float(wall_box["z1"]) - float(b["z1"])) > 0.02:
+				out.append("%s: espessura da caixa da porta (%.2f) difere da parede (%.2f)" % [did, float(b["z1"]) - float(b["z0"]), float(wall_box["z1"]) - float(wall_box["z0"])])
+		else:
+			if absf(float(wall_box["x0"]) - float(b["x0"])) > 0.02 or absf(float(wall_box["x1"]) - float(b["x1"])) > 0.02:
+				out.append("%s: espessura da caixa da porta (%.2f) difere da parede (%.2f)" % [did, float(b["x1"]) - float(b["x0"]), float(wall_box["x1"]) - float(wall_box["x0"])])
+	var inside_edges: Array = []
+	if axis == "x":
+		inside_edges = [Vector3(x - half + 0.15, 0.0, z), Vector3(x + half - 0.15, 0.0, z)]
+	else:
+		inside_edges = [Vector3(x, 0.0, z - half + 0.15), Vector3(x, 0.0, z + half - 0.15)]
+	for ip in inside_edges:
+		for box in m["boxes"]:
+			if str(box["kind"]) != "wall":
+				continue
+			if ip.x >= float(box["x0"]) and ip.x <= float(box["x1"]) and ip.z >= float(box["z0"]) and ip.z <= float(box["z1"]):
+				out.append("%s: parede sobra dentro do vão em %s" % [did, str(ip)])
+				break
+	return out

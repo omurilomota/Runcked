@@ -1,0 +1,344 @@
+extends SceneTree
+## Autoteste dos mapas (Escola e Bairro): registro, âncoras de itens, geometria
+## das portas vs vãos, conectividade da navegação, rotas de extração e patrulha.
+## Uso: godot --headless --path . --script res://tests/map_autotest.gd
+
+const Geom = preload("res://scripts/core/geom.gd")
+const MapRegistry = preload("res://scripts/core/map_registry.gd")
+const MapDef = preload("res://scripts/core/map_def.gd")
+const NavGraph = preload("res://scripts/core/nav_graph.gd")
+
+const ANCHOR_CLEARANCE := 0.45
+const ROUTE := {"key": 2.8, "crowbar": 2.6, "cutter": 2.6}
+const SCHOOL_ROOMS := ["quadra", "refeitorio", "corredor", "portaria", "sala1", "sala2", "coord"]
+const SCHOOL_DOORS := {
+	"porta_quadra": "normal", "porta_refeitorio": "normal", "porta_sala1": "normal",
+	"porta_sala2": "normal", "porta_coord": "normal",
+	"portao_portaria": "key", "portao_quadra": "crowbar",
+	"janela_refeitorio": "cutter", "saida_incendio": "key",
+}
+
+var passed := 0
+var failed := 0
+var failures: Array = []
+
+func _initialize() -> void:
+	var t0 := Time.get_ticks_msec()
+	test_registry()
+	for id in ["escola", "bairro"]:
+		test_map(id)
+	var dt_ms := Time.get_ticks_msec() - t0
+	print("")
+	print("=== RESULTADO: %d passaram, %d falharam (%.1fs) ===" % [passed, failed, dt_ms / 1000.0])
+	for f in failures:
+		print("FALHA: " + str(f))
+	quit(0 if failed == 0 else 1)
+
+func check(cond: bool, name: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+		print("  [OK] " + name)
+	else:
+		failed += 1
+		var msg := name + (" — " + detail if detail != "" else "")
+		failures.append(msg)
+		print("  [FALHA] " + msg)
+
+# ---------------------------------------------------------------------------
+
+func test_registry() -> void:
+	print("--- Registro de mapas ---")
+	check(MapRegistry.DEFAULT_MAP == "escola", "Mapa padrão é 'escola'")
+	var lst: Array = MapRegistry.list()
+	check(lst.size() == 2, "Registro lista 2 mapas", str(lst.size()))
+	check(str(lst[0].get("id", "")) == "escola" and str(lst[1].get("id", "")) == "bairro", "Ordem: escola, bairro")
+	check(str(lst[0].get("name", "")) == "Escola Municipal" and str(lst[1].get("name", "")) == "Bairro Abandonado", "Nomes dos mapas")
+	check(str(lst[0].get("blurb", "")) != "" and str(lst[1].get("blurb", "")) != "", "Blurbs preenchidos")
+	var d0: Dictionary = MapRegistry.get_map("")
+	check(str(d0.get("id", "")) == "escola", "get_map('') devolve o mapa padrão (escola)")
+	check(str(MapRegistry.get_map("nao_existe").get("id", "")) == "escola", "get_map desconhecido devolve o padrão")
+	check(str(MapRegistry.get_map("bairro").get("id", "")) == "bairro", "get_map('bairro') devolve bairro")
+	check(MapRegistry.name_of("escola") == "Escola Municipal" and MapRegistry.name_of("bairro") == "Bairro Abandonado" and MapRegistry.name_of("") == "Escola Municipal", "name_of por id")
+	check(str(MapDef.build().get("id", "")) == "escola" and str(MapDef.build("bairro").get("id", "")) == "bairro", "MapDef.build(id) delega ao registro")
+
+func test_map(map_id: String) -> void:
+	print("--- Mapa: %s ---" % map_id)
+	var m: Dictionary = MapRegistry.get_map(map_id)
+	var boxes: Array = m["boxes"]
+	var doors: Array = m["doors"]
+	var areas: Dictionary = {}
+	for a in m["areas"]:
+		areas[str(a["id"])] = a
+	var bounds: Dictionary = m["bounds"]
+
+	# --- Cômodos / portas esperados no mapa da escola ---
+	if map_id == "escola":
+		var missing_rooms: Array = []
+		for rid in SCHOOL_ROOMS:
+			if not areas.has(rid):
+				missing_rooms.append(rid)
+		check(missing_rooms.is_empty(), "Escola: cômodos esperados presentes", str(missing_rooms))
+		var missing_doors: Array = []
+		for did in SCHOOL_DOORS.keys():
+			var found: Dictionary = {}
+			for d in doors:
+				if str(d["id"]) == did:
+					found = d
+			if found.is_empty() or str(found["type"]) != str(SCHOOL_DOORS[did]):
+				missing_doors.append(did)
+		check(missing_doors.is_empty(), "Escola: portas e rotas esperadas presentes", str(missing_doors))
+		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 30.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 22.0), "Escola: planta 30 x 22 m")
+		var hs: Dictionary = {}
+		for h in m["hideouts"]:
+			hs[str(h["id"])] = true
+		check(m["hideouts"].size() == 5, "Escola: 5 esconderijos", str(m["hideouts"].size()))
+		# Esconderijos citados na especificação (2 armários no corredor, etc.)
+		var by_area := {}
+		for h in m["hideouts"]:
+			by_area[_room_of(Vector3(h["x"], 0.0, h["z"]), areas)] = int(by_area.get(_room_of(Vector3(h["x"], 0.0, h["z"]), areas), 0)) + 1
+		check(int(by_area.get("corredor", 0)) == 2 and int(by_area.get("refeitorio", 0)) == 1 and int(by_area.get("quadra", 0)) == 1 and int(by_area.get("coord", 0)) == 1,
+			"Escola: esconderijos distribuídos (2 corredor, refeitório, quadra, coordenação)", str(by_area))
+
+	# --- Caixas de porta: espessura e vão ---
+	var door_boxes: Array = []
+	for d in doors:
+		door_boxes.append(MapDef.door_box(d))
+	var all_boxes: Array = []
+	for b in boxes:
+		all_boxes.append(b)
+	for db in door_boxes:
+		all_boxes.append(db)
+
+	var gap_problems: Array = []
+	for d in doors:
+		gap_problems.append_array(_door_gap_problems(m, d))
+	check(gap_problems.is_empty(), "%s: caixa de cada porta casa com o vão da parede" % map_id, "\n    " + "\n    ".join(gap_problems))
+
+	# --- Âncoras de itens ---
+	var anchors: Dictionary = m.get("item_anchors", {})
+	check(not anchors.is_empty(), "%s: mapa define item_anchors" % map_id)
+	var counts: Dictionary = m["item_counts"]
+	var bad_anchors: Array = []
+	var total := 0
+	for type in anchors.keys():
+		for a in anchors[type]:
+			total += 1
+			var pos: Vector3 = a["pos"]
+			var room := str(a.get("room", ""))
+			if not areas.has(room):
+				bad_anchors.append("%s %s: cômodo '%s' inexistente" % [type, str(pos), room])
+			else:
+				var ar: Dictionary = areas[room]
+				if pos.x < float(ar["x0"]) or pos.x > float(ar["x1"]) or pos.z < float(ar["z0"]) or pos.z > float(ar["z1"]):
+					bad_anchors.append("%s %s fora do cômodo %s" % [type, str(pos), room])
+			if pos.x < float(bounds["x0"]) or pos.x > float(bounds["x1"]) or pos.z < float(bounds["z0"]) or pos.z > float(bounds["z1"]):
+				bad_anchors.append("%s %s fora dos limites do mapa" % [type, str(pos)])
+			for b in all_boxes:
+				var dist := Geom.dist_to_box_xz(pos, b)
+				if dist < ANCHOR_CLEARANCE:
+					bad_anchors.append("%s %s a %.2f m de caixa %s (%s) — mínimo %.2f" % [type, str(pos), dist, str(b.get("kind", "?")), str(b.get("id", "")), ANCHOR_CLEARANCE])
+	check(bad_anchors.is_empty(), "%s: âncoras dentro do cômodo e a >= %.2f m de paredes/portas/esconderijos" % [map_id, ANCHOR_CLEARANCE], "\n    " + "\n    ".join(bad_anchors))
+	print("  (%s: %d âncoras no total)" % [map_id, total])
+	for type in ["key", "crowbar", "cutter", "bottle"]:
+		var n_anchors: int = (anchors.get(type, []) as Array).size()
+		var need: int = int(counts.get(type, 0))
+		check(n_anchors >= need, "%s: âncoras de %s (%d) >= quantidade sorteada (%d)" % [map_id, type, n_anchors, need])
+		if type != "bottle" and map_id == "escola":
+			check(n_anchors >= 8, "%s: pelo menos 8 âncoras de %s" % [map_id, type], str(n_anchors))
+	# Regras de rota: ferramentas das rotas cabem nas quantidades sorteadas.
+	var tool_need := {}
+	for z in m["extraction"]:
+		var t := ""
+		for d in doors:
+			if str(d["id"]) == str(z["door"]):
+				t = str(d["type"])
+		tool_need[t] = int(tool_need.get(t, 0)) + 1
+	var fit_problems: Array = []
+	for t in tool_need.keys():
+		if int(counts.get(t, 0)) < int(tool_need[t]):
+			fit_problems.append("%s: rotas=%d, itens=%d" % [t, int(tool_need[t]), int(counts.get(t, 0))])
+		if (anchors.get(t, []) as Array).size() < int(counts.get(t, 0)):
+			fit_problems.append("%s: âncoras=%d < itens=%d" % [t, (anchors.get(t, []) as Array).size(), int(counts.get(t, 0))])
+	check(fit_problems.is_empty(), "%s: quantidades de itens atendem às rotas" % map_id, str(fit_problems))
+
+	# --- Waypoints, arestas e conectividade ---
+	var wps: Dictionary = m["waypoints"]
+	var bad_edges: Array = []
+	for e in m["edges"]:
+		if not wps.has(e["a"]) or not wps.has(e["b"]):
+			bad_edges.append("aresta com nó inexistente: %s-%s" % [e["a"], e["b"]])
+			continue
+		var a: Vector3 = wps[e["a"]]
+		var b: Vector3 = wps[e["b"]]
+		for box in boxes:
+			if Geom.segment_hits_rect_xz(a.x, a.z, b.x, b.z, float(box["x0"]) - 0.32, float(box["x1"]) + 0.32, float(box["z0"]) - 0.32, float(box["z1"]) + 0.32):
+				bad_edges.append("%s-%s cruza caixa (%s) em %.1f,%.1f..%.1f,%.1f" % [e["a"], e["b"], box["kind"], a.x, a.z, b.x, b.z])
+				break
+	check(bad_edges.is_empty(), "%s: nenhuma aresta de navegação cruza paredes" % map_id, "\n    " + "\n    ".join(bad_edges))
+
+	var nav = NavGraph.new()
+	nav.setup(wps, m["edges"])
+	var blocked_routes := {}
+	for d in doors:
+		if d["type"] != "normal":
+			blocked_routes[d["id"]] = true
+	var start_id: String = "c_c" if map_id == "escola" else "r_gr"
+	var unreachable: Array = []
+	for wid in wps.keys():
+		if wid != start_id and nav.find_path(start_id, str(wid), blocked_routes).is_empty():
+			unreachable.append(str(wid))
+	check(unreachable.is_empty(), "%s: todos os waypoints alcançáveis com rotas trancadas" % map_id, str(unreachable))
+
+	var anchor_unreachable: Array = []
+	for type in anchors.keys():
+		for a in anchors[type]:
+			var gid: String = nav.nearest_visible_id(a["pos"], boxes, Geom)
+			if nav.find_path(start_id, gid, blocked_routes).is_empty():
+				anchor_unreachable.append("%s %s (nó %s)" % [type, str(a["pos"]), gid])
+	check(anchor_unreachable.is_empty(), "%s: todas as âncoras são alcançáveis sem portas de rota" % map_id, "\n    " + "\n    ".join(anchor_unreachable))
+
+	# --- Rotas de extração ---
+	check(m["extraction"].size() == 4, "%s: 4 rotas de extração" % map_id, str(m["extraction"].size()))
+	var zero_problems: Array = []
+	var seen_route_ids := {}
+	for z in m["extraction"]:
+		var zid := str(z["id"])
+		seen_route_ids[zid] = true
+		var door_match: Dictionary = {}
+		for d in doors:
+			if str(d["id"]) == str(z["door"]):
+				door_match = d
+		if door_match.is_empty():
+			zero_problems.append("rota %s aponta para porta inexistente %s" % [zid, str(z["door"])])
+			continue
+		if str(door_match["type"]) == "normal":
+			zero_problems.append("rota %s usa porta normal %s" % [zid, str(z["door"])])
+		var cx: float = (float(z["x0"]) + float(z["x1"])) * 0.5
+		var cz: float = (float(z["z0"]) + float(z["z1"])) * 0.5
+		var center := Vector3(cx, 0.0, cz)
+		if center.x < float(bounds["x0"]) or center.x > float(bounds["x1"]) or center.z < float(bounds["z0"]) or center.z > float(bounds["z1"]):
+			zero_problems.append("zona %s fora dos limites" % zid)
+		for b in boxes:
+			if center.x >= float(b["x0"]) and center.x <= float(b["x1"]) and center.z >= float(b["z0"]) and center.z <= float(b["z1"]):
+				zero_problems.append("centro da zona %s dentro de caixa %s" % [zid, b["kind"]])
+		var gid: String = nav.nearest_visible_id(center, boxes, Geom)
+		if nav.find_path(start_id, gid, blocked_routes).is_empty():
+			zero_problems.append("zona %s inalcançável (nó %s)" % [zid, gid])
+		# Aproximação da porta acessível e dentro do alcance da ferramenta.
+		var db: Dictionary = MapDef.door_box(door_match)
+		var best_wp := ""
+		var best_d := INF
+		for wid in wps.keys():
+			var dtw: float = Geom.dist_to_box_xz(wps[wid], db)
+			if dtw < best_d:
+				best_d = dtw
+				best_wp = str(wid)
+		var ttype := str(door_match["type"])
+		if best_d > float(ROUTE.get(ttype, 2.6)):
+			zero_problems.append("porta %s sem waypoint de aproximação no alcance (%.2f m)" % [str(door_match["id"]), best_d])
+		if nav.find_path(start_id, best_wp, blocked_routes).is_empty():
+			zero_problems.append("aproximação %s da porta %s inalcançável" % [best_wp, str(door_match["id"])])
+	check(zero_problems.is_empty(), "%s: zonas de extração válidas, alcançáveis e com aproximação" % map_id, "\n    " + "\n    ".join(zero_problems))
+
+	# --- Rotas de patrulha do vigia ---
+	var bad_patrol: Array = []
+	for route in m["patrol_routes"]:
+		for wid in route:
+			if not wps.has(wid):
+				bad_patrol.append("waypoint inexistente %s" % str(wid))
+		for i in range(1, route.size()):
+			if nav.find_path(str(route[i - 1]), str(route[i]), blocked_routes).is_empty():
+				bad_patrol.append("sem caminho %s -> %s" % [str(route[i - 1]), str(route[i])])
+	check(bad_patrol.is_empty(), "%s: rotas de patrulha válidas" % map_id, ", ".join(bad_patrol))
+
+	# Patrulha da escola cobre os cômodos pedidos, na ordem.
+	if map_id == "escola":
+		var route: Array = m["patrol_routes"][0]
+		var seq: Array = []
+		for wid in route:
+			var rname := _room_of(wps[wid], areas)
+			if seq.is_empty() or seq[seq.size() - 1] != rname:
+				seq.append(rname)
+		var wanted := ["coord", "corredor", "refeitorio", "corredor", "portaria", "corredor", "quadra", "corredor"]
+		var ok_seq := seq.size() >= wanted.size()
+		if ok_seq:
+			for i in wanted.size():
+				if str(seq[i]) != str(wanted[i]):
+					ok_seq = false
+		check(ok_seq, "Escola: patrulha coordenação→corredor→refeitório→corredor→portaria→corredor→quadra→corredor", str(seq))
+		# Spawn do vigia na coordenação e detenção na portaria; spawns solo válidos.
+		check(_room_of(m["spawns"]["guard"], areas) == "coord", "Escola: vigia nasce na coordenação")
+		check(_room_of(m["detain"], areas) == "portaria", "Escola: detenção na portaria")
+		var bad_spawns: Array = []
+		for sp in m["spawns"]["solo"]:
+			if _room_of(sp, areas) == "":
+				bad_spawns.append(str(sp))
+			for b in boxes:
+				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
+					bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
+		check(bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Escola: 4 spawns solo livres", str(bad_spawns))
+
+func _room_of(pos: Vector3, areas: Dictionary) -> String:
+	for a in areas.values():
+		if pos.x >= float(a["x0"]) and pos.x <= float(a["x1"]) and pos.z >= float(a["z0"]) and pos.z <= float(a["z1"]):
+			return str(a["id"])
+	return ""
+
+# ---------------------------------------------------------------------------
+# Geometria: caixa da porta x vão real na parede
+# ---------------------------------------------------------------------------
+
+func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
+	var out: Array = []
+	var b: Dictionary = MapDef.door_box(door)
+	var did := str(door["id"])
+	var axis := str(door["axis"])
+	var x: float = door["x"]
+	var z: float = door["z"]
+	var w: float = door["w"]
+	var half := w * 0.5
+	# 1) Nenhuma caixa de parede ou esconderijo pode invadir o vão da porta.
+	for box in m["boxes"]:
+		if str(box["kind"]) != "wall" and str(box["kind"]) != "hideout":
+			continue
+		var ox: float = minf(float(box["x1"]), float(b["x1"])) - maxf(float(box["x0"]), float(b["x0"]))
+		var oz: float = minf(float(box["z1"]), float(b["z1"])) - maxf(float(box["z0"]), float(b["z0"]))
+		if ox > 0.001 and oz > 0.001:
+			out.append("%s: %s (%s) invade o vão em %.2f x %.2f m" % [did, str(box["kind"]), str(box.get("id", "")), ox, oz])
+	# 2) Ombreiras: logo fora do vão (0,15 m) tem parede, e a espessura dela é a da porta.
+	var jambs: Array = []
+	if axis == "x":
+		jambs = [Vector3(x - half - 0.15, 0.0, z), Vector3(x + half + 0.15, 0.0, z)]
+	else:
+		jambs = [Vector3(x, 0.0, z - half - 0.15), Vector3(x, 0.0, z + half + 0.15)]
+	for jp in jambs:
+		var wall_box: Dictionary = {}
+		for box in m["boxes"]:
+			if str(box["kind"]) != "wall":
+				continue
+			if jp.x >= float(box["x0"]) and jp.x <= float(box["x1"]) and jp.z >= float(box["z0"]) and jp.z <= float(box["z1"]):
+				wall_box = box
+				break
+		if wall_box.is_empty():
+			out.append("%s: sem parede na ombreira %s (vão maior que a porta?)" % [did, str(jp)])
+			continue
+		if axis == "x":
+			if absf(float(wall_box["z0"]) - float(b["z0"])) > 0.02 or absf(float(wall_box["z1"]) - float(b["z1"])) > 0.02:
+				out.append("%s: espessura da porta (%.2f) difere da parede (%.2f)" % [did, float(b["z1"]) - float(b["z0"]), float(wall_box["z1"]) - float(wall_box["z0"])])
+		else:
+			if absf(float(wall_box["x0"]) - float(b["x0"])) > 0.02 or absf(float(wall_box["x1"]) - float(b["x1"])) > 0.02:
+				out.append("%s: espessura da porta (%.2f) difere da parede (%.2f)" % [did, float(b["x1"]) - float(b["x0"]), float(wall_box["x1"]) - float(wall_box["x0"])])
+	# 3) Largura do vão: logo dentro do vão (0,15 m da borda) NÃO pode haver parede.
+	var inside_edges: Array = []
+	if axis == "x":
+		inside_edges = [Vector3(x - half + 0.15, 0.0, z), Vector3(x + half - 0.15, 0.0, z)]
+	else:
+		inside_edges = [Vector3(x, 0.0, z - half + 0.15), Vector3(x, 0.0, z + half - 0.15)]
+	for ip in inside_edges:
+		for box in m["boxes"]:
+			if str(box["kind"]) != "wall":
+				continue
+			if ip.x >= float(box["x0"]) and ip.x <= float(box["x1"]) and ip.z >= float(box["z0"]) and ip.z <= float(box["z1"]):
+				out.append("%s: parede sobra dentro do vão em %s (vão menor que a porta?)" % [did, str(ip)])
+				break
+	return out
