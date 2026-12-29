@@ -1,23 +1,46 @@
 extends RefCounted
 ## Sessão offline: roda a MatchSim (autoritativa localmente) com 1 humano e 3 bots.
 ## Não depende de servidor nem de rede.
+## Opções (3º argumento, opcional): {"solo": true} remove os bots; {"guard_off": true}
+## deixa o vigia parado (usado pelo treino).
 
 const MatchSim = preload("res://scripts/core/match_sim.gd")
+
+class _PassiveGuard:
+	func guard_would_see(_sim, _pos: Vector3, _crouch: bool) -> bool:
+		return false
+	func step(_sim, _dt: float) -> void:
+		pass
+
+class _IdleBots:
+	func step(_sim, _dt: float) -> void:
+		pass
+	func forget(_pid: int) -> void:
+		pass
 
 var sim = null
 var local_pid := 0
 var local_name := "Você"
 var paused := false
 var seed_value := 0
+var options: Dictionary = {}
 
-func _init(seed_v: int, player_name: String) -> void:
+func _init(seed_v: int, player_name: String, opts: Dictionary = {}) -> void:
 	local_name = player_name
 	seed_value = seed_v
+	options = opts.duplicate()
 	_start()
 
 func _start() -> void:
 	sim = MatchSim.new()
 	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid])
+	if bool(options.get("solo", false)):
+		if sim.players.size() > 1:
+			sim.players.resize(1)
+		sim.bot_ai = _IdleBots.new()
+		sim._rebuild_blocking()
+	if bool(options.get("guard_off", false)):
+		sim.guard_ai = _PassiveGuard.new()
 
 func is_online() -> bool:
 	return false

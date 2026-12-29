@@ -68,7 +68,6 @@ var _routes_focus := ""
 # Inventário e fôlego
 var _inv_bar: HBoxContainer
 var _inv_slots: Array = []
-var _icon_cache: Dictionary = {}
 var _stamina_bar
 var _stamina_label: Label
 var _stamina_pct: Label
@@ -153,6 +152,7 @@ var _result_stats_wrap: HBoxContainer
 var _stat_time: Label
 var _stat_caps: Label
 var _stat_escaped: Label
+var _result_recap_box: VBoxContainer
 var _result_rank_wrap: VBoxContainer
 var _result_rank_box: VBoxContainer
 var _result_btn_again: Button
@@ -164,6 +164,20 @@ var _connect_spinner
 var _connect_heading: Label
 var _connect_label: Label
 var _connect_btn: Button
+
+# Onboarding: cartão de objetivo do treino e dica contextual de primeira vez
+var _tutorial_mode := false
+var _objective_card: PanelContainer
+var _obj_step_lbl: Label
+var _obj_title: Label
+var _obj_body: Label
+var _obj_dots: Label
+var _obj_sig := ""
+var _tip_wrap: CenterContainer
+var _tip_panel: PanelContainer
+var _tip_label: Label
+var _tip_time := 0.0
+var _tip_tween: Tween
 
 # Sala de espera
 var _lobby_panel: Control
@@ -216,6 +230,8 @@ func _build() -> void:
 	_build_hints()
 	_build_overlay_column()
 	_build_feed()
+	_build_objective()
+	_build_tip()
 
 	_flash = ColorRect.new()
 	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -520,12 +536,8 @@ func _make_route_row() -> Dictionary:
 	var claim_dot: ColorRect = D.dot(D.MUTED, 6.0)
 	claim_dot.visible = false
 	bot.add_child(claim_dot)
-	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(14, 14)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon = W.ItemIcon.new("", 18.0)
+	icon.visible = false
 	bot.add_child(icon)
 	var detail := D.label("", D.FS_TINY, D.MUTED)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -605,7 +617,7 @@ func _update_routes(routes: Array, ps: Array, pid: int, focus_door: String = "")
 		var neutral_badge := true
 		var detail_text := ""
 		var detail_col: Color = D.MUTED
-		var tool_icon: Texture2D = null
+		var tool_type := ""
 		var show_bar := false
 		var bar_f := 0.0
 		var bar_col: Color = D.AMBER
@@ -616,7 +628,7 @@ func _update_routes(routes: Array, ps: Array, pid: int, focus_door: String = "")
 		var dot_col: Color = D.MUTED
 		var show_dot := false
 		if claim < 0:
-			tool_icon = _item_icon(tool)
+			tool_type = tool
 			detail_text = str(CFG.ITEM_NAMES.get(tool, tool))
 		elif claim == pid:
 			badge_text = "SUA"
@@ -674,9 +686,9 @@ func _update_routes(routes: Array, ps: Array, pid: int, focus_door: String = "")
 		else:
 			bsb.bg_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.12)
 			bsb.border_color = Color(badge_col.r, badge_col.g, badge_col.b, 0.55)
-		var icon: TextureRect = row["icon"]
-		icon.visible = tool_icon != null
-		icon.texture = tool_icon
+		var icon = row["icon"]
+		icon.visible = tool_type != ""
+		icon.set_item(tool_type)
 		var cdot: ColorRect = row["claim_dot"]
 		cdot.visible = show_dot
 		if show_dot:
@@ -792,13 +804,8 @@ func _build_inventory() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := TextureRect.new()
-		icon.custom_minimum_size = Vector2(28, 28)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.modulate = Color(1, 1, 1, 0)
+		var icon = W.ItemIcon.new("", 26.0)
+		icon.visible = false
 		hb.add_child(icon)
 		var vv := VBoxContainer.new()
 		vv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -934,6 +941,125 @@ func _build_feed() -> void:
 	_feed_box.add_theme_constant_override("separation", 4)
 	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(_feed_box)
+
+# ---------------------------------------------------------------------------
+# Onboarding: cartão de objetivo (treino) e dica contextual
+# ---------------------------------------------------------------------------
+
+func _build_objective() -> void:
+	_objective_card = PanelContainer.new()
+	_objective_card.anchor_left = 1.0
+	_objective_card.anchor_right = 1.0
+	_objective_card.anchor_top = 0.0
+	_objective_card.anchor_bottom = 0.0
+	_objective_card.offset_left = -312
+	_objective_card.offset_right = -14
+	_objective_card.offset_top = 54
+	_objective_card.offset_bottom = 54
+	_objective_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_objective_card.grow_vertical = Control.GROW_DIRECTION_END
+	_objective_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_objective_card.visible = false
+	var sb := W.card_style(Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.9), 6, 10, Color(0, 0, 0, 0.30), 8)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 9
+	sb.content_margin_bottom = 10
+	_objective_card.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_theme_constant_override("separation", 8)
+	_obj_step_lbl = W.section("TREINO · PASSO 1 DE 5", D.AMBER)
+	_obj_step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_obj_step_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_obj_step_lbl)
+	_obj_dots = D.label("●○○○○", D.FS_TINY, D.AMBER)
+	_obj_dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_obj_dots)
+	v.add_child(head)
+	_obj_title = D.heading("", D.FS_BODY, D.TEXT)
+	_obj_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_obj_title)
+	_obj_body = D.label("", D.FS_SMALL, D.MUTED)
+	_obj_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_obj_body.custom_minimum_size = Vector2(266, 0)
+	v.add_child(_obj_body)
+	_objective_card.add_child(v)
+	_hud_root.add_child(_objective_card)
+
+## Atualiza o cartão de objetivo do treino (só toca na UI quando o texto muda).
+func set_objective(step: int, total: int, title: String, body: String, on: bool = true) -> void:
+	if _objective_card == null:
+		return
+	var sig := "%s|%d|%d|%s|%s" % [str(on), step, total, title, body]
+	if sig == _obj_sig:
+		return
+	_obj_sig = sig
+	if _objective_card.visible != on:
+		_objective_card.visible = on
+	if not on:
+		return
+	_obj_step_lbl.text = "TREINO · PASSO %d DE %d" % [step, total]
+	var dots := ""
+	for i in total:
+		dots += "●" if i < step else "○"
+	_obj_dots.text = dots
+	_obj_title.text = title
+	_obj_body.text = body
+
+## Modo treino: HUD enxuta — sem placar de fugitivos, cartão de modo nem feed.
+func set_tutorial_mode(on: bool) -> void:
+	_tutorial_mode = on
+	if _card_board != null:
+		_card_board.visible = not on
+	if _card_mode != null:
+		_card_mode.visible = not on
+	if _feed_box != null:
+		_feed_box.visible = not on
+
+func _build_tip() -> void:
+	_tip_wrap = CenterContainer.new()
+	_tip_wrap.anchor_left = 0.0
+	_tip_wrap.anchor_right = 1.0
+	_tip_wrap.anchor_top = 1.0
+	_tip_wrap.anchor_bottom = 1.0
+	_tip_wrap.offset_top = -96
+	_tip_wrap.offset_bottom = -60
+	_tip_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_tip_wrap)
+	_tip_panel = PanelContainer.new()
+	_tip_panel.visible = false
+	_tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_panel.add_theme_stylebox_override("panel", W.toast_style(D.AMBER))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(W.icon_badge("info", D.AMBER, 11.0))
+	_tip_label = D.label("", D.FS_SMALL, D.TEXT)
+	_tip_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_tip_label)
+	_tip_panel.add_child(hb)
+	_tip_wrap.add_child(_tip_panel)
+
+## Mostra uma dica curta — uma por vez. Retorna false se já há uma na tela.
+func show_tip(id: String, text: String, duration: float = 4.4) -> bool:
+	if _tip_panel == null or _tip_time > 0.0:
+		return false
+	_tip_time = duration
+	_tip_label.text = text
+	if _tip_tween != null and _tip_tween.is_valid():
+		_tip_tween.kill()
+	_tip_panel.visible = true
+	_tip_panel.modulate.a = 0.0
+	_tip_tween = create_tween()
+	_tip_tween.tween_property(_tip_panel, "modulate:a", 1.0, D.T_FAST + 0.02).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	return true
+
+func tip_busy() -> bool:
+	return _tip_time > 0.0
 
 # ---------------------------------------------------------------------------
 # Overlays: pausa, resultado, conexão, sala de espera
@@ -1083,6 +1209,10 @@ func _build_result() -> void:
 	_result_score = D.label("", D.FS_SMALL, D.MUTED)
 	_result_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_result_score)
+	_result_recap_box = VBoxContainer.new()
+	_result_recap_box.add_theme_constant_override("separation", 6)
+	_result_recap_box.visible = false
+	v.add_child(_result_recap_box)
 	v.add_child(D.divider())
 
 	_result_stats_wrap = HBoxContainer.new()
@@ -1315,7 +1445,9 @@ func show_result(data: Dictionary) -> void:
 	_result_score.text = score
 	_result_score.visible = score != ""
 	_result_btn_again.visible = bool(data.get("can_restart", false))
+	_result_btn_again.text = str(data.get("restart_text", "Jogar novamente"))
 	_result_btn_menu.text = str(data.get("menu_text", "Menu principal"))
+	_fill_recap(data.get("recap", []))
 	_fill_result()
 	if not was_visible:
 		_result_panel.modulate.a = 0.0
@@ -1326,6 +1458,24 @@ func show_result(data: Dictionary) -> void:
 
 func hide_result() -> void:
 	_result_panel.visible = false
+
+## Lista curta de recapitulação (usada no fim do treino).
+func _fill_recap(items: Array) -> void:
+	for c in _result_recap_box.get_children():
+		_result_recap_box.remove_child(c)
+		c.queue_free()
+	_result_recap_box.visible = not items.is_empty()
+	for it in items:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var bullet := D.label("›", D.FS_SMALL, D.AMBER)
+		bullet.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		row.add_child(bullet)
+		var lbl := D.label(str(it), D.FS_SMALL, D.TEXT)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		_result_recap_box.add_child(row)
 
 func show_connection(text: String, button_text: String = "Voltar") -> void:
 	_connect_panel.visible = true
@@ -1846,16 +1996,6 @@ func _push_feed(text: String) -> void:
 		if is_instance_valid(old["panel"]):
 			old["panel"].queue_free()
 
-func _item_icon(type: String) -> Texture2D:
-	if _icon_cache.has(type):
-		return _icon_cache[type]
-	var path := "res://assets/icons/%s.svg" % type
-	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		tex = load(path) as Texture2D
-	_icon_cache[type] = tex
-	return tex
-
 func _item_kind_label(type: String) -> String:
 	match type:
 		"crowbar":
@@ -1889,28 +2029,25 @@ func _update_inventory(inv: Array, sel: int) -> void:
 		var s: Dictionary = _inv_slots[i]
 		var has_item := i < n
 		var selected := has_item and i == sel
-		var icon: TextureRect = s["icon"]
+		var icon = s["icon"]
 		var nm_lbl: Label = s["name"]
 		var sub_lbl: Label = s["sub"]
 		var nm := "—"
 		var sub := "VAZIO"
-		var tex: Texture2D = null
+		var item_type := ""
 		if has_item:
-			var type := str(inv[i])
-			nm = str(CFG.ITEM_NAMES.get(type, type))
-			if type == "bottle":
+			item_type = str(inv[i])
+			nm = str(CFG.ITEM_NAMES.get(item_type, item_type))
+			if item_type == "bottle":
 				nm = "Garrafa x%d" % int(counts.get("bottle", 1))
-			sub = _item_kind_label(type)
-			tex = _item_icon(type)
+			sub = _item_kind_label(item_type)
 		if nm_lbl.text != nm:
 			nm_lbl.text = nm
 		if sub_lbl.text != sub:
 			sub_lbl.text = sub
-		if icon.texture != tex:
-			icon.texture = tex
-		var ic_mod: Color = Color(1, 1, 1, 1) if tex != null else Color(1, 1, 1, 0)
-		if icon.modulate != ic_mod:
-			icon.modulate = ic_mod
+		if icon.visible != has_item:
+			icon.visible = has_item
+		icon.set_item(item_type)
 		var state := "empty" if not has_item else ("sel" if selected else "idle")
 		if str(s["state"]) == state:
 			continue
@@ -1923,7 +2060,7 @@ func _style_slot(s: Dictionary, state: String) -> void:
 	var sub: Label = s["sub"]
 	var key_lbl: Label = s["key_lbl"]
 	var key_sb: StyleBoxFlat = s["key_sb"]
-	var icon: TextureRect = s["icon"]
+	var icon: Control = s["icon"]
 	var target_bg := Color(D.PANEL.r, D.PANEL.g, D.PANEL.b, 0.92)
 	var target_border := D.LINE
 	var border_w := 1
@@ -2091,6 +2228,19 @@ func _process(delta: float) -> void:
 		_hints_left = maxf(0.0, _hints_left - delta)
 		if _hints_left <= 0.0 and _hints_panel.visible:
 			_hints_panel.visible = false
+	if _tip_time > 0.0:
+		_tip_time -= delta
+		if _tip_time <= 0.0:
+			_tip_time = 0.0
+			if _tip_panel.visible:
+				if _tip_tween != null and _tip_tween.is_valid():
+					_tip_tween.kill()
+				_tip_tween = create_tween()
+				_tip_tween.tween_property(_tip_panel, "modulate:a", 0.0, D.T_BASE - 0.04).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				_tip_tween.tween_callback(func():
+					if _tip_time <= 0.0:
+						_tip_panel.visible = false
+				)
 	if _alert_time > 0.0:
 		_alert_time -= delta
 		if _alert_time <= 0.0:

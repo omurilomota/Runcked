@@ -340,6 +340,66 @@ class Icon extends Control:
 				draw_line(ctr + Vector2(0.0, -s * 0.02), ctr + Vector2(0.0, s * 0.23), color, w, true)
 
 # ---------------------------------------------------------------------------
+# Ícone vetorial de item (nítido em qualquer tamanho: hotbar e rotas)
+# ---------------------------------------------------------------------------
+
+class ItemIcon extends Control:
+	var item_type := ""
+
+	func _init(t: String = "", p: float = 18.0) -> void:
+		item_type = t
+		custom_minimum_size = Vector2(p, p)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+	func set_item(t: String) -> void:
+		if t == item_type:
+			return
+		item_type = t
+		queue_redraw()
+
+	func _draw() -> void:
+		if item_type == "":
+			return
+		var s: float = minf(size.x, size.y)
+		if s <= 0.0:
+			return
+		var ctr := size * 0.5
+		var col: Color = D.TEXT
+		var acc: Color = D.AMBER_GLOW
+		var w: float = maxf(1.8, s * 0.11)
+		match item_type:
+			"key":
+				draw_arc(ctr + Vector2(-s * 0.20, -s * 0.20), s * 0.16, 0.0, TAU, 18, col, w, true)
+				draw_line(ctr + Vector2(-s * 0.08, -s * 0.08), ctr + Vector2(s * 0.32, s * 0.32), col, w, true)
+				draw_line(ctr + Vector2(s * 0.14, s * 0.14), ctr + Vector2(s * 0.32, -s * 0.04), acc, w, true)
+				draw_line(ctr + Vector2(s * 0.24, s * 0.24), ctr + Vector2(s * 0.38, s * 0.10), acc, w, true)
+			"crowbar":
+				draw_line(ctr + Vector2(-s * 0.30, s * 0.34), ctr + Vector2(s * 0.20, -s * 0.22), col, w * 1.15, true)
+				draw_polyline(PackedVector2Array([
+					ctr + Vector2(s * 0.20, -s * 0.22), ctr + Vector2(s * 0.38, -s * 0.30), ctr + Vector2(s * 0.34, -s * 0.04),
+				]), acc, w, true)
+				draw_line(ctr + Vector2(-s * 0.38, s * 0.18), ctr + Vector2(-s * 0.20, s * 0.38), acc, w, true)
+			"cutter":
+				draw_line(ctr + Vector2(-s * 0.34, -s * 0.34), ctr + Vector2(s * 0.12, s * 0.10), col, w, true)
+				draw_line(ctr + Vector2(s * 0.34, -s * 0.34), ctr + Vector2(-s * 0.12, s * 0.10), col, w, true)
+				draw_line(ctr + Vector2(-s * 0.12, s * 0.10), ctr + Vector2(-s * 0.32, s * 0.34), acc, w, true)
+				draw_line(ctr + Vector2(s * 0.12, s * 0.10), ctr + Vector2(s * 0.32, s * 0.34), acc, w, true)
+				draw_circle(ctr + Vector2(0.0, s * 0.08), w * 0.85, col)
+			"bottle":
+				draw_rect(Rect2(ctr + Vector2(-s * 0.11, -s * 0.38), Vector2(s * 0.22, s * 0.18)), col)
+				draw_colored_polygon(PackedVector2Array([
+					ctr + Vector2(-s * 0.13, -s * 0.20), ctr + Vector2(s * 0.13, -s * 0.20),
+					ctr + Vector2(s * 0.25, s * 0.04), ctr + Vector2(s * 0.25, s * 0.38),
+					ctr + Vector2(-s * 0.25, s * 0.38), ctr + Vector2(-s * 0.25, s * 0.04),
+				]), col)
+				draw_line(ctr + Vector2(-s * 0.25, s * 0.16), ctr + Vector2(s * 0.25, s * 0.16), acc, w * 0.8, true)
+			_:
+				draw_arc(ctr, s * 0.34, 0.0, TAU, 20, col, w, true)
+				draw_circle(ctr, w * 0.7, col)
+
+# ---------------------------------------------------------------------------
 # Mira (brackets)
 # ---------------------------------------------------------------------------
 
