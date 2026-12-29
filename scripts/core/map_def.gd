@@ -134,7 +134,7 @@ static func build() -> Dictionary:
 		],
 	}
 	# Quantos itens de cada tipo são espalhados pelo mapa a cada partida.
-	var item_counts: Dictionary = {"key": 2, "crowbar": 3, "cutter": 2, "bottle": 8}
+	var item_counts: Dictionary = {"key": 2, "crowbar": 2, "cutter": 2, "bottle": 8}
 	var bottle_count := 8
 
 	# ---------------- Waypoints de navegação ----------------

@@ -536,8 +536,8 @@ func test_claimed_routes() -> void:
 		if ids.has(it["id"]):
 			dup = true
 		ids[it["id"]] = true
-	check(int(counts.get("key", 0)) == 2 and int(counts.get("crowbar", 0)) == 3 and int(counts.get("cutter", 0)) == 2 and int(counts.get("bottle", 0)) == 8,
-		"Spawning: chave x2, pé de cabra x3, alicate x2, garrafa x8", str(counts))
+	check(int(counts.get("key", 0)) == 2 and int(counts.get("crowbar", 0)) == 2 and int(counts.get("cutter", 0)) == 2 and int(counts.get("bottle", 0)) == 8,
+		"Spawning: chave x2, pé de cabra x2, alicate x2, garrafa x8", str(counts))
 	check(not dup, "Itens no chão têm ids únicos")
 	check(sim0.extraction.size() == 4 and sim0.door_by_id.has("cerca_patio") and sim0.door_by_id.has("bueiro_viela"), "Mapa tem as 4 rotas de fuga (A/B/C/D)")
 	var route_tools: Array = []
