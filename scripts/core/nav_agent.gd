@@ -77,7 +77,9 @@ static func move_to(sim, actor: Dictionary, actor_kind: String, target: Vector3,
 static func _move_actor(sim, actor: Dictionary, dir: Vector3, speed: float, dt: float, yaw: float) -> void:
 	var radius: float = actor.get("radius", 0.35)
 	var before: Vector3 = actor["pos"]
-	var new_pos: Vector3 = sim.move_pos(before, dir * speed * dt, radius)
+	# Jogadores (dicts com "id") respeitam a própria rota reivindicada; o vigia usa -1.
+	var pid: int = int(actor.get("id", -1))
+	var new_pos: Vector3 = sim.move_pos(before, dir * speed * dt, radius, pid)
 	actor["pos"] = new_pos
 	var turn_speed: float = actor.get("turn_speed", 10.0)
 	actor["yaw"] = Geom.turn_toward(actor["yaw"], yaw, turn_speed * dt)

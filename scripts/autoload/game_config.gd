@@ -6,7 +6,9 @@ extends RefCounted
 # --- Partida ---
 const MATCH_TIME := 480.0 # 8 minutos
 const PLAYER_COUNT := 4
-const EXTRACT_TIME := 3.0
+const EXTRACT_TIME := 4.0 # tempo dentro da zona de extração para escapar
+const GATE_WINDOW := 25.0 # janela de extração de uma rota reivindicada
+const GATE_REOPEN_CD := 5.0 # espera para o dono reabrir a própria rota
 const DETAIN_TIME := 25.0 # libertação automática após este tempo
 const CAPTURE_RANGE := 1.5
 const DETAIN_SLOW_TIME := 12.0
@@ -124,6 +126,7 @@ const ITEM_NAMES := {
 	"crowbar": "Pé de cabra",
 	"bottle": "Garrafa",
 	"key": "Chave do Portão",
+	"cutter": "Alicate de Corte",
 }
 
 const PLAYER_COLORS := [

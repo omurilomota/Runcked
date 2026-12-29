@@ -12,8 +12,8 @@ const NavAgent = preload("res://scripts/core/nav_agent.gd")
 const GuardAI = preload("res://scripts/ai/guard_ai.gd")
 const BotAI = preload("res://scripts/ai/bot_ai.gd")
 
-const MAP_LIMIT_X := 31.5
-const MAP_LIMIT_Z := 27.5
+const MAP_LIMIT_X := 32.0
+const MAP_LIMIT_Z := 28.0
 
 # --- Estado da partida ---
 var map: Dictionary = {}
@@ -24,10 +24,12 @@ var door_by_id: Dictionary = {}
 var hideouts: Array = []
 var hideout_by_id: Dictionary = {}
 var extraction: Array = []
+var route_door_to_zone: Dictionary = {} # door id -> rota ("A".."D")
 var waypoints: Dictionary = {}
 var nav
 var nav_blocked: Dictionary = {}
 var blocking: Array = []
+var blocking_by_pid: Dictionary = {} # pid (-1 = vigia/padrão) -> caixas sólidas para ele
 var patrol_routes: Array = []
 var item_points: Dictionary = {}
 var item_spawn: Dictionary = {} # type -> posição escolhida nesta partida
@@ -81,6 +83,9 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 		var dd: Dictionary = d.duplicate()
 		dd["open"] = false
 		dd["locked"] = dd["type"] != "normal"
+		dd["claim_pid"] = -1
+		dd["gate_until"] = 0.0
+		dd["gate_cd_until"] = 0.0
 		doors.append(dd)
 		door_by_id[dd["id"]] = dd
 
@@ -90,6 +95,9 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 		hideout_by_id[h["id"]] = h
 
 	extraction = map["extraction"].duplicate(true)
+	route_door_to_zone.clear()
+	for z in extraction:
+		route_door_to_zone[str(z["door"])] = str(z["id"])
 	waypoints = map["waypoints"]
 	patrol_routes = map["patrol_routes"]
 	item_points = map["item_points"]
@@ -99,25 +107,24 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0]) -> void:
 	nav = NavGraph.new()
 	nav.setup(waypoints, map["edges"])
 
-	# Itens: posições sorteadas entre pontos predefinidos.
+	# Itens: quantidades fixas por tipo, posições sorteadas sem repetição entre os pontos.
 	items.clear()
 	item_spawn.clear()
-	var crowbar_pos: Vector3 = item_points["crowbar"][rng.randi() % item_points["crowbar"].size()]
-	item_spawn["crowbar"] = crowbar_pos
-	items.append({"id": "crowbar", "type": "crowbar", "pos": crowbar_pos, "available": true})
-	var key_pos: Vector3 = item_points["key"][rng.randi() % item_points["key"].size()]
-	item_spawn["key"] = key_pos
-	items.append({"id": "key", "type": "key", "pos": key_pos, "available": true})
-	var bpts: Array = item_points["bottle"].duplicate()
-	# Embaralhamento determinístico com o rng da partida.
-	for i in range(bpts.size() - 1, 0, -1):
-		var j := rng.randi() % (i + 1)
-		var tmp = bpts[i]
-		bpts[i] = bpts[j]
-		bpts[j] = tmp
-	var bcount: int = min(int(map["bottle_count"]), bpts.size())
-	for i in bcount:
-		items.append({"id": "bottle_%d" % i, "type": "bottle", "pos": bpts[i], "available": true})
+	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 3, "cutter": 2, "bottle": int(map.get("bottle_count", 8))})
+	for type in ["key", "crowbar", "cutter", "bottle"]:
+		if not item_points.has(type):
+			continue
+		var pts: Array = (item_points[type] as Array).duplicate()
+		for i in range(pts.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var tmp = pts[i]
+			pts[i] = pts[j]
+			pts[j] = tmp
+		var n: int = min(int(counts.get(type, 0)), pts.size())
+		for i in n:
+			items.append({"id": "%s_%d" % [type, i], "type": type, "pos": pts[i], "available": true})
+		if n > 0:
+			item_spawn[type] = pts[0]
 
 	# Jogadores
 	players.clear()
@@ -217,17 +224,68 @@ func _rebuild_blocked() -> void:
 func blocked_doors() -> Dictionary:
 	return nav_blocked
 
+func _blocking_for(pid: int) -> Array:
+	var out: Array = static_boxes.duplicate()
+	for d in doors:
+		if not d["open"]:
+			out.append(MapDef.door_box(d))
+		elif _is_route_door(d["id"]) and int(d.get("claim_pid", -1)) >= 0 and int(d["claim_pid"]) != pid:
+			# Rota reivindicada e aberta: sólida para todos, exceto para o dono da rota.
+			out.append(MapDef.door_box(d))
+	return out
+
 func _rebuild_blocking() -> void:
 	blocking = static_boxes.duplicate()
 	for d in doors:
 		if not d["open"]:
 			blocking.append(MapDef.door_box(d))
+	blocking_by_pid.clear()
+	for p in players:
+		blocking_by_pid[int(p["id"])] = _blocking_for(int(p["id"]))
+	blocking_by_pid[-1] = _blocking_for(-1)
 
 func has_los(a: Vector3, b: Vector3) -> bool:
 	return Geom.los_clear(a, b, blocking)
 
 func door_is_open(door_id: String) -> bool:
 	return door_by_id.has(door_id) and door_by_id[door_id]["open"]
+
+func _is_route_door(door_id: String) -> bool:
+	return route_door_to_zone.has(door_id)
+
+## Quem reivindicou a rota (pid) ou -1 se ainda está livre.
+func route_claim_pid(door_id: String) -> int:
+	if door_by_id.has(door_id):
+		return int(door_by_id[door_id].get("claim_pid", -1))
+	return -1
+
+## A porta está aberta e pode ser atravessada por pid?
+## Rotas reivindicadas e abertas só valem para o dono; portas normais continuam públicas.
+func door_is_open_for(pid: int, door_id: String) -> bool:
+	if not door_by_id.has(door_id):
+		return false
+	var d: Dictionary = door_by_id[door_id]
+	if not d["open"]:
+		return false
+	var cp := int(d.get("claim_pid", -1))
+	if cp >= 0 and cp != pid:
+		return false
+	return true
+
+func route_door_id(route_id: String) -> String:
+	for z in extraction:
+		if z["id"] == route_id:
+			return str(z["door"])
+	return ""
+
+func route_tool(route_id: String) -> String:
+	var did := route_door_id(route_id)
+	if door_by_id.has(did):
+		return str(door_by_id[did]["type"])
+	return ""
+
+func route_claimed_by(route_id: String) -> int:
+	return route_claim_pid(route_door_id(route_id))
 
 func count_escaped() -> int:
 	var n := 0
@@ -261,8 +319,7 @@ func player_by_id(pid: int) -> Dictionary:
 	return players[pid]
 
 func route_open_for(team_route: String) -> bool:
-	var door_id := "portao_principal" if team_route == "A" else "portao_servico"
-	return door_is_open(door_id)
+	return door_is_open(route_door_id(team_route))
 
 func extraction_zone(zone_id: String) -> Dictionary:
 	for z in extraction:
@@ -270,12 +327,12 @@ func extraction_zone(zone_id: String) -> Dictionary:
 			return z
 	return {}
 
-## Retorna o id da zona de extração aberta mais próxima de pos, ou "".
-func nearest_open_zone(pos: Vector3) -> String:
+## Retorna o id da zona de extração aberta (e acessível a pid) mais próxima de pos, ou "".
+func nearest_open_zone(pos: Vector3, pid: int = -1) -> String:
 	var best := ""
 	var best_d := INF
 	for z in extraction:
-		if not door_is_open(z["door"]):
+		if not door_is_open_for(pid, z["door"]):
 			continue
 		var cx: float = (float(z["x0"]) + float(z["x1"])) * 0.5
 		var cz: float = (float(z["z0"]) + float(z["z1"])) * 0.5
@@ -360,13 +417,19 @@ func cmd_use(pid: int, pitch: float = 0.0) -> void:
 		"crowbar":
 			var d: Variant = _nearest_locked_door(p["pos"], 2.6, "crowbar")
 			if d != null:
-				_force_door(p, d)
+				_use_tool_on_door(p, d)
 			else:
 				_swing_crowbar(p)
+		"cutter":
+			var cd: Variant = _nearest_locked_door(p["pos"], 2.6, "cutter")
+			if cd != null:
+				_use_tool_on_door(p, cd)
+			else:
+				_toast(pid, "Use o Alicate de Corte na Cerca do Pátio (chegue perto dela).")
 		"key":
 			var gd: Variant = _nearest_locked_door(p["pos"], 2.8, "key")
 			if gd != null:
-				_unlock_with_key(p, gd)
+				_use_tool_on_door(p, gd)
 			else:
 				_toast(pid, "Use a chave no Portão Principal (chegue perto dele).")
 		"bottle":
@@ -401,7 +464,7 @@ func cmd_drop(pid: int) -> void:
 	p["inv"].remove_at(idx)
 	p["sel"] = clampi(idx, 0, max(0, p["inv"].size() - 1))
 	var fwd := Geom.dir_from_yaw(p["yaw"])
-	var pos := move_pos(p["pos"], fwd * 0.9, 0.35)
+	var pos := move_pos(p["pos"], fwd * 0.9, 0.35, int(p["id"]))
 	_spawn_ground_item(item, pos)
 	events.append({"type": "drop", "pid": pid, "item": item})
 
@@ -461,6 +524,9 @@ func _nearest_locked_door(pos: Vector3, max_dist: float, type: String) -> Varian
 	for d in doors:
 		if not d["locked"] or d["type"] != type:
 			continue
+		if int(d.get("claim_pid", -1)) >= 0:
+			# Rota já reivindicada: só o dono reabre, com E e sem item.
+			continue
 		var box := MapDef.door_box(d)
 		var dist := Geom.dist_to_box_xz(pos, box)
 		if dist <= best_d:
@@ -490,17 +556,29 @@ func _hideout_occupant(hideout_id: String) -> int:
 	return -1
 
 func _toggle_door(p: Dictionary, d: Dictionary) -> void:
+	var pid: int = int(p["id"])
+	if _is_route_door(d["id"]) and int(d.get("claim_pid", -1)) >= 0:
+		var cp: int = int(d["claim_pid"])
+		if cp != pid:
+			_toast(pid, "REIVINDICADO POR %s" % str(players[cp]["name"]))
+			return
+		if d["open"]:
+			return
+		_reopen_route(p, d)
+		return
 	if d["locked"]:
 		if d["type"] == "crowbar":
-			_toast(int(p["id"]), "Trancada. Selecione o Pé de Cabra e clique para arrombar.")
+			_toast(pid, "Trancada. Selecione o Pé de Cabra e clique para arrombar.")
 		elif d["type"] == "key":
-			_toast(int(p["id"]), "Trancada. Selecione a Chave do Portão e clique para destrancar.")
+			_toast(pid, "Trancada. Selecione a Chave do Portão e clique para destrancar.")
+		elif d["type"] == "cutter":
+			_toast(pid, "Trancada. Selecione o Alicate de Corte e clique para cortar a cerca.")
 		return
 	d["open"] = not d["open"]
 	_rebuild_blocking()
 	var pos := Vector3(d["x"], 0.0, d["z"])
-	emit_noise(pos, CFG.NOISE_DOOR_OPEN if d["open"] else CFG.NOISE_DOOR_CLOSE, "door", int(p["id"]))
-	events.append({"type": "door", "door": d["id"], "open": d["open"], "pos": [pos.x, pos.z], "by": p["id"]})
+	emit_noise(pos, CFG.NOISE_DOOR_OPEN if d["open"] else CFG.NOISE_DOOR_CLOSE, "door", pid)
+	events.append({"type": "door", "door": d["id"], "open": d["open"], "pos": [pos.x, pos.z], "by": pid})
 
 ## Usado pela navegação (vigia/bots) para abrir portas normais que estejam no caminho.
 func force_open_door(door_id: String, source) -> void:
@@ -515,6 +593,7 @@ func force_open_door(door_id: String, source) -> void:
 	emit_noise(pos, CFG.NOISE_DOOR_OPEN * 0.6, "door", source)
 	events.append({"type": "door", "door": d["id"], "open": true, "pos": [pos.x, pos.z], "by": source})
 
+## Portas internas emperradas (pé de cabra): continuam públicas, sem consumo nem alarme.
 func _force_door(p: Dictionary, d: Dictionary) -> void:
 	d["locked"] = false
 	d["open"] = true
@@ -525,20 +604,77 @@ func _force_door(p: Dictionary, d: Dictionary) -> void:
 	events.append({"type": "door_force", "door": d["id"], "pos": [pos.x, pos.z], "by": p["id"]})
 	_toast(int(p["id"]), "Arrombou: %s (barulho alto!)" % d["name"])
 
+func _use_tool_on_door(p: Dictionary, d: Dictionary) -> void:
+	if _is_route_door(d["id"]):
+		_claim_route(p, d)
+	else:
+		_force_door(p, d)
+
 func _unlock_with_key(p: Dictionary, d: Dictionary) -> void:
-	d["locked"] = false
-	d["open"] = true
-	_rebuild_blocked()
-	_rebuild_blocking()
-	var idx := find_inv(p, "key")
+	_use_tool_on_door(p, d)
+
+## Abre uma rota de fuga pela primeira vez: consome a ferramenta, reivindica a rota
+## para o jogador, dispara o alarme e abre a janela de extração.
+func _claim_route(p: Dictionary, d: Dictionary) -> void:
+	if int(d.get("claim_pid", -1)) >= 0:
+		return
+	var pid: int = int(p["id"])
+	var tool: String = str(d["type"])
+	var idx := find_inv(p, tool)
 	if idx >= 0:
 		p["inv"].remove_at(idx)
 		p["sel"] = clampi(int(p["sel"]), 0, max(0, p["inv"].size() - 1))
+	d["locked"] = false
+	d["open"] = true
+	d["claim_pid"] = pid
+	d["gate_until"] = time + CFG.GATE_WINDOW
+	d["gate_cd_until"] = 0.0
+	_rebuild_blocked()
+	_rebuild_blocking()
+	_emit_route_alarm(p, d)
+	_toast(pid, "Você reivindicou %s! Extraia em até %ds." % [d["name"], int(CFG.GATE_WINDOW)])
+
+## O dono reabre a própria rota (sem item) respeitando o cooldown de GATE_REOPEN_CD.
+func _reopen_route(p: Dictionary, d: Dictionary) -> void:
+	var pid: int = int(p["id"])
+	if time < float(d.get("gate_cd_until", 0.0)):
+		_toast(pid, "%s reabre em %ds." % [d["name"], int(ceil(float(d["gate_cd_until"]) - time))])
+		return
+	d["locked"] = false
+	d["open"] = true
+	d["gate_until"] = time + CFG.GATE_WINDOW
+	d["gate_cd_until"] = 0.0
+	_rebuild_blocked()
+	_rebuild_blocking()
+	_emit_route_alarm(p, d)
+	_toast(pid, "Você reabriu %s! Extraia em até %ds." % [d["name"], int(CFG.GATE_WINDOW)])
+
+func _emit_route_alarm(p: Dictionary, d: Dictionary) -> void:
+	var pid: int = int(p["id"])
 	var pos := Vector3(d["x"], 0.0, d["z"])
-	emit_noise(pos, CFG.NOISE_ALARM, "alarm", int(p["id"]))
-	events.append({"type": "alarm", "door": d["id"], "pos": [pos.x, pos.z], "by": p["id"]})
+	emit_noise(pos, CFG.NOISE_ALARM, "alarm", pid)
+	events.append({"type": "alarm", "door": d["id"], "name": d["name"], "pos": [pos.x, pos.z], "by": pid})
 	for q in players:
-		_toast(int(q["id"]), "ALARME! O Portão Principal foi destrancado.")
+		_toast(int(q["id"]), "ALARME! %s abriu %s." % [str(p["name"]), str(d["name"])])
+
+## Fecha a janela das rotas cujo tempo acabou. A reivindicação permanece com o dono.
+func _update_route_gates() -> void:
+	var changed := false
+	for d in doors:
+		if not _is_route_door(d["id"]):
+			continue
+		if int(d.get("claim_pid", -1)) < 0:
+			continue
+		if d["open"] and time >= float(d["gate_until"]):
+			d["open"] = false
+			d["locked"] = true
+			d["gate_cd_until"] = time + CFG.GATE_REOPEN_CD
+			changed = true
+			events.append({"type": "gate_close", "door": d["id"], "name": d["name"], "pos": [d["x"], d["z"]], "pid": int(d["claim_pid"])})
+			_toast(int(d["claim_pid"]), "%s fechou. Reabra com E em %ds." % [d["name"], int(CFG.GATE_REOPEN_CD)])
+	if changed:
+		_rebuild_blocked()
+		_rebuild_blocking()
 
 func _swing_crowbar(p: Dictionary) -> void:
 	var pid: int = p["id"]
@@ -627,7 +763,7 @@ func _leave_hideout(p: Dictionary) -> void:
 	var back: Vector3 = p["hide_return"]
 	p["hidden"] = -1
 	p["hideout_id"] = ""
-	p["pos"] = move_pos(back, Vector3.ZERO, p["radius"])
+	p["pos"] = move_pos(back, Vector3.ZERO, p["radius"], int(p["id"]))
 	NavAgent.reset(p)
 	events.append({"type": "unhide", "pid": p["id"]})
 
@@ -646,7 +782,7 @@ func capture_player(pid: int) -> void:
 	p["in_jump"] = false
 	p["jump_req"] = false
 	_ground_player(p)
-	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"])
+	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"], pid)
 	NavAgent.reset(p)
 	guard["target_pid"] = -1
 	guard["state"] = "capture"
@@ -675,7 +811,7 @@ func _release_player(p: Dictionary) -> void:
 	_ground_player(p)
 	p["jump_req"] = false
 	NavAgent.reset(p)
-	p["pos"] = move_pos(_release_point(), Vector3.ZERO, p["radius"])
+	p["pos"] = move_pos(_release_point(), Vector3.ZERO, p["radius"], int(p["id"]))
 	_drop_all_items(p, p["pos"])
 	p["slow_until"] = time + CFG.DETAIN_SLOW_TIME
 	events.append({"type": "auto_released", "pid": p["id"]})
@@ -729,10 +865,13 @@ func take_bot_noises() -> Array:
 # Movimento
 # ---------------------------------------------------------------------------
 
-func move_pos(pos: Vector3, delta: Vector3, radius: float) -> Vector3:
+## Move um círculo e resolve colisões. pid < 0 usa a colisão do vigia/global;
+## rotas reivindicadas e abertas são sólidas para todos, exceto para o dono (pid).
+func move_pos(pos: Vector3, delta: Vector3, radius: float, pid: int = -1) -> Vector3:
 	var p: Vector3 = pos + delta
 	p.y = 0.0
-	p = Geom.resolve_circle(p, radius, blocking)
+	var boxes: Array = blocking_by_pid.get(pid, blocking)
+	p = Geom.resolve_circle(p, radius, boxes)
 	p.x = clampf(p.x, -MAP_LIMIT_X, MAP_LIMIT_X)
 	p.z = clampf(p.z, -MAP_LIMIT_Z, MAP_LIMIT_Z)
 	return p
@@ -758,7 +897,7 @@ func _move_human(p: Dictionary, dt: float) -> void:
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	var before: Vector3 = p["pos"]
-	p["pos"] = move_pos(p["pos"], dir * speed * dt, p["radius"])
+	p["pos"] = move_pos(p["pos"], dir * speed * dt, p["radius"], int(p["id"]))
 	p["moving"] = true
 	if p["run"]:
 		p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.STAMINA_DRAIN * dt)
@@ -881,7 +1020,7 @@ func _step_extraction(dt: float) -> void:
 			continue
 		var in_open_zone := false
 		for z in extraction:
-			if in_zone(p["pos"], z) and door_is_open(z["door"]):
+			if in_zone(p["pos"], z) and door_is_open_for(int(p["id"]), z["door"]):
 				in_open_zone = true
 				break
 		if in_open_zone:
@@ -931,6 +1070,7 @@ func step(dt: float) -> void:
 	tick_count += 1
 	time += dt
 	time_left = maxf(0.0, time_left - dt)
+	_update_route_gates()
 
 	# 1) Timers, libertação automática e movimento dos humanos
 	for p in players:
@@ -1003,7 +1143,15 @@ func build_snapshot() -> Dictionary:
 		})
 	var ds: Array = []
 	for d in doors:
-		ds.append({"id": d["id"], "open": d["open"], "locked": d["locked"]})
+		var claimed := int(d.get("claim_pid", -1))
+		var gate_left := 0.0
+		if d["open"] and claimed >= 0:
+			gate_left = maxf(0.0, float(d.get("gate_until", 0.0)) - time)
+		var gate_cd := maxf(0.0, float(d.get("gate_cd_until", 0.0)) - time) if claimed >= 0 else 0.0
+		ds.append({
+			"id": d["id"], "open": d["open"], "locked": d["locked"],
+			"claim": claimed, "gate_left": gate_left, "gate_max": CFG.GATE_WINDOW, "gate_cd": gate_cd,
+		})
 	var its: Array = []
 	for it in items:
 		if it["available"]:
