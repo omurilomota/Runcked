@@ -3,6 +3,16 @@ extends Node
 
 const PATH := "user://settings.cfg"
 
+## Textos das dicas contextuais de primeira vez (id -> texto curto).
+const TIP_TEXTS := {
+	"item": "E para pegar o item.",
+	"locked": "Selecione a ferramenta [1/2/3] e clique para reivindicar a rota.",
+	"alarm": "O vigia vai investigar a rota — aproveite os 25 s.",
+	"stamina": "Fôlego baixo — pare de correr para recuperar.",
+	"hideout": "E para se esconder: o vigia perde você de vista.",
+	"bottle": "Clique para arremessar e atrair o vigia.",
+}
+
 var mouse_sensitivity := 0.0022
 var master_volume := 0.8
 var music_volume := 1.0
@@ -12,6 +22,11 @@ var ui_volume := 1.0
 var fullscreen := false
 var player_name := "Fugitivo"
 var show_fps := false
+# Onboarding (persistido em [onboarding]): treino concluído e dicas de primeira vez já vistas.
+var tutorial_done := false
+var tips_seen: Dictionary = {}
+# Caminho do arquivo; testes podem apontar para um perfil temporário.
+var settings_path := PATH
 
 func _ready() -> void:
 	load_settings()
@@ -19,7 +34,7 @@ func _ready() -> void:
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	if cfg.load(settings_path) != OK:
 		return
 	mouse_sensitivity = float(cfg.get_value("input", "mouse_sensitivity", mouse_sensitivity))
 	master_volume = float(cfg.get_value("audio", "master_volume", master_volume))
@@ -30,6 +45,9 @@ func load_settings() -> void:
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	player_name = str(cfg.get_value("player", "name", player_name))
 	show_fps = bool(cfg.get_value("video", "show_fps", show_fps))
+	tutorial_done = bool(cfg.get_value("onboarding", "tutorial_done", tutorial_done))
+	var tips_raw = cfg.get_value("onboarding", "tips_seen", tips_seen)
+	tips_seen = tips_raw.duplicate() if tips_raw is Dictionary else {}
 	mouse_sensitivity = clampf(mouse_sensitivity, 0.0004, 0.01)
 	master_volume = clampf(master_volume, 0.0, 1.0)
 	music_volume = clampf(music_volume, 0.0, 1.0)
@@ -50,7 +68,28 @@ func save_settings() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("video", "show_fps", show_fps)
-	cfg.save(PATH)
+	cfg.set_value("onboarding", "tutorial_done", tutorial_done)
+	cfg.set_value("onboarding", "tips_seen", tips_seen)
+	cfg.save(settings_path)
+
+## A dica de primeira vez já foi mostrada?
+func has_tip(id: String) -> bool:
+	return bool(tips_seen.get(id, false))
+
+## Marca a dica como vista; retorna true somente na primeira vez (e persiste).
+func claim_tip(id: String) -> bool:
+	if has_tip(id):
+		return false
+	tips_seen[id] = true
+	save_settings()
+	return true
+
+## Marca o treino como concluído e persiste.
+func mark_tutorial_done() -> void:
+	if tutorial_done:
+		return
+	tutorial_done = true
+	save_settings()
 
 func apply() -> void:
 	apply_audio()
