@@ -173,8 +173,8 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	if c["state"] == "hide" and c["hideout_id"] != "":
 		return
 
-	# ---- Rota aberta? Ir para a zona de extração ----
-	var open_zone: String = sim.nearest_open_zone(p["pos"])
+	# ---- Minha rota aberta? Ir para a zona de extração ----
+	var open_zone: String = sim.nearest_open_zone(p["pos"], pid)
 	if open_zone != "":
 		var zc: Vector3 = sim.zone_center(open_zone)
 		var zdist_guard := 999.0
@@ -204,19 +204,44 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			NavAgent.reset(p)
 		return
 
-	# ---- Plano para abrir uma rota ----
-	if str(c["plan"]) == "":
-		_choose_plan(p, c, true)
-	var plan: String = c["plan"]
-	var need_type: String = "key" if plan == "A" else "crowbar"
+	# ---- Rota própria fechada (janela expirou): reabrir com E, sem item ----
+	var mine_route: String = _my_route(pid)
+	if mine_route != "":
+		var mdid: String = sim.route_door_id(mine_route)
+		c["plan"] = mine_route
+		if c["state"] != "door" or str(c["door_id"]) != mdid:
+			c["state"] = "door"
+			c["door_id"] = mdid
+			c["target_pos"] = _door_approach(mdid)
+			c["run"] = true
+			NavAgent.reset(p)
+		return
+
+	# ---- Plano para abrir uma rota livre (nunca uma rota de outro jogador) ----
+	if str(c["plan"]) == "" or sim.route_claimed_by(str(c["plan"])) >= 0:
+		_choose_plan(p, c, false)
+	var plan: String = str(c["plan"])
+	if plan == "":
+		# Todas as rotas já têm dono: espera sem tentar usar rota alheia.
+		if c["state"] != "wait" or not str(c["zone_id"]).begins_with("fallback"):
+			c["state"] = "wait"
+			c["zone_id"] = "fallback:none"
+			c["target_pos"] = _wait_point(p["pos"], 0.0, guard_pos, know_guard)
+			c["run"] = false
+			c["wait_until"] = t + 6.0
+			NavAgent.reset(p)
+		elif t > float(c["wait_until"]):
+			c["think_timer"] = 0.0
+		return
+	var need_type: String = sim.route_tool(plan)
+	var door_id: String = sim.route_door_id(plan)
 	var i_have: bool = sim.find_inv(p, need_type) >= 0
 	if i_have:
-		var door_id := "portao_principal" if plan == "A" else "portao_servico"
 		if c["state"] != "door" or str(c["door_id"]) != door_id:
 			c["state"] = "door"
 			c["door_id"] = door_id
 			c["target_pos"] = _door_approach(door_id)
-			c["run"] = false
+			c["run"] = true
 			NavAgent.reset(p)
 		return
 	# Item do plano já visível/conhecido?
@@ -253,46 +278,64 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			NavAgent.reset(p)
 		return
 
-	# Nada mais para procurar neste plano: tenta o outro.
+	# Nada mais para procurar neste plano: tenta outra rota livre.
 	if t >= float(c["plan_switch_cd"]):
-		var other := "B" if plan == "A" else "A"
-		var other_type: String = "crowbar" if other == "B" else "key"
-		var any_poi := false
-		for i in sim.item_points[other_type].size():
-			if not c["visited"].has("%s:%d" % [other_type, i]):
-				any_poi = true
-				break
-		if any_poi:
-			c["plan"] = other
-			c["plan_switch_cd"] = t + 6.0
+		var prev := plan
+		_choose_plan(p, c, false, prev)
+		if str(c["plan"]) != "" and str(c["plan"]) != prev:
 			c["state"] = "idle"
 			c["think_timer"] = 0.0
+			NavAgent.reset(p)
 		else:
-			# Ambos os planos esgotados: espera perto de uma zona (algum time pode abrir).
+			# Nenhuma outra rota livre para procurar agora: espera e tenta de novo.
 			if c["state"] != "wait" or not str(c["zone_id"]).begins_with("fallback"):
-				var fz := "A" if int(c["fallback_toggle"]) % 2 == 0 else "B"
-				c["fallback_toggle"] = int(c["fallback_toggle"]) + 1
-				var fzc: Vector3 = sim.zone_center(fz)
 				c["state"] = "wait"
-				c["zone_id"] = "fallback:" + fz
-				c["target_pos"] = _wait_point(fzc, 6.0, Vector3.ZERO, false)
+				c["zone_id"] = "fallback:plan"
+				c["target_pos"] = _wait_point(sim.zone_center(prev), 6.0, guard_pos, know_guard)
 				c["run"] = false
-				c["wait_until"] = t + 12.0
+				c["wait_until"] = t + 8.0
 				NavAgent.reset(p)
 			elif t > float(c["wait_until"]):
 				c["plan_switch_cd"] = t
 				c["think_timer"] = 0.0
 
-func _choose_plan(p: Dictionary, c: Dictionary, initial: bool) -> void:
-	var my_key: bool = sim.find_inv(p, "key") >= 0
-	var my_crow: bool = sim.find_inv(p, "crowbar") >= 0
-	if my_key:
-		c["plan"] = "A"
-	elif my_crow:
-		c["plan"] = "B"
-	else:
-		c["plan"] = "A" if sim.rng.randi() % 2 == 0 else "B"
+## Escolhe uma rota ainda livre. Prioriza rotas cuja ferramenta o bot já carrega,
+## depois rotas com pontos de surgimento ainda não visitados.
+func _choose_plan(p: Dictionary, c: Dictionary, _initial: bool, exclude: String = "") -> void:
+	var candidates: Array = []
+	for z in sim.extraction:
+		var rid: String = str(z["id"])
+		if rid == exclude or sim.route_claimed_by(rid) >= 0:
+			continue
+		candidates.append(rid)
+	if candidates.is_empty():
+		c["plan"] = ""
+		c["plan_switch_cd"] = sim.time + 3.0
+		return
+	var with_tool: Array = []
+	var with_pois: Array = []
+	for rid in candidates:
+		var tool: String = sim.route_tool(rid)
+		if tool != "" and sim.find_inv(p, tool) >= 0:
+			with_tool.append(rid)
+		var unvisited := false
+		for i in sim.item_points.get(tool, []).size():
+			if not c["visited"].has("%s:%d" % [tool, i]):
+				unvisited = true
+				break
+		if unvisited:
+			with_pois.append(rid)
+	var pool: Array = with_tool if not with_tool.is_empty() else (with_pois if not with_pois.is_empty() else candidates)
+	c["plan"] = pool[sim.rng.randi() % pool.size()]
 	c["plan_switch_cd"] = sim.time + 6.0
+
+## Rota já reivindicada por este bot (se houver).
+func _my_route(pid: int) -> String:
+	for z in sim.extraction:
+		var rid: String = str(z["id"])
+		if sim.route_claimed_by(rid) == pid:
+			return rid
+	return ""
 
 func _item_by_id(item_id: String) -> Variant:
 	for it in sim.items:
@@ -420,9 +463,16 @@ func _wait_point(center: Vector3, desired: float, guard_pos: Vector3, use_guard:
 	return best
 
 func _door_approach(door_id: String) -> Vector3:
-	if door_id == "portao_principal":
-		return sim.waypoints["ext_a"]
-	return sim.waypoints["p_esc"]
+	var names := {
+		"portao_principal": "ext_a", "portao_servico": "p_esc",
+		"cerca_patio": "p_cerca", "bueiro_viela": "v_esc",
+	}
+	if names.has(door_id) and sim.waypoints.has(names[door_id]):
+		return sim.waypoints[names[door_id]]
+	if sim.door_by_id.has(door_id):
+		var d: Dictionary = sim.door_by_id[door_id]
+		return Vector3(d["x"], 0.0, d["z"])
+	return sim.waypoints["r_gr"]
 
 # ---------------------------------------------------------------------------
 # Execução (movimento e interações)
@@ -482,24 +532,45 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 			_check_stuck(p, c, dt, true)
 			return
 		"door":
-			var arrived_d: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_SPEED, dt, 0.4)
+			var did: String = str(c["door_id"])
+			if not sim.door_by_id.has(did):
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			var arrive_speed: float = CFG.BOT_RUN_SPEED if sim.route_claim_pid(did) == pid else CFG.BOT_SPEED
+			var arrived_d: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], arrive_speed, dt, 0.4)
 			if arrived_d or Geom.dxz(p["pos"], c["target_pos"]) < 1.0:
-				var need: String = "key" if str(c["door_id"]) == "portao_principal" else "crowbar"
-				var did: String = c["door_id"]
-				if sim.door_is_open(did):
+				var box := _door_box(sim.door_by_id[did])
+				var claimer: int = sim.route_claim_pid(did)
+				if sim.door_is_open_for(pid, did):
 					c["state"] = "idle"
 					c["think_timer"] = 0.0
 					return
+				if claimer == pid:
+					# Rota própria fechada: reabre com E (sem consumir item) quando o cooldown passa.
+					var cd_until: float = float(sim.door_by_id[did].get("gate_cd_until", 0.0))
+					if sim.time >= cd_until and Geom.dist_to_box_xz(p["pos"], box) <= 2.1:
+						sim.cmd_interact(pid)
+					if sim.door_is_open_for(pid, did):
+						c["state"] = "idle"
+						c["think_timer"] = 0.0
+					return
+				if claimer >= 0:
+					# Outro jogador tomou a rota: replaneja.
+					c["state"] = "idle"
+					c["plan"] = ""
+					c["think_timer"] = 0.0
+					return
+				var need: String = str(sim.door_by_id[did]["type"])
 				var idx: int = sim.find_inv(p, need)
 				if idx < 0:
 					c["state"] = "idle"
 					c["think_timer"] = 0.0
 					return
 				sim.cmd_select(pid, idx)
-				var box := _door_box(sim.door_by_id[did])
 				if Geom.dist_to_box_xz(p["pos"], box) <= (2.8 if need == "key" else 2.6):
 					sim.cmd_use(pid, 0.0)
-				if sim.door_is_open(did):
+				if sim.door_is_open_for(pid, did):
 					c["state"] = "idle"
 					c["think_timer"] = 0.0
 			_check_stuck(p, c, dt, true)
