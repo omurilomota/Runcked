@@ -12,9 +12,10 @@ const D = preload("res://scripts/ui/design.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const W = preload("res://scripts/ui/hud_widgets.gd")
 const TOOL_ARTICLE := {"crowbar": "o", "key": "a", "cutter": "o", "bottle": "a"}
-## Duração (s) de cada canal de ferramenta e da sabotagem (contrato Fuga Suada).
-const TOOL_HOLD := {"key": 1.8, "cutter": 3.0, "crowbar": 3.5}
+## Duração (s) de cada canal de ferramenta e da sabotagem (contrato v0.7).
+const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0}
 const SABOTAGE_TIME := 1.2
+const CABINET_SLOTS := 4
 
 ## Interior de armário/caixote visto por dentro: portas laterais com ripas
 ## verticais, travessas e venezianas no topo/base, vinheta suave nas bordas.
@@ -136,6 +137,12 @@ var _obj_line_label: Label
 var _obj_line_sig := ""
 var _obj_line_shown := false
 var _obj_line_intro := false
+
+# Armário do vigia: itens confiscados (snap["cabinet"]) em slots discretos.
+var _cabinet_panel: PanelContainer
+var _cabinet_slots: Array = []
+var _cabinet_sig := ""
+var _cabinet_on := false
 
 # Inventário e fôlego
 var _inv_bar: HBoxContainer
@@ -304,6 +311,7 @@ func _build() -> void:
 	_build_top()
 	_build_routes()
 	_build_objective_line()
+	_build_cabinet()
 	_build_reticle()
 	_build_prompt()
 	_build_chips()
@@ -831,6 +839,77 @@ func _build_objective_line() -> void:
 	_obj_line.modulate.a = 0.0
 	_hud_root.add_child(_obj_line)
 
+func _build_cabinet() -> void:
+	_cabinet_panel = PanelContainer.new()
+	_cabinet_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cabinet_panel.anchor_left = 0.0
+	_cabinet_panel.anchor_right = 0.0
+	_cabinet_panel.anchor_top = 0.0
+	_cabinet_panel.anchor_bottom = 0.0
+	_cabinet_panel.offset_left = 14
+	_cabinet_panel.offset_right = 14
+	_cabinet_panel.offset_top = 152
+	_cabinet_panel.offset_bottom = 152
+	_cabinet_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	_cabinet_panel.grow_vertical = Control.GROW_DIRECTION_END
+	var sb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.72), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.8), 4, 1, 0)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 6
+	_cabinet_panel.add_theme_stylebox_override("panel", sb)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(W.section("ARMÁRIO DO VIGIA", D.MUTED))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 5)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in CABINET_SLOTS:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(30, 30)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_theme_stylebox_override("panel", D.style_panel(Color(D.PANEL_HI.r, D.PANEL_HI.g, D.PANEL_HI.b, 0.55), Color(D.LINE.r, D.LINE.g, D.LINE.b, 0.7), 3, 1, 0))
+		var ic = W.ItemIcon.new("", 18.0)
+		ic.visible = false
+		slot.add_child(ic)
+		hb.add_child(slot)
+		_cabinet_slots.append({"panel": slot, "icon": ic})
+	v.add_child(hb)
+	_cabinet_panel.add_child(v)
+	_cabinet_panel.visible = false
+	_hud_root.add_child(_cabinet_panel)
+
+## Desenha os itens confiscados (snap["cabinet"] = [{"slot": int, "type": String}]).
+func _update_cabinet(snap: Dictionary) -> void:
+	if _cabinet_panel == null:
+		return
+	if not snap.has("cabinet"):
+		if _cabinet_panel.visible:
+			_cabinet_panel.visible = false
+		_cabinet_on = false
+		return
+	var items = snap.get("cabinet", [])
+	var by_slot := {}
+	if items is Array:
+		for it in items:
+			if it is Dictionary:
+				by_slot[int(it.get("slot", 0))] = str(it.get("type", ""))
+	var sig := ""
+	for i in _cabinet_slots.size():
+		sig += "%s|" % str(by_slot.get(i, ""))
+	if sig != _cabinet_sig:
+		_cabinet_sig = sig
+		for i in _cabinet_slots.size():
+			var t := str(by_slot.get(i, ""))
+			var ic = _cabinet_slots[i]["icon"]
+			if ic.visible != (t != ""):
+				ic.visible = t != ""
+			ic.set_item(t)
+	if not _cabinet_panel.visible:
+		_cabinet_panel.visible = true
+	_cabinet_on = true
+
 func _tool_phrase(type: String) -> String:
 	return "%s %s" % [str(TOOL_ARTICLE.get(type, "a")), str(CFG.ITEM_NAMES.get(type, type))]
 
@@ -848,7 +927,7 @@ func _carried_route_tool(me: Dictionary) -> String:
 ## Próxima ação do jogador, em uma linha: rota própria aberta, rota reivindicada
 ## ou o passo anterior (pegar ferramenta / ir até a rota certa e segurar E).
 ## Durante o canal (segurando E) o anel junto à mira fala sozinho.
-func _objective_line_for(me: Dictionary, routes: Array, pid: int) -> Dictionary:
+func _objective_line_for(me: Dictionary, routes: Array, pid: int, blackout_feature: bool = false, power_on: bool = false) -> Dictionary:
 	if me.is_empty() or _mode_of(me) != "free":
 		return {"text": "", "action": false}
 	if float(me.get("chan", 0.0)) > 0.0 or float(me.get("sab", 0.0)) > 0.0:
@@ -861,10 +940,14 @@ func _objective_line_for(me: Dictionary, routes: Array, pid: int) -> Dictionary:
 		var cd := float(r.get("gate_cd", 0.0))
 		if cd > 0.0:
 			return {"text": "Seu portão reabre em %ds" % int(ceil(cd)), "action": false}
+		if blackout_feature and power_on:
+			return {"text": "Desligue o quadro de energia e volte ao seu portão", "action": true}
 		return {"text": "Volte ao seu portão e SEGURE E", "action": true}
 	var tool := _carried_route_tool(me)
 	if tool == "":
 		return {"text": "Pegue uma ferramenta e reivindique uma rota", "action": false}
+	if blackout_feature and power_on:
+		return {"text": "Desligue o quadro de energia no corredor e SEGURE E", "action": true}
 	for r in routes:
 		if int(r.get("claim", -1)) >= 0:
 			continue
@@ -876,7 +959,10 @@ func _update_objective_line(me: Dictionary, info: Dictionary) -> void:
 	if _obj_line == null:
 		return
 	var routes: Array = info.get("routes", [])
-	var res := _objective_line_for(me, routes, _local_pid)
+	var snap: Dictionary = info.get("snap", {})
+	var blackout_feature := snap.has("blackout_left")
+	var power_on := blackout_feature and float(snap.get("blackout_left", 0.0)) <= 0.0
+	var res := _objective_line_for(me, routes, _local_pid, blackout_feature, power_on)
 	var text := str(res["text"])
 	var visible_now := text != "" and not _tutorial_mode and not bool(info.get("paused", false)) and not bool(info.get("hidden", false))
 	if not visible_now:
@@ -1914,7 +2000,7 @@ func update_view(info: Dictionary) -> void:
 		if mode == "escaped":
 			escaped_n += 1
 		_update_board_row(i, p, mode, i == pid)
-	var esc_txt := "%d já escaparam" % escaped_n
+	var esc_txt := "%d de %d já escaparam" % [escaped_n, maxi(CFG.PLAYER_COUNT, ps.size())]
 	if _escaped_text != esc_txt:
 		_escaped_text = esc_txt
 		_escaped_label.text = esc_txt
@@ -1977,7 +2063,9 @@ func update_view(info: Dictionary) -> void:
 	var ret_active := prompt != ""
 	if _reticle.active != ret_active:
 		_reticle.active = ret_active
-	_update_chips(me, guard, near_hidden)
+	var blackout_left := maxf(0.0, float(snap.get("blackout_left", 0.0)))
+	_update_chips(me, guard, near_hidden, blackout_left)
+	_update_cabinet(snap)
 
 	# --- Extração (anel junto à mira) ---
 	var prog: float = float(info.get("progress", -1.0))
@@ -2114,7 +2202,9 @@ func _guard_near_hidden(guard: Dictionary, me: Dictionary, hidden_now: bool) -> 
 func _update_board_row(i: int, p: Dictionary, mode: String, is_me: bool) -> void:
 	var row: Dictionary = _board_rows[i]
 	var nm := _player_name(p)
-	var suffix := " · escapou" if mode == "escaped" else ""
+	var suffix := ""
+	if mode == "escaped":
+		suffix = " · %dº" % _esc_order_of(p)
 	var sig := "%s|%s|%s" % [nm, suffix, str(is_me)]
 	if sig == str(_board_sig[i]):
 		return
@@ -2140,6 +2230,19 @@ func _mode_of(p: Dictionary) -> String:
 	if mode == "free" and _last_finished and _last_winner >= 0 and int(p.get("id", -1)) == _last_winner:
 		return "escaped"
 	return mode
+
+## Ordem de saída (1 = primeiro): campo explícito do snapshot, senão a ordem
+## observada nos snapshots (ou o vencedor legado do sim antigo).
+func _esc_order_of(p: Dictionary) -> int:
+	var id := int(p.get("id", -1))
+	var ord := int(p.get("esc_order", 0))
+	if ord <= 0:
+		ord = int(p.get("order", 0))
+	if ord <= 0:
+		ord = _escape_order.find(id) + 1
+	if ord <= 0 and _mode_of(p) == "escaped":
+		ord = 1
+	return ord
 
 func _player_name(p: Dictionary) -> String:
 	var nm := str(p.get("name", ""))
@@ -2173,7 +2276,7 @@ func _track_events(snap: Dictionary, ps: Array) -> void:
 			elif prev != "escaped" and mode == "escaped":
 				if not _escape_order.has(id):
 					_escape_order.append(id)
-				_push_feed("%s escapou" % _player_name(p))
+				_push_feed("%s escapou (%dº)" % [_player_name(p), _esc_order_of(p)])
 		if not _captures.has(id):
 			_captures[id] = 0
 		_prev_modes[id] = mode
@@ -2188,7 +2291,7 @@ func _parse_prompt(p: String) -> Dictionary:
 	var upper := p.to_upper()
 	if upper.begins_with("SEGURE E"):
 		return {"kind": "action", "key": "E", "text": "SEGURE" + p.substr(8)}
-	if upper.begins_with("TRANCADA") or upper.begins_with("ROTA FECHADA"):
+	if upper.begins_with("TRANCADA") or upper.begins_with("ROTA FECHADA") or upper.begins_with("SEM ENERGIA"):
 		return {"kind": "locked", "key": "", "text": p}
 	return {"kind": "notice", "key": "", "text": p}
 
@@ -2234,7 +2337,7 @@ func _set_prompt(prompt: String) -> void:
 ## Indicadores permanentes: só ícones minúsculos e neutros (sem texto nem cor).
 ## Texto apenas para estados terminais (DETIDO/ESCAPOU/ESCONDIDO), para o
 ## alerta do vigia (âmbar discreto) e para o vigia perto do esconderijo.
-func _update_chips(me: Dictionary, guard: Dictionary = {}, near_hidden: bool = false) -> void:
+func _update_chips(me: Dictionary, guard: Dictionary = {}, near_hidden: bool = false, blackout_left: float = 0.0) -> void:
 	var mode := "" if me.is_empty() else str(me.get("mode", "free"))
 	var det_left := 0
 	if mode == "detained":
@@ -2246,7 +2349,8 @@ func _update_chips(me: Dictionary, guard: Dictionary = {}, near_hidden: bool = f
 	var alert_on := bool(guard.get("alert", false))
 	var alert_left := int(ceil(float(guard.get("alert_left", 0.0)))) if alert_on else 0
 	var near_ok := hid and near_hidden
-	var sig := "%s|%d|%s|%s|%s|%s|%s|%d|%s" % [mode, det_left, str(stun), str(slow), str(hid), str(crouch), str(alert_on), alert_left, str(near_ok)]
+	var out_left := int(ceil(maxf(0.0, blackout_left))) if blackout_left > 0.0 else 0
+	var sig := "%s|%d|%s|%s|%s|%s|%s|%d|%s|%d" % [mode, det_left, str(stun), str(slow), str(hid), str(crouch), str(alert_on), alert_left, str(near_ok), out_left]
 	if sig == _chips_sig:
 		return
 	_chips_sig = sig
@@ -2255,6 +2359,8 @@ func _update_chips(me: Dictionary, guard: Dictionary = {}, near_hidden: bool = f
 		c.queue_free()
 	if alert_on:
 		_chips_box.add_child(W.chip(("ALERTA · %ds" % alert_left) if alert_left > 0 else "ALERTA", D.AMBER, D.FS_TINY))
+	if out_left > 0:
+		_chips_box.add_child(W.chip("LUZES FORA · %ds" % out_left, D.INFO, D.FS_TINY))
 	if mode == "escaped":
 		_chips_box.add_child(W.chip("ESCAPOU · ASSISTINDO", D.TEXT, D.FS_TINY))
 	elif mode == "detained":
@@ -2482,11 +2588,8 @@ func _rank_key(p: Dictionary) -> String:
 		group = 2
 	var esc_idx := 99
 	if group == 0:
-		if id == _last_winner:
-			esc_idx = 0
-		else:
-			var found := _escape_order.find(id)
-			esc_idx = (found + 1) if found >= 0 else 98
+		var ord := _esc_order_of(p)
+		esc_idx = (ord - 1) if ord > 0 else 98
 	var caps := int(_captures.get(id, 0))
 	return "%d-%03d-%03d-%03d" % [group, esc_idx, caps, id]
 
@@ -2531,7 +2634,7 @@ func _make_rank_row(p: Dictionary, place: int) -> Control:
 	var st := "NÃO ESCAPOU"
 	var st_col: Color = D.MUTED
 	if mode == "escaped":
-		st = "ESCAPOU"
+		st = "ESCAPOU · %dº" % _esc_order_of(p)
 		st_col = D.OK
 	elif mode == "detained":
 		st = "DETIDO"
@@ -2630,6 +2733,15 @@ func _process(delta: float) -> void:
 		var line_y: float = _routes_panel.position.y + _routes_panel.size.y + 6.0
 		if absf(_obj_line.position.y - line_y) > 0.5:
 			_obj_line.position.y = line_y
+	# Armário do vigia: logo abaixo da linha de objetivo (ou do painel de rotas).
+	if _cabinet_on and _cabinet_panel != null:
+		var cab_y: float = 120.0
+		if _obj_line.visible:
+			cab_y = _obj_line.position.y + _obj_line.size.y + 5.0
+		elif _routes_panel != null:
+			cab_y = _routes_panel.position.y + _routes_panel.size.y + 6.0
+		if absf(_cabinet_panel.position.y - cab_y) > 0.5:
+			_cabinet_panel.position.y = cab_y
 	# Flash de dano
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 0.9)

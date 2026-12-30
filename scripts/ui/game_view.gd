@@ -29,16 +29,31 @@ const ROUTE_BASE_COLORS := {
 	"saida_incendio": Color(0.72, 0.34, 0.28),
 }
 const ITEM_STYLE := {
-	"key": {"color": Color(1.0, 0.78, 0.25), "scale": 1.5, "ring": 0.34},
-	"crowbar": {"color": Color(1.0, 0.42, 0.16), "scale": 1.25, "ring": 0.48},
-	"cutter": {"color": Color(1.0, 0.30, 0.08), "scale": 1.3, "ring": 0.4},
-	"bottle": {"color": Color(0.35, 0.9, 0.5), "scale": 1.15, "ring": 0.3},
+	"key": {"color": Color(1.0, 0.78, 0.25), "scale": 1.5},
+	"crowbar": {"color": Color(1.0, 0.42, 0.16), "scale": 1.25},
+	"cutter": {"color": Color(1.0, 0.30, 0.08), "scale": 1.3},
+	"bottle": {"color": Color(0.35, 0.9, 0.5), "scale": 1.15},
 }
-static var _halo_tex: GradientTexture2D = null
-## Contrato "Fuga Suada": tempo segurando E por ferramenta e sabotagem de rota.
-const TOOL_HOLD := {"key": 1.8, "cutter": 3.0, "crowbar": 3.5}
+## Altura de repouso (m) e orientação fixa de cada item apoiado na superfície
+## (o snapshot já traz o y da superfície; o item nunca flutua).
+const ITEM_REST := {
+	"key": {"y": 0.03, "rot": Vector3(0.0, 0.35, 0.0)},
+	"crowbar": {"y": 0.06, "rot": Vector3(0.0, 0.55, 0.0)},
+	"cutter": {"y": 0.05, "rot": Vector3(0.0, -0.35, 0.0)},
+	"bottle": {"y": 0.18, "rot": Vector3(0.0, 0.0, 0.0)},
+}
+## Contrato v0.7: tempo segurando E por ferramenta e sabotagem de rota.
+## O GameConfig (sim) tem prioridade; estes valores são o piso local da UI.
+const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0}
 const TOOL_VERB := {"key": "destrancar", "cutter": "cortar", "crowbar": "arrombar"}
 const SABOTAGE_SECS := 1.2
+## Quadro de energia (blecaute) e armário do vigia.
+const BREAKER_HOLD := 3.5
+const BREAKER_RANGE := 2.2
+const CABINET_RANGE := 2.0
+## Fallbacks quando o mapa/snapshot ainda não expõem a posição (escola, v0.6).
+const BREAKER_FALLBACK := Vector3(1.0, 0.0, 4.2)
+const CABINET_FALLBACK := Vector3(2.8, 0.0, 8.6)
 
 var session = null
 var is_online := false
@@ -73,6 +88,13 @@ var _lobby_sig := ""
 # Treino guiado (sessão TutorialSession)
 var tutorial := false
 var _tut_marker: Node3D = null
+# Ordem de saída (1 = primeiro) e visual do blecaute
+var _escape_order: Array = []
+var _blackout_k := 0.0
+var _blackout_lights: Array = []
+var _blackout_env: Environment = null
+var _blackout_ambient0 := 1.0
+var _breaker_node: Node3D = null
 
 # Nós visuais
 var player_nodes: Array = []
@@ -124,6 +146,7 @@ func _ready() -> void:
 		hideout_defs[h["id"]] = h
 	world = _build_world(map_data)
 	add_child(world["root"])
+	_setup_blackout()
 	_setup_route_visuals()
 	_build_actors()
 	_build_camera()
@@ -481,45 +504,7 @@ func _make_item_node(type: String) -> Node3D:
 		mi3.mesh = cm
 		mi3.material_override = mat
 		body.add_child(mi3)
-	# Anel emissivo no chão, na cor do tipo do item.
-	var r := float(st["ring"])
-	var ring_mi := MeshInstance3D.new()
-	ring_mi.name = "Ring"
-	var tm := TorusMesh.new()
-	tm.inner_radius = r - 0.035
-	tm.outer_radius = r
-	tm.rings = 28
-	tm.ring_segments = 6
-	ring_mi.mesh = tm
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(col.r, col.g, col.b, 0.5)
-	rm.emission_enabled = true
-	rm.emission = col
-	rm.emission_energy_multiplier = 0.55
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mi.material_override = rm
-	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(ring_mi)
-	# Halo aditivo suave ao redor do item.
-	var halo := MeshInstance3D.new()
-	halo.name = "Halo"
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.95, 0.95)
-	halo.mesh = qm
-	var hm := StandardMaterial3D.new()
-	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	hm.billboard_keep_scale = true
-	hm.albedo_texture = _halo_texture()
-	hm.albedo_color = Color(col.r, col.g, col.b, 0.5)
-	hm.disable_receive_shadows = true
-	halo.material_override = hm
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(halo)
-	# Etiqueta com o nome, visível quando o jogador está perto ou mirando.
+	# Etiqueta discreta com o nome: só aparece perto ou mirando o item.
 	var tag := Label3D.new()
 	tag.name = "Tag"
 	tag.text = str(CFG.ITEM_NAMES.get(type, type)).to_upper()
@@ -531,7 +516,7 @@ func _make_item_node(type: String) -> Node3D:
 	tag.outline_modulate = Color(0.02, 0.03, 0.05, 0.95)
 	tag.modulate = col.lightened(0.22)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position = Vector3(0.0, 0.78, 0.0)
+	tag.position = Vector3(0.0, 0.62, 0.0)
 	tag.visible = false
 	node.add_child(tag)
 	return node
@@ -669,6 +654,7 @@ func _after_snapshot(delta: float) -> void:
 	if state == "finished" and not bool(snap.get("finished", false)):
 		# Nova partida iniciada pelo servidor.
 		state = "playing"
+		_escape_order.clear()
 		hud.hide_result()
 		_enter_cooldown = 0.4
 		_capture_mouse(true)
@@ -778,6 +764,7 @@ func _on_restart() -> void:
 	if tutorial:
 		if session.continue_after_finish():
 			state = "playing"
+			_escape_order.clear()
 			session.set_paused(false)
 			hud.hide_result()
 			_enter_cooldown = 0.4
@@ -792,6 +779,7 @@ func _on_restart() -> void:
 		return
 	# Offline
 	state = "playing"
+	_escape_order.clear()
 	hud.hide_result()
 	_session_restart()
 	snap = {}
@@ -907,7 +895,14 @@ func _process_events(events: Array) -> void:
 					hud.add_toast("Você foi preso — sua rota foi liberada", Ui.COL_DANGER)
 					hud.clear_channel_feedback()
 			"bottle_break":
-				sfx.play_at("bottle_break", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
+				var break_pos := Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1]))
+				if sfx.has_method("play_bottle_break"):
+					sfx.play_bottle_break(break_pos)
+				else:
+					sfx.play_at("bottle_break", break_pos, 6.0)
+				var bp := _local_player()
+				if not bp.is_empty() and Geom.dxz2(float(bp["x"]), float(bp["z"]), break_pos.x, break_pos.z) <= 14.0:
+					sfx.play_2d("bottle_break", -5.0)
 			"throw":
 				if int(e.get("pid", -1)) == local_pid:
 					sfx.play_ui("throw_fly", -8.0)
@@ -949,9 +944,31 @@ func _process_events(events: Array) -> void:
 					sfx.play_ui("stun", -2.0)
 					_shake_t = maxf(_shake_t, 0.4)
 			"escaped":
-				var nm2 := _player_name(int(e["pid"]))
-				hud.add_toast("%s escapou e venceu!" % nm2, Ui.COL_OK)
+				var esc_pid := int(e.get("pid", -1))
+				var esc_nm := _player_name(esc_pid) if esc_pid >= 0 else _event_player_name(e.get("name", ""))
+				var esc_ord := int(e.get("order", 0))
+				if esc_ord <= 0:
+					esc_ord = _escape_order.size() + 1
+				if esc_pid >= 0 and not _escape_order.has(esc_pid):
+					_escape_order.append(esc_pid)
+				if esc_pid == local_pid:
+					hud.add_toast("Você escapou (%dº de %d) — assistindo à partida" % [esc_ord, _fugitive_count()], Ui.COL_OK)
+				else:
+					hud.add_toast("%s escapou (%dº)" % [esc_nm, esc_ord], Ui.COL_OK)
 				sfx.play_at("escape", sim_pos_or_zero(e, "pos"), 0.0)
+			"blackout":
+				hud.add_toast("Luzes apagadas — o canal roda em silêncio", Ui.COL_TEXT)
+			"blackout_end":
+				hud.add_toast("A energia voltou — luzes acesas", Ui.COL_ACCENT)
+			"cabinet_store":
+				var st_by := int(e.get("by", -1))
+				if st_by == local_pid:
+					hud.add_toast("O vigia confiscou seus itens — estão no armário dele", Ui.COL_DANGER)
+			"cabinet_take":
+				var tk_by := int(e.get("by", -1))
+				if tk_by == local_pid:
+					var tk_type := str(e.get("type", ""))
+					hud.add_toast("Você pegou %s do armário do vigia" % str(CFG.ITEM_NAMES.get(tk_type, tk_type)), Ui.COL_OK)
 			"toast":
 				if int(e.get("pid", -1)) == local_pid:
 					hud.add_toast(str(e.get("text", "")))
@@ -965,6 +982,88 @@ func sim_pos_or_zero(e: Dictionary, key: String) -> Vector3:
 	if e.has(key) and e[key] is Array and e[key].size() >= 2:
 		return Vector3(float(e[key][0]), 0.0, float(e[key][1]))
 	return Vector3.ZERO
+
+# ---------------------------------------------------------------------------
+# Blecaute: luzes internas caindo com o quadro desligado (barato e reversível)
+# ---------------------------------------------------------------------------
+
+func _setup_blackout() -> void:
+	_blackout_lights.clear()
+	_blackout_env = null
+	var root = world.get("root", null)
+	if root == null:
+		return
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is OmniLight3D:
+			_blackout_lights.append({"node": n, "energy": (n as OmniLight3D).light_energy})
+		elif n is WorldEnvironment and _blackout_env == null:
+			var we := n as WorldEnvironment
+			if we.environment != null:
+				_blackout_env = we.environment
+				_blackout_ambient0 = _blackout_env.ambient_light_energy
+		for c in n.get_children():
+			stack.append(c)
+
+func _find_scene_breaker(root) -> Node3D:
+	if root == null:
+		return null
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Node3D:
+			var nm := str(n.name).to_lower()
+			if nm.contains("breaker") or nm.contains("quadro") or nm.contains("disjuntor"):
+				return n as Node3D
+		for c in n.get_children():
+			stack.append(c)
+	return null
+
+func _ensure_breaker_visual() -> void:
+	if _breaker_node != null or not _has_blackout():
+		return
+	var root: Node = world.get("root", null)
+	if root == null:
+		return
+	var found := _find_scene_breaker(root)
+	if found != null:
+		_breaker_node = found
+		return
+	var bp := _breaker_pos()
+	if bp.x >= INF:
+		return
+	var node := Node3D.new()
+	node.name = "Breaker"
+	node.position = bp
+	node.add_child(_box(Vector3(0.5, 0.62, 0.14), _mat(Color(0.24, 0.26, 0.29), 0.55), Vector3(0.0, 1.25, 0.0)))
+	node.add_child(_box(Vector3(0.32, 0.4, 0.04), _mat(Color(0.36, 0.38, 0.42), 0.45), Vector3(0.0, 1.25, 0.08)))
+	var lever := _box(Vector3(0.08, 0.18, 0.06), _mat(Color(0.85, 0.32, 0.2), 0.4, Color(0.85, 0.3, 0.2), 0.6), Vector3(0.0, 1.25, 0.11))
+	lever.name = "Lever"
+	node.add_child(lever)
+	var lbl := _label3d("QUADRO DE ENERGIA", 26, 0.00125, Color(0.95, 0.8, 0.5, 0.85))
+	lbl.position = Vector3(0.0, 1.72, 0.0)
+	node.add_child(lbl)
+	root.add_child(node)
+	_breaker_node = node
+
+func _update_blackout(delta: float) -> void:
+	_ensure_breaker_visual()
+	var target := 1.0 if _blackout_on() else 0.0
+	if _blackout_k != target:
+		_blackout_k = move_toward(_blackout_k, target, delta * 3.0)
+		for l in _blackout_lights:
+			var node: OmniLight3D = l["node"]
+			if is_instance_valid(node):
+				var emg := str(node.name).begins_with("Emergencia")
+				node.light_energy = float(l["energy"]) * lerpf(1.0, 0.55 if emg else 0.10, _blackout_k)
+		if _blackout_env != null:
+			_blackout_env.ambient_light_energy = _blackout_ambient0 * lerpf(1.0, 0.5, _blackout_k)
+	if _breaker_node != null:
+		var lever := _breaker_node.get_node_or_null("Lever")
+		if lever != null:
+			var a := -0.7 if _blackout_k > 0.5 else 0.0
+			lever.rotation.z = lerpf(lever.rotation.z, a, minf(1.0, delta * 8.0))
 
 # ---------------------------------------------------------------------------
 # Visual
@@ -1037,7 +1136,8 @@ func _update_visuals(delta: float) -> void:
 		m.emission_energy_multiplier = (0.75 + 0.3 * sin(t * 4.0)) if open else 0.22
 		var lbl: Label3D = zn["label"]
 		lbl.modulate = Color(zcol.r, zcol.g, zcol.b, 0.95) if open else Color(1.0, 0.6, 0.55, 0.55)
-	# Itens no chão: destaque no que está mirando, anel/halo e etiqueta de nome.
+	# Itens apoiados na superfície (y do snapshot + altura de repouso): sem
+	# balanço, sem anel no chão. A etiqueta aparece só perto ou mirando.
 	var it_lp := _local_player()
 	var it_cand := ""
 	if not it_lp.is_empty() and it_lp["mode"] == "free" and not bool(it_lp["hid"]) and not bool(it_lp["stun"]):
@@ -1050,19 +1150,27 @@ func _update_visuals(delta: float) -> void:
 	for it in snap.get("items", []):
 		var iid: String = str(it["id"])
 		seen[iid] = true
+		var it_type := str(it.get("type", "bottle"))
 		var node = item_nodes.get(iid)
 		if node == null:
-			node = _make_item_node(str(it["type"]))
+			node = _make_item_node(it_type)
+			world["root"].add_child(node)
+			item_nodes[iid] = node
+		elif str(node.get_meta("type", "")) != it_type:
+			world["root"].remove_child(node)
+			node.queue_free()
+			node = _make_item_node(it_type)
 			world["root"].add_child(node)
 			item_nodes[iid] = node
 		var ix := float(it["x"])
 		var iz := float(it["z"])
+		var iy := float(it.get("y", 0.0))
+		var rest: Dictionary = ITEM_REST.get(it_type, ITEM_REST["bottle"])
 		var active := iid == it_cand
 		var dl := Geom.dxz2(it_pos.x, it_pos.z, ix, iz) if not it_lp.is_empty() else 99.0
-		var bob := 0.6 + 0.1 * sin(t * (5.2 if active else 2.3) + ix * 0.7 + iz * 0.4)
-		node.position = Vector3(ix, bob, iz)
-		node.rotation.y = t * (2.0 if active else 1.1)
-		_style_item_node(node, active, t, dl, it_labels)
+		node.position = Vector3(ix, iy + float(rest["y"]), iz)
+		node.rotation = rest["rot"]
+		_style_item_node(node, active, dl, it_labels)
 	for iid in item_nodes.keys():
 		if not seen.has(iid):
 			item_nodes[iid].queue_free()
@@ -1144,6 +1252,7 @@ func _update_visuals(delta: float) -> void:
 				sfx.set_guard_proximity(gd, chasing)
 				var hidden_near := bool(lp.get("hid", false)) and gd <= 5.0
 				sfx.set_tension(chasing or gst == "investigate" or gst == "search" or hidden_near)
+	_update_blackout(delta)
 
 func _update_guard_visual(g: Dictionary, delta: float, t: float) -> void:
 	var gx := float(g["x"])
@@ -1579,6 +1688,18 @@ func _compute_prompt(me: Dictionary) -> String:
 	var best_item := _pick_item(me)
 	if not best_item.is_empty():
 		return "E  Pegar %s" % str(CFG.ITEM_NAMES.get(best_item["type"], best_item["type"]))
+	# Quadro de energia (disjuntor) no corredor.
+	if _has_blackout():
+		var bpos := _breaker_pos()
+		if bpos.x < INF and Geom.dxz2(pos.x, pos.z, bpos.x, bpos.z) <= BREAKER_RANGE:
+			if _blackout_on():
+				return "LUZES FORA — a energia volta em %ds" % int(ceil(_blackout_left()))
+			return "E  SEGURE — desligar o quadro (%s)" % _secs_text(_breaker_hold_secs())
+	# Armário do vigia: recupera itens confiscados.
+	if _has_cabinet() and not _cabinet_items().is_empty():
+		var cpos := _cabinet_pos()
+		if cpos.x < INF and Geom.dxz2(pos.x, pos.z, cpos.x, cpos.z) <= CABINET_RANGE:
+			return "E  SEGURE — pegar item do armário"
 	# Porta mais próxima: 2,4 m para sabotar rota aberta de outro; 2,1 m no resto.
 	var best_door := ""
 	var best_dd := 99.0
@@ -1617,8 +1738,95 @@ func _is_rival_open_route(door_id: String) -> bool:
 func _secs_text(secs: float) -> String:
 	return ("%.1f s" % secs).replace(".", ",")
 
+## Duração do canal por ferramenta: usa o GameConfig quando ele já traz o
+## contrato novo (v0.7) e cai nas constantes locais quando ainda está no antigo.
+func _hold_secs_for(tool: String) -> float:
+	var local := float(TOOL_HOLD.get(tool, 4.5))
+	var cfg_v := 0.0
+	match tool:
+		"key": cfg_v = float(CFG.TOOL_HOLD_KEY)
+		"cutter": cfg_v = float(CFG.TOOL_HOLD_CUTTER)
+		"crowbar": cfg_v = float(CFG.TOOL_HOLD_CROWBAR)
+	return maxf(local, cfg_v) if cfg_v > 0.0 else local
+
 func _hold_secs(tool: String) -> String:
-	return _secs_text(float(TOOL_HOLD.get(tool, 1.8)))
+	return _secs_text(_hold_secs_for(tool))
+
+func _blackout_left() -> float:
+	return maxf(0.0, float(snap.get("blackout_left", 0.0)))
+
+func _blackout_on() -> bool:
+	return _blackout_left() > 0.0
+
+## O blecaute/quadro só existe quando o sim expõe o recurso (blackout_left no
+## snapshot ou o quadro nos dados do mapa); sem ele a UI mantém o fluxo antigo.
+func _has_blackout() -> bool:
+	return snap.has("blackout_left") or map_data.has("breaker") or snap.has("breaker")
+
+func _as_vec3(v) -> Vector3:
+	if v is Vector3:
+		return v
+	if v is Array:
+		if v.size() >= 3:
+			return Vector3(float(v[0]), float(v[1]), float(v[2]))
+		if v.size() >= 2:
+			return Vector3(float(v[0]), 0.0, float(v[1]))
+	return Vector3.ZERO
+
+func _pos_from_src(src) -> Variant:
+	if src is Vector3:
+		return src
+	if src is Dictionary:
+		if src.has("pos"):
+			return _as_vec3(src["pos"])
+		if src.has("x") or src.has("z"):
+			return Vector3(float(src.get("x", 0.0)), 0.0, float(src.get("z", 0.0)))
+	if src is Array and src.size() >= 2:
+		return _as_vec3(src)
+	return null
+
+## Posição do quadro de energia (disjuntor): mapa/snapshot; fallback da escola.
+func _breaker_pos() -> Vector3:
+	if not _has_blackout():
+		return Vector3(INF, 0.0, INF)
+	var p = _pos_from_src(snap.get("breaker", map_data.get("breaker", null)))
+	if p != null:
+		return p
+	if _breaker_node != null and is_instance_valid(_breaker_node) and _breaker_node.is_inside_tree():
+		var gp := _breaker_node.global_position
+		return Vector3(gp.x, 0.0, gp.z)
+	if _map_id() == EscolaBuilder.MAP_ID:
+		return BREAKER_FALLBACK
+	return Vector3(INF, 0.0, INF)
+
+func _has_cabinet() -> bool:
+	return snap.has("cabinet") or map_data.has("cabinet")
+
+func _cabinet_items() -> Array:
+	var arr = snap.get("cabinet", [])
+	return arr if arr is Array else []
+
+## Posição do armário do vigia: mapa/snapshot; fallback da escola.
+func _cabinet_pos() -> Vector3:
+	var src = map_data.get("cabinet", null)
+	if src == null:
+		src = snap.get("cabinet_pos", null)
+	if src == null:
+		var c = snap.get("cabinet", null)
+		if c is Dictionary or c is Vector3:
+			src = c
+	var p = _pos_from_src(src)
+	if p != null:
+		return p
+	if _map_id() == EscolaBuilder.MAP_ID:
+		return CABINET_FALLBACK
+	return Vector3(INF, 0.0, INF)
+
+func _fugitive_count() -> int:
+	return maxi(CFG.PLAYER_COUNT, snap.get("players", []).size())
+
+func _breaker_hold_secs() -> float:
+	return BREAKER_HOLD
 
 func _pick_item(me: Dictionary) -> Dictionary:
 	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
@@ -1632,40 +1840,10 @@ func _pick_item(me: Dictionary) -> Dictionary:
 			best = it
 	return best
 
-func _style_item_node(node: Node3D, active: bool, t: float, dist: float, labels_on: bool = true) -> void:
-	var ring := node.get_node_or_null("Ring") as MeshInstance3D
-	if ring != null:
-		# O anel fica sempre colado no piso, independente do balanço do item.
-		ring.position.y = -node.position.y + 0.025
-		var rm := ring.material_override as StandardMaterial3D
-		if rm != null:
-			var base := rm.albedo_color
-			rm.albedo_color = Color(base.r, base.g, base.b, (0.78 + 0.18 * sin(t * 6.0)) if active else 0.42)
-			rm.emission_energy_multiplier = 2.4 if active else 0.55
-		ring.scale = Vector3.ONE * ((1.0 + 0.12 * sin(t * 6.0)) if active else 1.0)
-	var halo := node.get_node_or_null("Halo") as MeshInstance3D
-	if halo != null:
-		halo.visible = active or dist < 6.0
-		halo.scale = Vector3.ONE * ((0.9 + 0.12 * sin(t * 5.0)) if active else 0.62)
+func _style_item_node(node: Node3D, active: bool, dist: float, labels_on: bool = true) -> void:
 	var tag := node.get_node_or_null("Tag") as Label3D
 	if tag != null:
 		tag.visible = labels_on and (active or dist < 4.6)
-
-static func _halo_texture() -> Texture2D:
-	if _halo_tex != null:
-		return _halo_tex
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.42), Color(1, 1, 1, 0)])
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.width = 64
-	gt.height = 64
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	_halo_tex = gt
-	return _halo_tex
 
 func _door_prompt(door_id: String) -> String:
 	var def: Dictionary = door_defs[door_id]
@@ -1683,9 +1861,13 @@ func _door_prompt(door_id: String) -> String:
 		var cd := float(st.get("gate_cd", 0.0))
 		if cd > 0.0:
 			return "ROTA SUA — reabre em %ds" % int(ceil(cd))
+		if _has_blackout() and not _blackout_on():
+			return "SEM ENERGIA — desligue o quadro"
 		return "E  SEGURE — reabrir %s (%s)" % [str(def["name"]), _hold_secs(tool)]
 	if bool(st.get("locked", false)):
 		if _selected_tool(_local_player()) == tool:
+			if _has_blackout() and not _blackout_on():
+				return "SEM ENERGIA — desligue o quadro"
 			return "E  SEGURE — %s %s (%s)" % [str(TOOL_VERB.get(tool, "abrir")), str(def["name"]), _hold_secs(tool)]
 		if tool == "crowbar":
 			return "TRANCADA — selecione o Pé de Cabra [1/2/3] e SEGURE E"
@@ -1719,19 +1901,41 @@ func _show_result() -> void:
 			sfx.play_ui("win", -4.0)
 		return
 	var winner := int(snap.get("winner", -1))
-	var title := "TEMPO ESGOTADO"
+	var reason := str(snap.get("reason", ""))
+	var total := _fugitive_count()
+	var me := _local_player()
+	var i_escaped := (not me.is_empty() and str(me.get("mode", "")) == "escaped") or _escape_order.has(local_pid)
+	var my_order := _escape_order.find(local_pid) + 1
+	var title := "FIM DE PARTIDA"
 	var color: Color = Ui.COL_ACCENT
-	var sub := "Ninguém conseguiu escapar — o vigia venceu."
-	if winner >= 0:
-		var wn := _player_name(winner)
-		if winner == local_pid:
-			title = "VOCÊ VENCEU!"
-			color = Ui.COL_OK
-			sub = "Você escapou primeiro!"
-		else:
-			title = "DERROTA"
-			color = Ui.COL_DANGER
-			sub = "%s escapou primeiro." % wn
+	var sub := ""
+	if i_escaped:
+		title = "VOCÊ ESCAPOU!"
+		color = Ui.COL_OK
+		sub = "Você escapou — %dº de %d" % [maxi(my_order, 1), total]
+		if reason == "time":
+			sub += "\nO tempo acabou para quem ficou."
+	elif reason == "all_escaped":
+		title = "FIM DE PARTIDA"
+		color = Ui.COL_ACCENT
+		sub = "Os outros fugitivos escaparam antes de você."
+		if winner >= 0 and winner != local_pid:
+			var wn_ord := _escape_order.find(winner) + 1
+			sub = "%s escapou (%dº) — você ficou na escola." % [_player_name(winner), maxi(wn_ord, 1)]
+	elif reason == "extraction" and winner >= 0 and winner != local_pid:
+		title = "FIM DE PARTIDA"
+		color = Ui.COL_ACCENT
+		sub = "%s escapou (1º) — a partida terminou." % _player_name(winner)
+	else:
+		title = "O TEMPO ACABOU"
+		color = Ui.COL_ACCENT
+		sub = "O tempo acabou e você não escapou."
+		var esc_n := 0
+		for p in snap.get("players", []):
+			if str(p.get("mode", "")) == "escaped":
+				esc_n += 1
+		if esc_n > 0:
+			sub = "O tempo acabou — %d de %d fugitivos escaparam." % [esc_n, total]
 	var can_restart := true
 	var menu_text := "Menu principal"
 	if is_online:
@@ -1742,12 +1946,10 @@ func _show_result() -> void:
 Aguardando o anfitrião iniciar outra partida (ou saia para o menu)."
 	hud.show_result({
 		"title": title, "color": color, "subtitle": sub,
-		"score": "Modo: cada um por si",
+		"score": "Modo: cada um por si · %d fugitivos" % total,
 		"can_restart": can_restart, "menu_text": menu_text,
 	})
-	if winner == local_pid:
+	if i_escaped:
 		sfx.play_ui("win", -4.0)
-	elif winner == -1:
-		sfx.play_ui("pickup", -4.0)
 	else:
 		sfx.play_ui("lose", -4.0)
