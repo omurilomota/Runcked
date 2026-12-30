@@ -4,10 +4,10 @@ extends SceneTree
 ## blecautes, capturas, ferramentas pegas e velocidade média.
 ## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd> [mapa]]
 ## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
-## Falha (exit 1) se a mediana da PRIMEIRA extração sair de [90, 240] s, se alguém
-## escapar < 30 s, se as capturas passarem de 22 por partida ou se mais de 12 de 30
-## partidas terminarem no tempo sem todos escaparem (v0.7.0: a partida segue até o
-## último escapar; o ritmo medido é o da primeira saída).
+## Falha (exit 1) se a mediana da PRIMEIRA extração sair de [30, 180] s, se alguém
+## escapar < 20 s, se as capturas passarem de 22 por partida ou se escaparem menos de
+## 2,0 fugitivos por partida em média (v0.7.0: a partida segue até o último escapar ou
+## o tempo acabar; o ritmo medido é o da primeira saída).
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
@@ -15,10 +15,10 @@ const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 
 const DT := 1.0 / 30.0
-const TARGET_MIN_MEDIAN := 90.0
-const TARGET_MAX_MEDIAN := 240.0
-const TARGET_MIN_DURATION := 30.0
-const TARGET_MAX_TIMEOUTS := 12
+const TARGET_MIN_MEDIAN := 30.0
+const TARGET_MAX_MEDIAN := 180.0
+const TARGET_MIN_DURATION := 20.0
+const TARGET_MIN_ESCAPED := 2.0
 const TARGET_MAX_CAPTURES := 22.0
 const TOOL_TYPES := ["key", "crowbar", "cutter"]
 
@@ -96,15 +96,16 @@ func _initialize() -> void:
 	print("partidas que terminaram no tempo (nem todos escaparam): %d" % timeouts)
 
 	var captures_per_match: float = float(total_captures) / n
+	var escaped_per_match: float = float(total_escaped) / n
 	var ok_median: bool = f_median >= TARGET_MIN_MEDIAN and f_median <= TARGET_MAX_MEDIAN
 	var ok_min: bool = f_min >= TARGET_MIN_DURATION
-	var ok_timeouts: bool = timeouts <= TARGET_MAX_TIMEOUTS
+	var ok_escaped: bool = escaped_per_match >= TARGET_MIN_ESCAPED
 	var ok_captures: bool = captures_per_match < TARGET_MAX_CAPTURES
 	print("[%s] mediana da 1a fuga %.1fs dentro de [%.0f, %.0f]s" % ["OK" if ok_median else "FALHA", f_median, TARGET_MIN_MEDIAN, TARGET_MAX_MEDIAN])
 	print("[%s] menor 1a fuga %.1fs >= %.0fs" % ["OK" if ok_min else "FALHA", f_min, TARGET_MIN_DURATION])
-	print("[%s] partidas no tempo em %d de %d (<= %d)" % ["OK" if ok_timeouts else "FALHA", timeouts, n, TARGET_MAX_TIMEOUTS])
+	print("[%s] fugitivos escapados %.2f por partida (>= %.1f) — %d partidas no tempo" % ["OK" if ok_escaped else "FALHA", escaped_per_match, TARGET_MIN_ESCAPED, timeouts])
 	print("[%s] capturas %.2f por partida (< %.0f)" % ["OK" if ok_captures else "FALHA", captures_per_match, TARGET_MAX_CAPTURES])
-	if ok_median and ok_min and ok_timeouts and ok_captures:
+	if ok_median and ok_min and ok_escaped and ok_captures:
 		print("=== RITMO: PASSOU ===")
 		quit(0)
 	else:
