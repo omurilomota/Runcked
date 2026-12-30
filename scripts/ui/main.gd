@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.5.0"
+const APP_VERSION := "v0.6.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -920,9 +920,9 @@ func _show_how() -> void:
 	var steps := HBoxContainer.new()
 	steps.add_theme_constant_override("separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola.", "E pega · 1, 2 ou 3 seleciona · clique usa")
-	_how_step(steps, "02", "Rota sua", "Mire no portão e clique para reivindicar a rota.", "O portão abre por 25 s e dispara o alarme")
-	_how_step(steps, "03", "Extração", "Fique na área marcada até o anel completar.", "4 s dentro da zona · a primeira extração vence")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota para destrancar (1,8 a 3,5 s)")
+	_how_step(steps, "02", "Rota sua", "Junto ao portão, com a ferramenta certa, segure E para reivindicar a rota.", "Abre por 22 s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada")
+	_how_step(steps, "03", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · a primeira extração vence")
 
 	# --- Rotas da escola: qual ferramenta abre cada saída ---
 	var c_routes := _section_card(v, "ROTAS DA ESCOLA", D.AMBER, 16, 10)
@@ -967,7 +967,7 @@ func _show_how() -> void:
 	_ctl_cell(grid, ["Shift"], "Correr — faz barulho, gasta fôlego")
 	_ctl_cell(grid, ["Espaço"], "Pular")
 	_ctl_cell(grid, ["C"], "Agachar — silencioso")
-	_ctl_cell(grid, ["E"], "Interagir / esconder")
+	_ctl_cell(grid, ["E"], "Interagir / segurar para destrancar / esconder")
 	_ctl_cell(grid, ["1", "2", "3"], "Selecionar item")
 	_ctl_cell(grid, ["Clique"], "Usar o item selecionado")
 	_ctl_cell(grid, ["Q"], "Trocar de item")

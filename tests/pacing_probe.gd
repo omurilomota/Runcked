@@ -3,7 +3,10 @@ extends SceneTree
 ## até a primeira extração, alarmes, capturas, ferramentas pegas e velocidade média.
 ## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd> [mapa]]
 ## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
-## Falha (exit 1) se a mediana sair de [150, 300] s ou se alguma partida acabar < 90 s.
+## Falha (exit 1) se a mediana sair de [150, 240] s, se alguma partida acabar < 30 s,
+## se as capturas passarem de 22 por partida ou se mais de 10 de 30 partidas terminarem
+## sem extração (tempo esgotado). Alvos calibrados para a v0.6.0 (fuga mais difícil:
+## canal de segurar E, sabotagem, captura libera claim, vigia vai ao alarme).
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
@@ -12,8 +15,10 @@ const MatchSim = preload("res://scripts/core/match_sim.gd")
 
 const DT := 1.0 / 30.0
 const TARGET_MIN_MEDIAN := 150.0
-const TARGET_MAX_MEDIAN := 300.0
-const TARGET_MIN_DURATION := 90.0
+const TARGET_MAX_MEDIAN := 240.0
+const TARGET_MIN_DURATION := 30.0
+const TARGET_MAX_TIMEOUTS := 10
+const TARGET_MAX_CAPTURES := 22.0
 const TOOL_TYPES := ["key", "crowbar", "cutter"]
 
 func _initialize() -> void:
@@ -39,15 +44,16 @@ func _initialize() -> void:
 
 	print("")
 	print("=== RITMO: %d seeds, 4 bots, sem humano, mapa=%s ===" % [seed_count, map_id])
-	print("seed | duracao | motivo      | alarmes | capturas | ferramentas | vel_bots")
+	print("seed | duracao | motivo      | alarmes | capturas | sabotagens | ferramentas | vel_bots")
 	for r in rows:
-		print("%4d | %6.1fs | %-11s | %7d | %8d | %11d | %.2f m/s" % [
-			r["seed"], r["duration"], r["reason"], r["alarms"], r["captures"],
+		print("%4d | %6.1fs | %-11s | %7d | %8d | %10d | %11d | %.2f m/s" % [
+			r["seed"], r["duration"], r["reason"], r["alarms"], r["captures"], r["sabotages"],
 			r["tool_pickups"], r["mean_speed"]])
 
 	var durations: Array = []
 	var total_alarms := 0
 	var total_captures := 0
+	var total_sabotages := 0
 	var total_pickups := 0
 	var total_speed := 0.0
 	var timeouts := 0
@@ -55,6 +61,7 @@ func _initialize() -> void:
 		durations.append(float(r["duration"]))
 		total_alarms += int(r["alarms"])
 		total_captures += int(r["captures"])
+		total_sabotages += int(r["sabotages"])
 		total_pickups += int(r["tool_pickups"])
 		total_speed += float(r["mean_speed"])
 		if str(r["reason"]) != "extraction":
@@ -72,15 +79,20 @@ func _initialize() -> void:
 
 	print("")
 	print("duracao: min=%.1fs  mediana=%.1fs  p90=%.1fs  max=%.1fs  media=%.1fs" % [d_min, d_median, d_p90, d_max, d_mean])
-	print("alarmes/partida: %.2f   capturas/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
-		float(total_alarms) / n, float(total_captures) / n, float(total_pickups) / n, total_speed / n])
+	print("alarmes/partida: %.2f   capturas/partida: %.2f   sabotagens/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
+		float(total_alarms) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
 	print("partidas sem extracao (tempo esgotado): %d" % timeouts)
 
+	var captures_per_match: float = float(total_captures) / n
 	var ok_median: bool = d_median >= TARGET_MIN_MEDIAN and d_median <= TARGET_MAX_MEDIAN
 	var ok_min: bool = d_min >= TARGET_MIN_DURATION
+	var ok_timeouts: bool = timeouts <= TARGET_MAX_TIMEOUTS
+	var ok_captures: bool = captures_per_match < TARGET_MAX_CAPTURES
 	print("[%s] mediana %.1fs dentro de [%.0f, %.0f]s" % ["OK" if ok_median else "FALHA", d_median, TARGET_MIN_MEDIAN, TARGET_MAX_MEDIAN])
 	print("[%s] menor duracao %.1fs >= %.0fs" % ["OK" if ok_min else "FALHA", d_min, TARGET_MIN_DURATION])
-	if ok_median and ok_min:
+	print("[%s] tempo esgotado em %d partidas (<= %d)" % ["OK" if ok_timeouts else "FALHA", timeouts, TARGET_MAX_TIMEOUTS])
+	print("[%s] capturas %.2f por partida (< %.0f)" % ["OK" if ok_captures else "FALHA", captures_per_match, TARGET_MAX_CAPTURES])
+	if ok_median and ok_min and ok_timeouts and ok_captures:
 		print("=== RITMO: PASSOU ===")
 		quit(0)
 	else:
@@ -108,6 +120,7 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 		prev_pos.append(p["pos"])
 	var alarms := 0
 	var captures := 0
+	var sabotages := 0
 	var tool_pickups := 0
 	var dist_total := 0.0
 	var active_time := 0.0
@@ -121,6 +134,8 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 					alarms += 1
 				"captured":
 					captures += 1
+				"sabotage":
+					sabotages += 1
 				"pickup":
 					if TOOL_TYPES.has(str(e["item"])):
 						tool_pickups += 1
@@ -142,6 +157,7 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 		"reason": str(sim.finish_reason),
 		"alarms": alarms,
 		"captures": captures,
+		"sabotages": sabotages,
 		"tool_pickups": tool_pickups,
 		"mean_speed": mean_speed,
 	}

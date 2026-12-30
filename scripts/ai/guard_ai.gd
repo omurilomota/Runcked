@@ -24,11 +24,15 @@ func init(sim) -> void:
 	g["patrol_idx"] = (best_i + 1) % route.size()
 	_last_logged_state = g["state"]
 
+func _alerted(sim) -> bool:
+	return sim.time < float(sim.guard.get("alert_until", 0.0))
+
 func _set_state(sim, new_state: String) -> void:
 	var g: Dictionary = sim.guard
 	var old: String = g["state"]
 	g["state"] = new_state
 	g["state_timer"] = 0.0
+	g["return_post"] = false
 	NavAgent.reset(g)
 	if new_state == "return":
 		# Alterna a rota de patrulha ao retomar.
@@ -61,6 +65,8 @@ func guard_would_see(sim, target_pos: Vector3, crouch: bool) -> bool:
 	var range_lim: float = CFG.GUARD_VIEW_RANGE
 	if crouch:
 		range_lim *= CFG.GUARD_VIEW_RANGE_CROUCH_FACTOR
+	if _alerted(sim):
+		range_lim *= CFG.ALERT_VIEW_MULT
 	if dist > range_lim:
 		return false
 	if dist > 0.001:
@@ -87,6 +93,8 @@ func _can_see(sim, p: Dictionary) -> bool:
 		range_lim = CFG.GUARD_VIEW_RANGE_RUN
 	if g["state"] == "chase":
 		range_lim *= 1.15
+	if _alerted(sim):
+		range_lim *= CFG.ALERT_VIEW_MULT
 	if dist > range_lim:
 		return false
 	var fov: float = deg_to_rad(CFG.GUARD_CHASE_FOV_DEG) if g["state"] == "chase" else deg_to_rad(CFG.GUARD_FOV_DEG)
@@ -140,8 +148,57 @@ func step(sim, dt: float) -> void:
 
 	# --- Audição (ruídos novos desde o último tick) ---
 	var noises: Array = sim.take_guard_noises()
+	for n in noises:
+		if str(n["kind"]) == "alarm" and str(n["source"]) != "guard":
+			g["alert_until"] = maxf(float(g.get("alert_until", 0.0)), t + CFG.ALERT_TIME)
 
 	var state: String = g["state"]
+	var best_alarm = null
+	var best_other = null
+	for n in noises:
+		if str(n["source"]) == "guard":
+			continue
+		var is_alarm: bool = str(n["kind"]) == "alarm"
+		var nd := Geom.dxz(g["pos"], n["pos"])
+		# O alarme de uma rota de fuga é global: o vigia sempre vai investigar.
+		if not is_alarm and nd > float(n["radius"]):
+			continue
+		var region: String = sim.nav.nearest_id(n["pos"])
+		if n["kind"] == "bottle":
+			# Aprendeu que garrafas naquela região costumam ser distração.
+			if t < float(g["decoy_ignore"].get(region, 0.0)):
+				continue
+		if is_alarm:
+			if best_alarm == null or int(n["seq"]) > int(best_alarm["seq"]):
+				best_alarm = n
+		elif best_other == null or int(n["seq"]) > int(best_other["seq"]):
+			best_other = n
+	var best_n = best_alarm if best_alarm != null else best_other
+	var seen_best = null
+	var seen_dist := INF
+	for p in seen:
+		var dds := Geom.dxz(g["pos"], p["pos"])
+		if dds < seen_dist:
+			seen_dist = dds
+			seen_best = p
+	# O alarme de rota tem prioridade: vence até uma perseguição em andamento,
+	# a menos que o fugitivo esteja colado no vigia.
+	var alarm_focus: bool = best_alarm != null and state != "capture" and seen_dist > CFG.GUARD_ALARM_FOCUS_RANGE
+	if alarm_focus:
+		g["investigate_pos"] = best_alarm["pos"]
+		g["investigate_kind"] = best_alarm["kind"]
+		g["investigate_region"] = sim.nav.nearest_id(best_alarm["pos"])
+		g["suspect_hideout"] = ""
+		_set_state(sim, "investigate")
+		state = "investigate"
+	elif best_n != null and state != "capture" and state != "chase":
+		g["investigate_pos"] = best_n["pos"]
+		g["investigate_kind"] = best_n["kind"]
+		g["investigate_region"] = sim.nav.nearest_id(best_n["pos"])
+		g["suspect_hideout"] = ""
+		_set_state(sim, "investigate")
+		state = "investigate"
+
 	if state == "chase":
 		if not seen.is_empty():
 			var target_pid: int = int(g["target_pid"])
@@ -161,45 +218,15 @@ func step(sim, dt: float) -> void:
 			g["target_pid"] = int(chosen["id"])
 			g["last_seen_pos"] = chosen["pos"]
 			g["last_seen_time"] = t
-	else:
-		if not seen.is_empty():
-			var best = seen[0]
-			var bd2 := Geom.dxz(g["pos"], best["pos"])
-			for p in seen:
-				var dd2 := Geom.dxz(g["pos"], p["pos"])
-				if dd2 < bd2:
-					bd2 = dd2
-					best = p
-			g["target_pid"] = int(best["id"])
-			g["last_seen_pos"] = best["pos"]
+	elif not seen.is_empty():
+		# A caminho de um alarme de rota o vigia não larga o portão por quem está longe.
+		var pursuing_alarm: bool = state == "investigate" and str(g["investigate_kind"]) == "alarm" and seen_dist > CFG.GUARD_ALARM_FOCUS_RANGE
+		if not pursuing_alarm:
+			g["target_pid"] = int(seen_best["id"])
+			g["last_seen_pos"] = seen_best["pos"]
 			g["last_seen_time"] = t
 			_set_state(sim, "chase")
 			state = "chase"
-		elif state != "capture":
-			var best_n = null
-			for n in noises:
-				if str(n["source"]) == "guard":
-					continue
-				var is_alarm: bool = str(n["kind"]) == "alarm"
-				var nd := Geom.dxz(g["pos"], n["pos"])
-				# O alarme de uma rota de fuga é global: o vigia sempre vai investigar.
-				if not is_alarm and nd > float(n["radius"]):
-					continue
-				var region: String = sim.nav.nearest_id(n["pos"])
-				if n["kind"] == "bottle":
-					# Aprendeu que garrafas naquela região costumam ser distração.
-					if t < float(g["decoy_ignore"].get(region, 0.0)):
-						continue
-				if best_n == null or int(n["seq"]) > int(best_n["seq"]):
-					best_n = n
-			if best_n != null:
-				if state == "patrol" or state == "return" or state == "investigate" or state == "search":
-					g["investigate_pos"] = best_n["pos"]
-					g["investigate_kind"] = best_n["kind"]
-					g["investigate_region"] = sim.nav.nearest_id(best_n["pos"])
-					g["suspect_hideout"] = ""
-					_set_state(sim, "investigate")
-					state = "investigate"
 
 	match state:
 		"patrol":
@@ -229,7 +256,8 @@ func _state_patrol(sim, dt: float) -> void:
 	var idx: int = int(g["patrol_idx"]) % route.size()
 	var target_id: String = route[idx]
 	var target: Vector3 = sim.waypoints[target_id]
-	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, CFG.GUARD_WALK_SPEED, dt, 0.55)
+	var speed: float = CFG.GUARD_WALK_SPEED * (CFG.ALERT_PATROL_MULT if _alerted(sim) else 1.0)
+	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, speed, dt, 0.55)
 	if arrived:
 		g["patrol_idx"] = (idx + 1) % route.size()
 		g["pause_timer"] = CFG.GUARD_PATROL_PAUSE
@@ -238,10 +266,14 @@ func _state_patrol(sim, dt: float) -> void:
 func _state_investigate(sim, dt: float) -> void:
 	var g: Dictionary = sim.guard
 	var target: Vector3 = g["investigate_pos"]
-	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, CFG.GUARD_INVESTIGATE_SPEED, dt, 0.85)
+	var is_alarm: bool = str(g["investigate_kind"]) == "alarm"
+	# Alarme de rota: vai direto ao local na velocidade de perseguição e busca por 8 s.
+	var speed: float = CFG.GUARD_CHASE_SPEED if is_alarm else CFG.GUARD_INVESTIGATE_SPEED * (CFG.ALERT_PATROL_MULT if _alerted(sim) else 1.0)
+	var stop: float = 2.0 if is_alarm else 0.85
+	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, speed, dt, stop)
 	if arrived or float(g["state_timer"]) > CFG.GUARD_INVESTIGATE_TIMEOUT:
 		var center: Vector3 = target if arrived else g["pos"]
-		var dur: float = 2.6 if g["investigate_kind"] == "bottle" else 4.2
+		var dur: float = CFG.GUARD_ALARM_SEARCH if is_alarm else (2.6 if g["investigate_kind"] == "bottle" else 4.2)
 		_start_search_at(sim, center, dur, true)
 
 func _start_search_at(sim, center: Vector3, duration: float, keep_decoy_info: bool) -> void:
@@ -300,6 +332,8 @@ func _finish_search(sim) -> void:
 	g["investigate_region"] = ""
 	g["search_target"] = null
 	_set_state(sim, "return")
+	# Depois de checar o alarme de uma rota, o vigia volta ao posto antes de retomar a ronda.
+	g["return_post"] = kind == "alarm"
 
 func _state_chase(sim, dt: float) -> void:
 	var g: Dictionary = sim.guard
@@ -332,15 +366,18 @@ func _state_capture(sim, dt: float) -> void:
 func _state_return(sim, dt: float) -> void:
 	var g: Dictionary = sim.guard
 	var route: Array = sim.patrol_routes[int(g["route_idx"])]
+	var to_post: bool = bool(g.get("return_post", false))
+	var anchor: Vector3 = sim.spawns["guard"] if to_post else g["pos"]
 	var best_i := 0
 	var best_d := INF
 	for i in route.size():
-		var d := Geom.dxz(g["pos"], sim.waypoints[route[i]])
+		var d := Geom.dxz(anchor, sim.waypoints[route[i]])
 		if d < best_d:
 			best_d = d
 			best_i = i
-	var target: Vector3 = sim.waypoints[route[best_i]]
-	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, CFG.GUARD_INVESTIGATE_SPEED, dt, 0.6)
+	var target: Vector3 = sim.spawns["guard"] if to_post else sim.waypoints[route[best_i]]
+	var speed: float = CFG.GUARD_INVESTIGATE_SPEED * (CFG.ALERT_PATROL_MULT if _alerted(sim) else 1.0)
+	var arrived: bool = NavAgent.move_to(sim, g, "guard", target, speed, dt, 0.6)
 	if arrived:
 		g["patrol_idx"] = (best_i + 1) % route.size()
 		if int(g["patrol_idx"]) == 0:
