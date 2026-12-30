@@ -13,6 +13,8 @@ const OfflineSession = preload("res://scripts/net/offline_session.gd")
 ## O treino acontece sempre na escola (o jogador pode estar com outro mapa escolhido).
 const MAP_ID := "escola"
 const TOTAL_STEPS := 6
+var total_steps: int = TOTAL_STEPS
+var has_breaker: bool = true
 ## Marcador inicial: até 6 m à frente do spawn, na direção da rota.
 const MOVE_DIST := 6.0
 ## Chave da portaria: entre o portão e o spawn, sempre no lado de dentro.
@@ -90,6 +92,9 @@ func _place_tutorial() -> void:
 	move_marker = spawn + dir * minf(MOVE_DIST, maxf(2.5, dist * 0.6))
 	key_pos = dpos - dir * KEY_DIST
 	bottle_pos = key_pos + Vector3(-dir.z, 0.0, dir.x) * 1.6
+	# No treino o quadro de energia fica na portaria, ao lado do caminho.
+	sim.breaker_pos = key_pos + Vector3(dir.z, 0.0, -dir.x) * 2.6
+	sim.breaker_approach = sim.breaker_pos
 
 func _setup_items() -> void:
 	if sim == null:
@@ -227,6 +232,9 @@ func marker_info() -> Dictionary:
 		3, 4:
 			return {"valid": true, "pos": extract_pos, "radius": 1.7}
 	return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
+
+func _breaker_off() -> bool:
+	return sim != null and sim.has_method("is_blackout") and bool(sim.is_blackout())
 
 func recap() -> Array:
 	return [

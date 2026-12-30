@@ -139,6 +139,8 @@ func test_map(map_id: String) -> void:
 		owner["pos"] = Vector3(float(d["x"]), 0.0, float(d["z"])) + inward * 1.25
 		owner["inv"] = [tool]
 		owner["sel"] = 0
+		# O canal da trava só progride com a energia desligada (blecaute).
+		sim.blackout_until = sim.time + 1000.0
 		sim.set_input(0, Vector2.ZERO, false, false, true)
 		for _i in int(ceil(CFG.TOOL_HOLD_CROWBAR * 30.0)) + 4:
 			sim.step(1.0 / 30.0)
