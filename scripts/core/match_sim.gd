@@ -226,7 +226,7 @@ func _make_player(id: int, nm: String) -> Dictionary:
 		"y": 0.0, "vy": 0.0, "grounded": true,
 		"crouch": false, "run": false, "moving": false, "step_timer": 0.0,
 		"attack_cd": 0.0, "escaped_at": -1.0,
-		"chan": 0.0, "chan_door": "", "chan_verb": "", "chan_total": 0.0, "chan_pulse": 0.0,
+		"chan": 0.0, "chan_door": "", "chan_verb": "", "chan_total": 0.0, "chan_pulse": 0.0, "chan_bell": 0.0,
 		"sab": 0.0, "sab_door": "",
 		"brk": 0.0, "cab": 0.0,
 		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
@@ -718,6 +718,7 @@ func _clear_channel(p: Dictionary) -> void:
 	p["chan_verb"] = ""
 	p["chan_total"] = 0.0
 	p["chan_pulse"] = 0.0
+	p["chan_bell"] = 0.0
 
 func _clear_sabotage(p: Dictionary) -> void:
 	p["sab"] = 0.0
@@ -799,20 +800,24 @@ func _update_channels(dt: float) -> void:
 			p["chan_verb"] = _tool_verb(tool)
 			p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.CHANNEL_STAMINA_DRAIN * dt)
 			p["chan_pulse"] = float(p["chan_pulse"]) + dt
+			p["chan_bell"] = float(p["chan_bell"]) + dt
 			if is_blackout():
-				# Sem energia a trava cede em silêncio (só o pulso baixo da ferramenta).
+				# Sem energia a trava cede, mas a ferramenta faz barulho que o vigia ouve.
 				p["chan"] = minf(1.0, float(p["chan"]) + dt / hold)
 				if float(p["chan_pulse"]) >= CFG.CHANNEL_NOISE_INTERVAL:
 					p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_NOISE_INTERVAL
 					emit_noise(p["pos"], CFG.CHANNEL_NOISE_RADIUS, "tool_work", int(p["id"]))
+				if float(p["chan_bell"]) >= CFG.CHANNEL_ALARM_INTERVAL:
+					p["chan_bell"] = float(p["chan_bell"]) - CFG.CHANNEL_ALARM_INTERVAL
+					emit_noise(Vector3(door["x"], 0.0, door["z"]), CFG.NOISE_ALARM, "alarm", int(p["id"]))
 				if float(p["chan"]) >= 1.0:
 					_claim_route(p, door)
 					_clear_channel(p)
 			else:
 				# Com energia ligada a trava resiste: o canal não progride e pulsa alarme.
 				p["chan"] = 0.0
-				if float(p["chan_pulse"]) >= CFG.CHANNEL_ALARM_INTERVAL:
-					p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_ALARM_INTERVAL
+				if float(p["chan_bell"]) >= CFG.CHANNEL_ALARM_INTERVAL:
+					p["chan_bell"] = float(p["chan_bell"]) - CFG.CHANNEL_ALARM_INTERVAL
 					emit_noise(Vector3(door["x"], 0.0, door["z"]), CFG.NOISE_ALARM, "alarm", int(p["id"]))
 			continue
 		_clear_channel(p)

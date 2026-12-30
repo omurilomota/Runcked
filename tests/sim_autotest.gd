@@ -1037,7 +1037,7 @@ func test_race_breaker() -> void:
 		"Com energia ligada a trava resiste: o canal não progride nem consome a ferramenta")
 	check(alarm_pulses >= 2, "Com energia ligada o canal pulsa alarme a cada 1,2s (ruído de 50m)", "pulsos=%d" % alarm_pulses)
 
-	# --- Com blecaute o canal progride em silêncio e conclui sem alarme extra ---
+	# --- Com blecaute o canal progride (barulhento) e conclui sem alarme extra ---
 	q0["pos"] = simp.breaker_pos
 	hold_interact(simp, 0, CFG.BREAKER_HOLD_TIME + 0.1)
 	check(simp.is_blackout(), "Quadro desligado para testar o canal")
@@ -1054,7 +1054,7 @@ func test_race_breaker() -> void:
 		if e["type"] == "noise" and e["kind"] == "alarm" and int(e["source"]) == 0:
 			alarm_during += 1
 	check(chan_mid > 0.4 and not qgate["open"], "Com o blecaute o canal progride", "chan=%.2f" % chan_mid)
-	check(tool_pulses >= 2 and alarm_during == 0, "Com o blecaute o canal só emite pulsos 'tool_work' (raio 6m)", "pulsos=%d alarmes=%d" % [tool_pulses, alarm_during])
+	check(tool_pulses >= 2 and alarm_during >= 1, "Com o blecaute o canal emite pulsos 'tool_work' e alarme (a ferramenta faz barulho)", "pulsos=%d alarmes=%d" % [tool_pulses, alarm_during])
 	run(simp, 0.6)
 	simp.set_input(0, Vector2.ZERO, false, false, false)
 	check(qgate["open"] and int(qgate["claim_pid"]) == 0, "Canal completo durante o blecaute reivindica a rota")

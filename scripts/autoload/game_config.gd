@@ -142,6 +142,7 @@ const BOT_HESITATE_COOLDOWN := 8.0
 const BOT_CLAIM_HESITATE_CHANCE := 0.55
 const BOT_STAGE_DIST := 12.0 # distância do portão onde espera quando o vigia ronda a zona
 const BOT_SAFE_WORK_DIST := 8.0 # bot só para no quadro/armário/rota se o vigia conhecido estiver mais longe
+const BOT_CHANNEL_SAFE_DIST := 16.0 # bot só encosta na rota (canal com alarme) se o vigia conhecido estiver longe
 const BOT_CROUCH_GUARD_DIST := 16.0 # agacha só com o vigia conhecido e mais perto que isto
 const BOT_CANCEL_DIST := 5.0 # cancela o canal/retirada em andamento só com o vigia muito perto
 

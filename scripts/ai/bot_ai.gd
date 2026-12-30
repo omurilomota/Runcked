@@ -314,6 +314,16 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 				c["wait_until"] = t + 3.0
 				NavAgent.reset(p)
 			return
+		# O canal faz alarme: só encosta na rota se o vigia conhecido estiver longe.
+		if know_guard and gdist < CFG.BOT_CHANNEL_SAFE_DIST:
+			if c["state"] != "wait" or str(c["zone_id"]) != "door_safe":
+				c["state"] = "wait"
+				c["zone_id"] = "door_safe"
+				c["target_pos"] = _wait_point(sim.zone_center(plan), CFG.BOT_STAGE_DIST, guard_pos, true)
+				c["run"] = true
+				c["wait_until"] = t + 4.0
+				NavAgent.reset(p)
+			return
 		if c["state"] != "door" or str(c["door_id"]) != door_id:
 			c["state"] = "door"
 			c["door_id"] = door_id
