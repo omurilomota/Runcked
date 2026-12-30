@@ -91,6 +91,16 @@ func _idle(sess, seconds: float) -> void:
 	for _i in n:
 		sess.step_offline(DT, {"move": Vector2.ZERO, "yaw": float(sess.sim.players[0]["yaw"])})
 
+## Segura E (interact) por até max_seconds e devolve quanto tempo levou até cond() virar true.
+func _hold_interact(sess, max_seconds: float, cond: Callable) -> float:
+	var t0 := float(sess.sim.time)
+	var n := int(ceil(max_seconds / DT))
+	for _i in n:
+		sess.step_offline(DT, {"move": Vector2.ZERO, "yaw": float(sess.sim.players[0]["yaw"]), "interact": true})
+		if cond.call():
+			return float(sess.sim.time) - t0
+	return -1.0
+
 func test_tutorial_flow() -> void:
 	print("--- Treino guiado: 5 objetivos ---")
 	var sess = TutorialSession.new(4242, "Teste")
@@ -126,15 +136,22 @@ func test_tutorial_flow() -> void:
 	check((p0["inv"] as Array).has("key"), "E pega a chave (inventário)")
 	check(int(sess.objective_info()["step"]) == 3, "passo 2 concluído -> passo 3 (reivindicar)")
 
-	# (3) Selecionar a chave e usar no Portão da Portaria
+	# (3) Selecionar a chave e segurar E no Portão da Portaria
 	var mk2: Dictionary = sess.marker_info()
 	check(bool(mk2["valid"]), "marcador aponta para o Portão da Portaria")
 	var ok3 := _walk_to(sess, mk2["pos"], 0.6, 8.0)
 	check(ok3, "chega ao Portão da Portaria")
 	sess.action("select", 0)
-	sess.action("use", {"pitch": 0.0})
 	var route_door: String = str(sess.route_door)
-	check(sess.sim.route_claim_pid(route_door) == 0, "clique com a chave reivindica a rota")
+	var me_snap: Dictionary = sess.snapshot()["players"][0]
+	if me_snap.has("chan"):
+		var claimed := func(): return sess.sim.route_claim_pid(route_door) == 0
+		var hold_t := _hold_interact(sess, 2.6, claimed)
+		check(hold_t >= 1.6 and hold_t <= 2.3, "segurar E por ~1,8 s destranca a rota", "t=%.2f" % hold_t)
+	else:
+		# Ramo ainda sem o canal de segurar E: mantém o fluxo antigo do sim.
+		sess.action("use", {"pitch": 0.0})
+	check(sess.sim.route_claim_pid(route_door) == 0, "chave + E destranca e reivindica a rota")
 	var dossie: Dictionary = {}
 	for d in sess.snapshot()["doors"]:
 		if str(d["id"]) == route_door:
@@ -142,17 +159,17 @@ func test_tutorial_flow() -> void:
 	check(bool(dossie.get("open", false)), "portão da rota abre após reivindicar")
 	check(int(sess.objective_info()["step"]) == 4, "passo 3 concluído -> passo 4 (segurar extração)")
 
-	# (4) Segurar a extração por 4 s
+	# (4) Segurar a extração (4 s no sim antigo, 6 s com a regra Fuga Suada)
 	var ok4 := _walk_to(sess, sess.extract_pos, 0.4, 6.0)
 	check(ok4, "entra na área de extração")
 	var t_hold := float(sess.sim.time)
 	var hold_s := -1.0
-	for i in int(ceil(7.0 / DT)):
+	for i in int(ceil(9.0 / DT)):
 		sess.step_offline(DT, {"move": Vector2.ZERO, "yaw": float(sess.sim.players[0]["yaw"])})
 		if str(sess.sim.players[0]["mode"]) == "escaped":
 			hold_s = float(sess.sim.time) - t_hold
 			break
-	check(hold_s >= 3.8 and hold_s <= 5.0, "extração segura ~4 s e escapa", "t=%.2f" % hold_s)
+	check(hold_s >= 3.8 and hold_s <= 6.4, "extração segura 6 s e escapa", "t=%.2f" % hold_s)
 	var snap1: Dictionary = sess.snapshot()
 	check(bool(snap1["finished"]) and int(snap1["winner"]) == 0, "treino termina com a extração do jogador")
 	var obj5: Dictionary = sess.objective_info()
