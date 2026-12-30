@@ -2,8 +2,8 @@ extends RefCounted
 ## Sessão "Treino": partida offline na Escola Municipal com o MapDef/MatchSim
 ## reais, sem bots e com o vigia passivo. Conduz o jogador por 5 objetivos
 ## (4 obrigatórios + dicas opcionais): ir ao marcador, pegar a chave da
-## portaria, reivindicar o Portão da Portaria, segurar a extração e, por fim,
-## praticar as dicas opcionais na escola.
+## portaria, segurar E no Portão da Portaria até destrancar, segurar a extração
+## e, por fim, praticar as dicas opcionais na escola.
 ## Expõe a mesma interface da OfflineSession para o GameView.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
@@ -195,11 +195,11 @@ func objective_info() -> Dictionary:
 			title = "Pegue a chave da portaria"
 			body = "Aproxime-se da chave e pressione E para pegar."
 		2:
-			title = "Reivindique o %s" % route_name
-			body = "Selecione a chave com 1 (ou 2/3) e clique no portão para reivindicar a rota."
+			title = "Segure E para destrancar o %s" % route_name
+			body = "Selecione a Chave do Portão com 1, fique junto ao portão e segure E até o anel completar (1,8 s)."
 		3:
 			title = "Segure a extração"
-			body = "Fique na área marcada até o anel completar (4 s)."
+			body = "Fique na área marcada até o anel completar (6 s)."
 		_:
 			title = "Dicas opcionais"
 			body = "C agachar · E esconder · clique com a garrafa para arremessar e atrair o vigia."
@@ -222,7 +222,7 @@ func marker_info() -> Dictionary:
 
 func recap() -> Array:
 	return [
-		"Ferramenta → rota sua: o portão reivindicado abre por 25 s.",
+		"Ferramenta certa + segure E na rota: o portão abre por 22 s.",
 		"C agachado faz quase nenhum barulho; E em armários e caixotes esconde você.",
 		"Garrafa: clique para arremessar e atrair o vigia até o local.",
 	]

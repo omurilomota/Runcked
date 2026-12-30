@@ -13,10 +13,10 @@ const FALLBACK_MAPS := [
 ## Textos das dicas contextuais de primeira vez (id -> texto curto).
 const TIP_TEXTS := {
 	"item": "E para pegar o item.",
-	"locked": "Selecione a ferramenta [1/2/3] e clique para reivindicar a rota.",
-	"alarm": "O vigia vai investigar a rota — aproveite os 25 s.",
+	"locked": "Selecione a ferramenta [1/2/3] e segure E junto à rota para destrancá-la.",
+	"alarm": "O vigia vai investigar a rota — aproveite os 22 s.",
 	"stamina": "Fôlego baixo — pare de correr para recuperar.",
-	"hideout": "E para se esconder: o vigia perde você de vista.",
+	"hideout": "E para se esconder: olhe em volta de dentro do esconderijo.",
 	"bottle": "Clique para arremessar e atrair o vigia.",
 }
 
