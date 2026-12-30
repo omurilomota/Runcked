@@ -164,6 +164,7 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 		"suspect_hideout": "", "suspect_until": 0.0,
 		"decoy_counts": {}, "decoy_ignore": {},
 		"search_center": Vector3.ZERO, "search_until": 0.0, "search_next": 0.0, "search_visited": [], "search_target": null,
+		"alert_until": 0.0,
 		"moving": false, "step_timer": 0.0,
 		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
 	}
@@ -203,6 +204,8 @@ func _make_player(id: int, nm: String) -> Dictionary:
 		"y": 0.0, "vy": 0.0, "grounded": true,
 		"crouch": false, "run": false, "moving": false, "step_timer": 0.0,
 		"attack_cd": 0.0, "escaped_at": -1.0,
+		"chan": 0.0, "chan_door": "", "chan_verb": "", "chan_total": 0.0, "chan_pulse": 0.0,
+		"sab": 0.0, "sab_door": "",
 		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
 	}
 
@@ -431,23 +434,22 @@ func cmd_use(pid: int, pitch: float = 0.0) -> void:
 	var item: String = p["inv"][clampi(int(p["sel"]), 0, p["inv"].size() - 1)]
 	match item:
 		"crowbar":
-			var d: Variant = _nearest_locked_door(p["pos"], 2.6, "crowbar")
+			# Rotas de fuga só abrem segurando E (canal). O golpe continua para portas emperradas.
+			var d: Variant = _nearest_locked_door(p["pos"], 2.6, "crowbar", false)
 			if d != null:
-				_use_tool_on_door(p, d)
+				_force_door(p, d)
 			else:
 				_swing_crowbar(p)
 		"cutter":
-			var cd: Variant = _nearest_locked_door(p["pos"], 2.6, "cutter")
-			if cd != null:
-				_use_tool_on_door(p, cd)
+			if _nearest_locked_door(p["pos"], 2.6, "cutter", true) != null:
+				_toast(pid, "Segure E perto da cerca para cortá-la.")
 			else:
-				_toast(pid, "Use o Alicate de Corte na Cerca do Pátio (chegue perto dela).")
+				_toast(pid, "Use o Alicate de Corte na Cerca do Pátio (segure E perto dela).")
 		"key":
-			var gd: Variant = _nearest_locked_door(p["pos"], 2.8, "key")
-			if gd != null:
-				_use_tool_on_door(p, gd)
+			if _nearest_locked_door(p["pos"], 2.8, "key", true) != null:
+				_toast(pid, "Segure E perto do portão para destrancá-lo.")
 			else:
-				_toast(pid, "Use a chave no Portão Principal (chegue perto dele).")
+				_toast(pid, "Use a chave no Portão Principal (segure E perto dele).")
 		"bottle":
 			_throw_bottle(p, pitch)
 
@@ -551,11 +553,13 @@ func _nearest_door(pos: Vector3, max_dist: float) -> Variant:
 			best = d
 	return best
 
-func _nearest_locked_door(pos: Vector3, max_dist: float, type: String) -> Variant:
+func _nearest_locked_door(pos: Vector3, max_dist: float, type: String, route_only: bool = true) -> Variant:
 	var best = null
 	var best_d := max_dist
 	for d in doors:
 		if not d["locked"] or d["type"] != type:
+			continue
+		if _is_route_door(d["id"]) != route_only:
 			continue
 		if int(d.get("claim_pid", -1)) >= 0:
 			# Rota já reivindicada: só o dono reabre, com E e sem item.
@@ -601,11 +605,11 @@ func _toggle_door(p: Dictionary, d: Dictionary) -> void:
 		return
 	if d["locked"]:
 		if d["type"] == "crowbar":
-			_toast(pid, "Trancada. Selecione o Pé de Cabra e clique para arrombar.")
+			_toast(pid, "Trancada. Selecione o Pé de Cabra e segure E para arrombar.")
 		elif d["type"] == "key":
-			_toast(pid, "Trancada. Selecione a Chave do Portão e clique para destrancar.")
+			_toast(pid, "Trancada. Selecione a Chave do Portão e segure E para destrancar.")
 		elif d["type"] == "cutter":
-			_toast(pid, "Trancada. Selecione o Alicate de Corte e clique para cortar a cerca.")
+			_toast(pid, "Trancada. Selecione o Alicate de Corte e segure E para cortar a cerca.")
 		return
 	d["open"] = not d["open"]
 	_rebuild_blocking()
@@ -645,6 +649,155 @@ func _use_tool_on_door(p: Dictionary, d: Dictionary) -> void:
 
 func _unlock_with_key(p: Dictionary, d: Dictionary) -> void:
 	_use_tool_on_door(p, d)
+
+# ---------------------------------------------------------------------------
+# Canal de ferramenta (segurar E) e sabotagem entre fugitivos
+# ---------------------------------------------------------------------------
+
+func _tool_hold_time(tool: String) -> float:
+	match tool:
+		"key": return CFG.TOOL_HOLD_KEY
+		"cutter": return CFG.TOOL_HOLD_CUTTER
+		"crowbar": return CFG.TOOL_HOLD_CROWBAR
+	return 0.0
+
+func _tool_verb(tool: String) -> String:
+	match tool:
+		"key": return "DESTRAVANDO"
+		"cutter": return "CORTANDO"
+		"crowbar": return "ARROMBANDO"
+	return ""
+
+func _selected_item(p: Dictionary) -> String:
+	if p["inv"].is_empty():
+		return ""
+	return str(p["inv"][clampi(int(p["sel"]), 0, p["inv"].size() - 1)])
+
+func _clear_channel(p: Dictionary) -> void:
+	p["chan"] = 0.0
+	p["chan_door"] = ""
+	p["chan_verb"] = ""
+	p["chan_total"] = 0.0
+	p["chan_pulse"] = 0.0
+
+func _clear_sabotage(p: Dictionary) -> void:
+	p["sab"] = 0.0
+	p["sab_door"] = ""
+
+func _channel_valid(p: Dictionary, d: Dictionary, tool: String) -> bool:
+	if not _is_route_door(d["id"]) or not d["locked"] or str(d["type"]) != tool:
+		return false
+	if int(d.get("claim_pid", -1)) >= 0:
+		return false
+	return Geom.dist_to_box_xz(p["pos"], MapDef.door_box(d)) <= CFG.CHANNEL_RANGE
+
+func _channel_door_for(p: Dictionary) -> Variant:
+	var tool: String = _selected_item(p)
+	if tool == "" or _tool_hold_time(tool) <= 0.0:
+		return null
+	var cur_id := str(p["chan_door"])
+	if cur_id != "" and door_by_id.has(cur_id):
+		var cur: Dictionary = door_by_id[cur_id]
+		if _channel_valid(p, cur, tool):
+			return cur
+	var best = null
+	var best_d := CFG.CHANNEL_RANGE
+	for d in doors:
+		if not _channel_valid(p, d, tool):
+			continue
+		var dist := Geom.dist_to_box_xz(p["pos"], MapDef.door_box(d))
+		if dist <= best_d:
+			best_d = dist
+			best = d
+	return best
+
+func _sabotage_valid(p: Dictionary, d: Dictionary) -> bool:
+	if not _is_route_door(d["id"]) or not d["open"]:
+		return false
+	var cp: int = int(d.get("claim_pid", -1))
+	if cp < 0 or cp == int(p["id"]):
+		return false
+	return Geom.dist_to_box_xz(p["pos"], MapDef.door_box(d)) <= CFG.SABOTAGE_RANGE
+
+func _sabotage_door_for(p: Dictionary) -> Variant:
+	var cur_id := str(p["sab_door"])
+	if cur_id != "" and door_by_id.has(cur_id):
+		var cur: Dictionary = door_by_id[cur_id]
+		if _sabotage_valid(p, cur):
+			return cur
+	var best = null
+	var best_d := CFG.SABOTAGE_RANGE
+	for d in doors:
+		if not _sabotage_valid(p, d):
+			continue
+		var dist := Geom.dist_to_box_xz(p["pos"], MapDef.door_box(d))
+		if dist <= best_d:
+			best_d = dist
+			best = d
+	return best
+
+func _update_channels(dt: float) -> void:
+	for p in players:
+		if p["mode"] != "free" or p["hidden"] >= 0 or time < float(p["stun_until"]):
+			_clear_channel(p)
+			_clear_sabotage(p)
+			continue
+		if not bool(p["in_interact"]) or (p["in_move"] as Vector2).length() > 0.01:
+			_clear_channel(p)
+			_clear_sabotage(p)
+			continue
+		# --- Canal para destrancar uma rota livre com a ferramenta ---
+		var door: Variant = _channel_door_for(p)
+		if door != null:
+			var did: String = str(door["id"])
+			if str(p["chan_door"]) != did:
+				_clear_channel(p)
+			_clear_sabotage(p)
+			var tool: String = str(door["type"])
+			var hold: float = _tool_hold_time(tool)
+			p["chan_door"] = did
+			p["chan_total"] = hold
+			p["chan_verb"] = _tool_verb(tool)
+			p["chan"] = minf(1.0, float(p["chan"]) + dt / hold)
+			p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.CHANNEL_STAMINA_DRAIN * dt)
+			p["chan_pulse"] = float(p["chan_pulse"]) + dt
+			if float(p["chan_pulse"]) >= CFG.CHANNEL_NOISE_INTERVAL:
+				p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_NOISE_INTERVAL
+				emit_noise(p["pos"], CFG.CHANNEL_NOISE_RADIUS, "tool_work", int(p["id"]))
+			if float(p["chan"]) >= 1.0:
+				_claim_route(p, door)
+				_clear_channel(p)
+			continue
+		_clear_channel(p)
+		# --- Sabotagem de rota rival aberta ---
+		var sdoor: Variant = _sabotage_door_for(p)
+		if sdoor != null:
+			var sid: String = str(sdoor["id"])
+			if str(p["sab_door"]) != sid:
+				_clear_sabotage(p)
+			p["sab_door"] = sid
+			p["sab"] = minf(1.0, float(p["sab"]) + dt / CFG.SABOTAGE_TIME)
+			if float(p["sab"]) >= 1.0:
+				_complete_sabotage(p, sdoor)
+				_clear_sabotage(p)
+			continue
+		_clear_sabotage(p)
+
+func _complete_sabotage(p: Dictionary, d: Dictionary) -> void:
+	var pid: int = int(p["id"])
+	var owner_pid: int = int(d.get("claim_pid", -1))
+	if owner_pid < 0 or owner_pid == pid:
+		return
+	d["open"] = false
+	d["locked"] = true
+	d["gate_cd_until"] = time + CFG.GATE_REOPEN_CD
+	_rebuild_blocked()
+	_rebuild_blocking()
+	var pos := Vector3(d["x"], 0.0, d["z"])
+	emit_noise(pos, CFG.NOISE_ALARM, "alarm", pid)
+	events.append({"type": "sabotage", "door": d["id"], "name": d["name"], "by": pid, "victim": owner_pid, "pos": [pos.x, pos.z]})
+	_toast(owner_pid, "%s fechou seu portão!" % p["name"])
+	_toast(pid, "Você fechou o portão de %s!" % players[owner_pid]["name"])
 
 ## Abre uma rota de fuga pela primeira vez: consome a ferramenta, reivindica a rota
 ## para o jogador, dispara o alarme e abre a janela de extração.
@@ -812,9 +965,25 @@ func capture_player(pid: int) -> void:
 	p["in_interact"] = false
 	p["in_jump"] = false
 	p["jump_req"] = false
+	_clear_channel(p)
+	_clear_sabotage(p)
 	_ground_player(p)
 	p["pos"] = move_pos(detain_pos, Vector3.ZERO, p["radius"], pid)
 	NavAgent.reset(p)
+	var lost_claims := false
+	for d in doors:
+		if not _is_route_door(d["id"]) or int(d.get("claim_pid", -1)) != pid:
+			continue
+		d["claim_pid"] = -1
+		d["open"] = false
+		d["locked"] = true
+		d["gate_cd_until"] = 0.0
+		d["gate_until"] = 0.0
+		lost_claims = true
+		events.append({"type": "claim_lost", "pid": pid, "door": d["id"], "name": d["name"]})
+	if lost_claims:
+		_rebuild_blocked()
+		_rebuild_blocking()
 	guard["target_pid"] = -1
 	guard["state"] = "capture"
 	guard["state_timer"] = 0.0
@@ -917,7 +1086,9 @@ func _move_human(p: Dictionary, dt: float) -> void:
 	if move.length() <= 0.01:
 		p["run"] = false
 		p["moving"] = false
-		p["stamina"] = minf(1.0, float(p["stamina"]) + CFG.STAMINA_REGEN * dt)
+		# Parado segurando E (canal/sabotagem) não regenera; o canal drena 0,18/s.
+		if not bool(p["in_interact"]):
+			p["stamina"] = minf(1.0, float(p["stamina"]) + CFG.STAMINA_REGEN * dt)
 		return
 	var speed: float = CFG.CROUCH_SPEED if p["crouch"] else (CFG.RUN_SPEED if p["run"] else CFG.WALK_SPEED)
 	if time < float(p["slow_until"]):
@@ -1132,6 +1303,9 @@ func step(dt: float) -> void:
 	# 4) Bots fugitivos (IA)
 	bot_ai.step(self, dt)
 
+	# 4.5) Canal de ferramenta/sabotagem (segurar E)
+	_update_channels(dt)
+
 	# 5) Passos (ruído) dos jogadores e do vigia
 	for p in players:
 		_update_steps(p, dt)
@@ -1172,6 +1346,8 @@ func build_snapshot() -> Dictionary:
 			"det": maxf(0.0, float(p["detained_until"]) - time), "esc": p["escape_progress"],
 			"crouch": p["crouch"], "run": p["run"],
 			"y": p["y"], "vy": p["vy"], "air": not bool(p["grounded"]),
+			"chan": float(p["chan"]), "chan_door": p["chan_door"], "chan_verb": p["chan_verb"], "chan_total": float(p["chan_total"]),
+			"sab": float(p["sab"]), "sab_door": p["sab_door"],
 		})
 	var ds: Array = []
 	for d in doors:
@@ -1197,6 +1373,8 @@ func build_snapshot() -> Dictionary:
 		"guard": {
 			"x": guard["pos"].x, "z": guard["pos"].z, "yaw": guard["yaw"], "state": guard["state"],
 			"stun": time < float(guard["stun_until"]), "imm": time < float(guard["immune_until"]),
+			"alert": time < float(guard.get("alert_until", 0.0)),
+			"alert_left": maxf(0.0, float(guard.get("alert_until", 0.0)) - time),
 		},
 		"events": events.duplicate(),
 	}
