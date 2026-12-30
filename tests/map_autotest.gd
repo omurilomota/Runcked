@@ -9,6 +9,7 @@ const MapDef = preload("res://scripts/core/map_def.gd")
 const NavGraph = preload("res://scripts/core/nav_graph.gd")
 
 const ANCHOR_CLEARANCE := 0.45
+const TOOL_ROUTE_MIN := 12.0
 const ROUTE := {"key": 2.8, "crowbar": 2.6, "cutter": 2.6}
 const SCHOOL_ROOMS := ["quadra", "refeitorio", "corredor", "portaria", "sala1", "sala2", "coord"]
 const SCHOOL_DOORS := {
@@ -145,6 +146,32 @@ func test_map(map_id: String) -> void:
 		check(n_anchors >= need, "%s: âncoras de %s (%d) >= quantidade sorteada (%d)" % [map_id, type, n_anchors, need])
 		if type != "bottle" and map_id == "escola":
 			check(n_anchors >= 8, "%s: pelo menos 8 âncoras de %s" % [map_id, type], str(n_anchors))
+	# Ferramentas ficam longe (>= 12 m) e fora do cômodo de toda rota que abrem.
+	var door_by_id := {}
+	for d in doors:
+		door_by_id[str(d["id"])] = d
+	for type in ["key", "crowbar", "cutter"]:
+		var route_doors: Array = []
+		for z in m["extraction"]:
+			var rd: Dictionary = door_by_id.get(str(z["door"]), {})
+			if not rd.is_empty() and str(rd["type"]) == type:
+				route_doors.append(rd)
+		var far_problems: Array = []
+		var min_dist := INF
+		for a in anchors.get(type, []):
+			var pos: Vector3 = a["pos"]
+			var room := str(a.get("room", ""))
+			for rd in route_doors:
+				var dist := Vector2(pos.x, pos.z).distance_to(Vector2(float(rd["x"]), float(rd["z"])))
+				min_dist = minf(min_dist, dist)
+				if dist < TOOL_ROUTE_MIN:
+					far_problems.append("%s %s a %.2f m de %s (mínimo %.2f)" % [type, str(pos), dist, str(rd["id"]), TOOL_ROUTE_MIN])
+				var door_room := _door_room(rd, areas)
+				if room == door_room:
+					far_problems.append("%s %s no mesmo cômodo (%s) da porta %s" % [type, str(pos), room, str(rd["id"])])
+		check(far_problems.is_empty(), "%s: âncoras de %s a >= %.0f m e fora do cômodo das rotas de %s" % [map_id, type, TOOL_ROUTE_MIN, type], "\n    " + "\n    ".join(far_problems))
+		if min_dist < INF:
+			print("  (%s: %s distância mínima até a porta da rota: %.2f m)" % [map_id, type, min_dist])
 	# Regras de rota: ferramentas das rotas cabem nas quantidades sorteadas.
 	var tool_need := {}
 	for z in m["extraction"]:
@@ -283,6 +310,19 @@ func _room_of(pos: Vector3, areas: Dictionary) -> String:
 		if pos.x >= float(a["x0"]) and pos.x <= float(a["x1"]) and pos.z >= float(a["z0"]) and pos.z <= float(a["z1"]):
 			return str(a["id"])
 	return ""
+
+## Cômodo da porta: o que a contém ou, se ela está na face externa do muro, o mais próximo.
+func _door_room(door: Dictionary, areas: Dictionary) -> String:
+	var best := ""
+	var best_d := INF
+	for a in areas.values():
+		var cx := clampf(float(door["x"]), float(a["x0"]), float(a["x1"]))
+		var cz := clampf(float(door["z"]), float(a["z0"]), float(a["z1"]))
+		var d := Vector2(cx - float(door["x"]), cz - float(door["z"])).length()
+		if d < best_d:
+			best_d = d
+			best = str(a["id"])
+	return best
 
 # ---------------------------------------------------------------------------
 # Geometria: caixa da porta x vão real na parede
