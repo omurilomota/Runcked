@@ -169,7 +169,8 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	if know_guard and gdist < CFG.BOT_GUARD_EVADE_DIST:
 		if c["state"] != "evade" and c["state"] != "hide":
 			_begin_evade(p, c, guard_pos, gdist, guard_age, guard_is_visual)
-		elif c["state"] == "evade" and t >= float(c["evade_until"]):
+		elif c["state"] == "evade":
+			# Recalcula a rota de fuga a cada decisão enquanto o vigia está colado.
 			_begin_evade(p, c, guard_pos, gdist, guard_age, guard_is_visual)
 		return
 	if c["state"] == "evade" and t < float(c["evade_until"]):
@@ -177,8 +178,8 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	if c["state"] == "hide" and c["hideout_id"] != "":
 		return
 
-	# ---- Vigia chegou durante o canal/quadro/armário: cancela e foge ----
-	if (c["state"] == "door" or c["state"] == "breaker" or c["state"] == "cabinet") and know_guard and gdist < 10.0:
+	# ---- Vigia chegou durante o canal/armário: cancela e foge ----
+	if (c["state"] == "door" or c["state"] == "cabinet") and know_guard and gdist < CFG.BOT_CANCEL_DIST:
 		c["state"] = "idle"
 		c["think_timer"] = 0.0
 		if gdist < CFG.BOT_GUARD_EVADE_DIST:
@@ -339,18 +340,21 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			NavAgent.reset(p)
 		return
 
-	# Armário do vigia: recupera a ferramenta confiscada se o vigia está longe.
-	if t >= float(c["cab_cd"]) and not (know_guard and gdist < CFG.BOT_SAFE_WORK_DIST) and _cabinet_top_for(need_type):
-		if c["state"] != "cabinet":
-			c["state"] = "cabinet"
-			c["target_pos"] = sim.cabinet_approach
-			c["run"] = true
-			c["work_until"] = t + 25.0
-			NavAgent.reset(p)
-		return
-
 	# Próximo ponto de surgimento não visitado do tipo necessário.
 	var poi_idx: int = _next_poi_index(p, c, need_type)
+
+	# Armário do vigia: recupera a ferramenta confiscada se o vigia está longe.
+	# Vai direto se o topo do armário é o item que falta; se os pontos de busca
+	# acabaram, aceita qualquer ferramenta do topo para destravar o armário.
+	if t >= float(c["cab_cd"]) and not (know_guard and gdist < CFG.BOT_SAFE_WORK_DIST) and p["inv"].size() < CFG.INVENTORY_SIZE:
+		if _cabinet_top_for(need_type) or (poi_idx < 0 and _cabinet_top_tool()):
+			if c["state"] != "cabinet":
+				c["state"] = "cabinet"
+				c["target_pos"] = sim.cabinet_approach
+				c["run"] = true
+				c["work_until"] = t + 25.0
+				NavAgent.reset(p)
+			return
 	if poi_idx >= 0:
 		var key := "%s:%d" % [need_type, poi_idx]
 		if c["state"] != "poi" or str(c["poi_key"]) != key:
@@ -422,18 +426,40 @@ func _choose_plan(p: Dictionary, c: Dictionary, _initial: bool, exclude: String 
 		if unvisited:
 			with_pois.append(rid)
 	var pool: Array = with_tool if not with_tool.is_empty() else (with_pois if not with_pois.is_empty() else candidates)
+	# Divide as rotas entre os bots: evita que dois disputem a mesma ferramenta.
+	var reserved: Dictionary = {}
+	for opid in ctl.keys():
+		if int(opid) == int(p["id"]):
+			continue
+		var oplan: String = str(ctl[opid].get("plan", ""))
+		if oplan != "" and sim.route_claimed_by(oplan) < 0:
+			reserved[oplan] = true
+	var free_pool: Array = []
+	for rid in pool:
+		if not reserved.has(rid):
+			free_pool.append(rid)
+	if not free_pool.is_empty():
+		pool = free_pool
 	c["plan"] = pool[sim.rng.randi() % pool.size()]
 	c["plan_switch_cd"] = sim.time + 6.0
 
-## O armário tem o item necessário no último slot ocupado (é o que a retirada entrega)?
-func _cabinet_top_for(type: String) -> bool:
+## Tipo do item no último slot ocupado do armário (é o que a retirada entrega).
+func _cabinet_top_type() -> String:
 	if sim.cabinet.is_empty():
-		return false
+		return ""
 	var top_i := 0
 	for i in sim.cabinet.size():
 		if int(sim.cabinet[i]["slot"]) > int(sim.cabinet[top_i]["slot"]):
 			top_i = i
-	return str(sim.cabinet[top_i]["type"]) == type
+	return str(sim.cabinet[top_i]["type"])
+
+## O armário tem o item necessário no último slot ocupado?
+func _cabinet_top_for(type: String) -> bool:
+	return _cabinet_top_type() == type
+
+## O armário tem alguma ferramenta de rota no topo (mesmo que não seja a do plano)?
+func _cabinet_top_tool() -> bool:
+	return ["key", "crowbar", "cutter"].has(_cabinet_top_type())
 
 ## Rota já reivindicada por este bot (se houver).
 func _my_route(pid: int) -> String:
@@ -535,18 +561,42 @@ func _pick_hideout(p: Dictionary, guard_pos: Vector3, max_dist: float = -1.0) ->
 	return best
 
 func _pick_evade_point(p: Dictionary, guard_pos: Vector3) -> Vector3:
-	var best: Vector3 = p["pos"]
+	var pos: Vector3 = p["pos"]
+	var away := Vector3(pos.x - guard_pos.x, 0.0, pos.z - guard_pos.z)
+	if away.length() > 0.001:
+		away = away.normalized()
+	var sid: String = sim.nav.nearest_visible_id(pos, sim.blocking, Geom)
+	var blocked: Dictionary = sim.blocked_doors()
+	var gdist := Geom.dxz(pos, guard_pos)
+	var best: Vector3 = pos
 	var best_score := -INF
 	for id in sim.waypoints.keys():
 		var wp: Vector3 = sim.waypoints[id]
 		var gd := Geom.dxz(wp, guard_pos)
-		var bd := Geom.dxz(wp, p["pos"])
-		if bd > 26.0:
+		var bd := Geom.dxz(wp, pos)
+		if bd > 28.0 or bd < 1.5:
 			continue
-		var score := gd - 0.35 * bd
+		var path_len := bd
+		var first: Vector3 = wp
+		if id != sid:
+			# Só corre para onde o caminho existe: rota trancada não dá fuga.
+			var path: Array = sim.nav.find_path(sid, id, blocked)
+			if path.is_empty():
+				continue
+			path_len = sim.nav.path_length(path)
+			var fi := 1 if (path[0] == sid and path.size() > 1) else 0
+			first = sim.waypoints[path[fi]]
+		# Não adianta fugir por um caminho que passa colado no vigia.
+		if Geom.dxz(first, guard_pos) < minf(5.0, gdist + 1.5):
+			continue
+		var dirv := Vector3(first.x - pos.x, 0.0, first.z - pos.z)
+		var align := away.dot(dirv.normalized()) if dirv.length() > 0.001 else 0.0
+		var score := align * 8.0 + minf(gd, 20.0) * 0.45 - 0.08 * path_len
+		if align < -0.1:
+			score -= 10.0
 		# Quebra de linha de visão vale mais que distância: o vigia perde o rastro.
 		if not sim.has_los(Vector3(guard_pos.x, CFG.GUARD_EYE_HEIGHT, guard_pos.z), Vector3(wp.x, 1.1, wp.z)):
-			score += 10.0
+			score += 6.0
 		if score > best_score:
 			best_score = score
 			best = wp
@@ -820,8 +870,8 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				c["state"] = "idle"
 				c["think_timer"] = 0.0
 				return
-			if not _cabinet_top_for(need_c) or t >= float(c["work_until"]) or p["inv"].size() >= CFG.INVENTORY_SIZE:
-				c["cab_cd"] = t + 20.0
+			if (not _cabinet_top_for(need_c) and not (c["state"] == "cabinet" and _cabinet_top_tool())) or t >= float(c["work_until"]) or p["inv"].size() >= CFG.INVENTORY_SIZE:
+				c["cab_cd"] = t + 8.0
 				c["state"] = "idle"
 				c["think_timer"] = 0.0
 				return
@@ -859,10 +909,21 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 			sim.set_look(pid, Geom.yaw_from_dir(Vector3(sdoor["x"] - p["pos"].x, 0.0, sdoor["z"] - p["pos"].z)))
 			return
 		"evade":
+			var gi_e: Array = _guard_info(p, c)
 			var arrived_e: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.7)
 			if arrived_e:
-				c["state"] = "idle"
-				c["think_timer"] = 0.0
+				# Não para enquanto o vigia estiver por perto: emenda outro ponto de fuga.
+				if bool(gi_e[0]):
+					var nxt: Vector3 = _pick_evade_point(p, gi_e[1])
+					if Geom.dxz(nxt, p["pos"]) > 1.0:
+						c["target_pos"] = nxt
+						NavAgent.reset(p)
+					else:
+						c["state"] = "idle"
+						c["think_timer"] = 0.0
+				else:
+					c["state"] = "idle"
+					c["think_timer"] = 0.0
 			_check_stuck(p, c, dt, true)
 			return
 		"hide":

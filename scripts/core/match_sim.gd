@@ -139,7 +139,7 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 	breaker_name = str(brk.get("name", "Quadro de Energia"))
 	breaker_approach = _approach_for(breaker_pos, str(brk.get("waypoint", "")))
 	var cab: Dictionary = map.get("cabinet", {})
-	cabinet_pos = Vector3(float(cab.get("x", detain_pos.x + 1.4)), 0.0, float(cab.get("z", detain_pos.z)))
+	cabinet_pos = Vector3(float(cab.get("x", detain_pos.x - 1.2)), 0.0, float(cab.get("z", detain_pos.z)))
 	cabinet_slots = maxi(1, int(cab.get("slots", 6)))
 	cabinet_approach = _approach_for(cabinet_pos, str(cab.get("waypoint", "")))
 

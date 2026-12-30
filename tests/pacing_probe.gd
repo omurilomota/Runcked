@@ -45,13 +45,14 @@ func _initialize() -> void:
 
 	print("")
 	print("=== RITMO: %d seeds, 4 bots, sem humano, mapa=%s ===" % [seed_count, map_id])
-	print("seed | duracao | motivo      | alarmes | blecautes | capturas | sabotagens | ferramentas | vel_bots")
+	print("seed | duracao | motivo      | escap | alarmes | blecautes | capturas | sabotagens | ferramentas | vel_bots")
 	for r in rows:
-		print("%4d | %6.1fs | %-11s | %7d | %9d | %8d | %10d | %11d | %.2f m/s" % [
-			r["seed"], r["duration"], r["reason"], r["alarms"], r["blackouts"], r["captures"], r["sabotages"],
+		print("%4d | %6.1fs | %-11s | %5d | %7d | %9d | %8d | %10d | %11d | %.2f m/s" % [
+			r["seed"], r["duration"], r["reason"], r["escaped"], r["alarms"], r["blackouts"], r["captures"], r["sabotages"],
 			r["tool_pickups"], r["mean_speed"]])
 
 	var durations: Array = []
+	var total_escaped := 0
 	var total_alarms := 0
 	var total_blackouts := 0
 	var total_captures := 0
@@ -61,6 +62,7 @@ func _initialize() -> void:
 	var timeouts := 0
 	for r in rows:
 		durations.append(float(r["duration"]))
+		total_escaped += int(r["escaped"])
 		total_alarms += int(r["alarms"])
 		total_blackouts += int(r["blackouts"])
 		total_captures += int(r["captures"])
@@ -82,8 +84,8 @@ func _initialize() -> void:
 
 	print("")
 	print("duracao: min=%.1fs  mediana=%.1fs  p90=%.1fs  max=%.1fs  media=%.1fs" % [d_min, d_median, d_p90, d_max, d_mean])
-	print("alarmes/partida: %.2f   blecautes/partida: %.2f   capturas/partida: %.2f   sabotagens/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
-		float(total_alarms) / n, float(total_blackouts) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
+	print("escapados/partida: %.2f   alarmes/partida: %.2f   blecautes/partida: %.2f   capturas/partida: %.2f   sabotagens/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
+		float(total_escaped) / n, float(total_alarms) / n, float(total_blackouts) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
 	print("partidas sem extracao (tempo esgotado): %d" % timeouts)
 
 	var captures_per_match: float = float(total_captures) / n
@@ -161,6 +163,7 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 		"seed": seed_v,
 		"duration": duration,
 		"reason": str(sim.finish_reason),
+		"escaped": sim.count_escaped(),
 		"alarms": alarms,
 		"blackouts": blackouts,
 		"captures": captures,
