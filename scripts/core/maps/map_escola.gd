@@ -131,7 +131,7 @@ static func build() -> Dictionary:
 			{"pos": Vector3(6.2, 0.76, 10.0), "room": "sala2"},         # carteira
 			{"pos": Vector3(17.4, 0.76, 0.0), "room": "sala1"},         # carteira
 			{"pos": Vector3(17.0, 0.9, -12.5), "room": "laboratorio"},  # bancada 1
-			{"pos": Vector3(-3.0, 0.0, -10.5), "room": "refeitorio"},
+			{"pos": Vector3(-3.0, 0.0, -9.4), "room": "refeitorio"},
 			{"pos": Vector3(13.5, 1.2, -14.15), "room": "laboratorio"}, # prateleira norte
 		],
 		"cutter": [
