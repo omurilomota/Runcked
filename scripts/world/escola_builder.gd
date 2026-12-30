@@ -1,5 +1,5 @@
 extends RefCounted
-## Construtor da cena da Escola Noturna (mapa "escola").
+## Construtor da cena da Escola Noturna (mapa "escola") — v0.7.0 "Escola Grande".
 ## Gera a árvore de nós visível (paredes, pisos, forros, portas dinâmicas,
 ## props em MultiMesh e luzes) tanto para o bake (tools/bake_escola.gd salva
 ## res://scenes/escola.tscn) quanto para uso em tempo de execução.
@@ -17,18 +17,25 @@ const CEIL_H := 3.2
 const QUADRA_H := 5.8
 const DOOR_H := 2.2
 const GATE_H := 2.8
+const INNER_T := 0.2
+const OUTER_T := 0.3
 
 # Portas do mapa (idênticas à especificação usada pelos dados do mapa).
 const DOORS := [
-	{"id": "porta_quadra", "x": -4.0, "z": 1.5, "w": 1.4, "h": DOOR_H, "axis": "z", "type": "normal"},
-	{"id": "portao_quadra", "x": -15.0, "z": 6.0, "w": 3.0, "h": GATE_H, "axis": "z", "type": "crowbar"},
-	{"id": "porta_refeitorio", "x": -0.6, "z": -6.0, "w": 2.0, "h": DOOR_H, "axis": "x", "type": "normal"},
-	{"id": "janela_refeitorio", "x": 3.5, "z": -11.0, "w": 3.0, "h": GATE_H, "axis": "x", "type": "cutter"},
-	{"id": "saida_incendio", "x": 15.0, "z": -8.5, "w": 3.0, "h": GATE_H, "axis": "z", "type": "key"},
-	{"id": "porta_sala1", "x": 6.0, "z": -3.2, "w": 1.3, "h": DOOR_H, "axis": "z", "type": "normal"},
-	{"id": "porta_sala2", "x": 6.0, "z": 2.3, "w": 1.3, "h": DOOR_H, "axis": "z", "type": "normal"},
-	{"id": "porta_coord", "x": 5.0, "z": 5.0, "w": 1.3, "h": DOOR_H, "axis": "x", "type": "normal"},
-	{"id": "portao_portaria", "x": 0.0, "z": 11.0, "w": 3.0, "h": GATE_H, "axis": "x", "type": "key"},
+	{"id": "porta_quadra", "x": -11.0, "z": -6.0, "w": 1.4, "h": DOOR_H, "axis": "z", "type": "normal"},
+	{"id": "portao_quadra", "x": -23.0, "z": -5.0, "w": 3.0, "h": GATE_H, "axis": "z", "type": "crowbar"},
+	{"id": "porta_refeitorio", "x": -6.0, "z": -8.0, "w": 2.0, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_biblioteca", "x": 6.5, "z": -8.0, "w": 1.4, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_laboratorio", "x": 17.5, "z": -8.0, "w": 1.4, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_banheiro_m", "x": -2.0, "z": -4.0, "w": 1.2, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_banheiro_f", "x": 2.0, "z": -4.0, "w": 1.2, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_vestiario", "x": 6.5, "z": -4.0, "w": 1.3, "h": DOOR_H, "axis": "x", "type": "normal"},
+	{"id": "porta_sala1", "x": 13.0, "z": 0.0, "w": 1.3, "h": DOOR_H, "axis": "z", "type": "normal"},
+	{"id": "porta_sala2", "x": 9.0, "z": 9.5, "w": 1.3, "h": DOOR_H, "axis": "z", "type": "normal"},
+	{"id": "porta_coord", "x": 13.0, "z": 9.5, "w": 1.3, "h": DOOR_H, "axis": "z", "type": "normal"},
+	{"id": "janela_refeitorio", "x": -5.0, "z": -15.0, "w": 3.0, "h": GATE_H, "axis": "x", "type": "cutter"},
+	{"id": "saida_incendio", "x": 23.0, "z": -6.0, "w": 3.0, "h": GATE_H, "axis": "z", "type": "key"},
+	{"id": "portao_portaria", "x": -7.5, "z": 15.0, "w": 3.0, "h": GATE_H, "axis": "x", "type": "key"},
 ]
 
 const ROUTE_KINDS := {
@@ -50,6 +57,7 @@ const COL_METAL := Color(0.22, 0.24, 0.27)
 const COL_DOOR_BLUE := Color(0.32, 0.40, 0.48)
 const COL_GREEN_SEAT := Color(0.27, 0.35, 0.33)
 const COL_CHALK := Color(0.78, 0.80, 0.74, 0.85)
+const BOOK_COLS := [Color(0.42, 0.30, 0.24), Color(0.26, 0.36, 0.40), Color(0.46, 0.42, 0.30), Color(0.34, 0.30, 0.38)]
 
 const TINT_KEYS := ["flat", "satin"]
 const SHADOW_KEYS := ["wall", "wall_quadra", "ceiling", "roof"]
@@ -119,8 +127,14 @@ func _build() -> Node3D:
 	_build_doors()
 	_build_corridor()
 	_build_refeitorio()
-	_build_sala(1)
-	_build_sala(2)
+	_build_biblioteca()
+	_build_laboratorio()
+	_build_patio()
+	_build_banheiros()
+	_build_vestiario()
+	_build_corredor_sul()
+	_build_sala1()
+	_build_sala2()
 	_build_coordenacao()
 	_build_portaria()
 	_build_quadra()
@@ -226,19 +240,27 @@ func _init_materials() -> void:
 	_mats["ceiling"] = _std(Color(0.60, 0.60, 0.56), 0.95)
 	_mats["roof"] = _std(Color(0.13, 0.14, 0.16), 0.92)
 
-	_mats["floor_quadra"] = _floor_mat(Color(0.25, 0.31, 0.29), Color(0.27, 0.32, 0.30), 4.0, 0.0, 0.12, 0.55, 0.22, 0.50, -15.0, -4.0, -11.0, 11.0)
-	_mats["floor_refeitorio"] = _floor_mat(Color(0.37, 0.37, 0.35), Color(0.42, 0.41, 0.38), 1.6, 0.0, 0.35, 0.45, 0.34, 0.36, -4.0, 15.0, -11.0, -6.0)
-	_mats["floor_corredor"] = _floor_mat(Color(0.30, 0.35, 0.32), Color(0.48, 0.48, 0.42), 0.45, 1.0, 0.55, 0.45, 0.08, 0.42, -4.0, 6.0, -6.0, 5.0)
-	_mats["floor_sala1"] = _floor_mat(Color(0.40, 0.40, 0.35), Color(0.57, 0.54, 0.46), 0.45, 1.0, 0.55, 0.38, 0.08, 0.44, 6.0, 15.0, -6.0, -0.4)
-	_mats["floor_sala2"] = _floor_mat(Color(0.40, 0.40, 0.35), Color(0.57, 0.54, 0.46), 0.45, 1.0, 0.55, 0.38, 0.08, 0.44, 6.0, 15.0, -0.4, 5.0)
-	_mats["floor_coord"] = _floor_mat(Color(0.37, 0.37, 0.33), Color(0.52, 0.50, 0.43), 0.45, 1.0, 0.55, 0.35, 0.08, 0.44, 4.0, 15.0, 5.0, 11.0)
-	_mats["floor_portaria"] = _floor_mat(Color(0.34, 0.35, 0.34), Color(0.40, 0.41, 0.39), 1.2, 0.0, 0.35, 0.55, 0.30, 0.40, -4.0, 4.0, 5.0, 11.0)
+	_mats["floor_quadra"] = _floor_mat(Color(0.25, 0.31, 0.29), Color(0.27, 0.32, 0.30), 4.0, 0.0, 0.12, 0.55, 0.22, 0.50, -23.0, -11.0, -15.0, 15.0)
+	_mats["floor_refeitorio"] = _floor_mat(Color(0.37, 0.37, 0.35), Color(0.42, 0.41, 0.38), 1.6, 0.0, 0.35, 0.45, 0.34, 0.36, -11.0, 1.0, -15.0, -8.0)
+	_mats["floor_biblioteca"] = _floor_mat(Color(0.36, 0.31, 0.25), Color(0.44, 0.37, 0.29), 1.2, 0.0, 0.35, 0.42, 0.26, 0.34, 1.0, 12.0, -15.0, -8.0)
+	_mats["floor_laboratorio"] = _floor_mat(Color(0.32, 0.36, 0.37), Color(0.42, 0.46, 0.46), 0.9, 1.0, 0.50, 0.40, 0.10, 0.46, 12.0, 23.0, -15.0, -8.0)
+	_mats["floor_corredor"] = _floor_mat(Color(0.30, 0.35, 0.32), Color(0.48, 0.48, 0.42), 0.45, 1.0, 0.55, 0.45, 0.08, 0.42, -11.0, 23.0, -8.0, -4.0)
+	_mats["floor_patio"] = _floor_mat(Color(0.33, 0.34, 0.32), Color(0.40, 0.40, 0.37), 0.8, 0.0, 0.40, 0.50, 0.20, 0.38, -11.0, -4.0, -4.0, 4.0)
+	_mats["floor_banheiro_m"] = _floor_mat(Color(0.34, 0.38, 0.40), Color(0.42, 0.46, 0.48), 0.40, 1.0, 0.60, 0.45, 0.06, 0.50, -4.0, 0.0, -4.0, 4.0)
+	_mats["floor_banheiro_f"] = _floor_mat(Color(0.38, 0.36, 0.40), Color(0.46, 0.44, 0.48), 0.40, 1.0, 0.60, 0.45, 0.06, 0.50, 0.0, 4.0, -4.0, 4.0)
+	_mats["floor_vestiario"] = _floor_mat(Color(0.33, 0.35, 0.34), Color(0.40, 0.42, 0.40), 0.60, 0.0, 0.45, 0.50, 0.12, 0.42, 4.0, 9.0, -4.0, 4.0)
+	_mats["floor_corredor_sul"] = _floor_mat(Color(0.30, 0.35, 0.32), Color(0.48, 0.48, 0.42), 0.45, 1.0, 0.55, 0.45, 0.08, 0.42, 9.0, 13.0, -4.0, 15.0)
+	_mats["floor_sala1"] = _floor_mat(Color(0.40, 0.40, 0.35), Color(0.57, 0.54, 0.46), 0.45, 1.0, 0.55, 0.38, 0.08, 0.44, 13.0, 23.0, -4.0, 4.0)
+	_mats["floor_sala2"] = _floor_mat(Color(0.40, 0.40, 0.35), Color(0.57, 0.54, 0.46), 0.45, 1.0, 0.55, 0.38, 0.08, 0.44, -4.0, 9.0, 4.0, 15.0)
+	_mats["floor_coord"] = _floor_mat(Color(0.37, 0.37, 0.33), Color(0.52, 0.50, 0.43), 0.45, 1.0, 0.55, 0.35, 0.08, 0.44, 13.0, 23.0, 4.0, 15.0)
+	_mats["floor_portaria"] = _floor_mat(Color(0.34, 0.35, 0.34), Color(0.40, 0.41, 0.39), 1.2, 0.0, 0.35, 0.55, 0.30, 0.40, -11.0, -4.0, 4.0, 15.0)
 
 	_mats["flat"] = _tint_mat(0.86)
 	_mats["satin"] = _tint_mat(0.46, 0.35)
 	_mats["emit"] = _std(Color(0.88, 0.93, 1.0), 0.4, 0.0, Color(0.86, 0.92, 1.0), 1.9)
 	_mats["emit_green"] = _std(Color(0.38, 0.90, 0.55), 0.45, 0.0, Color(0.28, 0.86, 0.48), 1.15)
 	_mats["emit_red"] = _std(Color(0.92, 0.30, 0.24), 0.45, 0.0, Color(0.90, 0.20, 0.14), 1.25)
+	_mats["emit_amber"] = _std(Color(0.95, 0.72, 0.24), 0.45, 0.0, Color(0.95, 0.66, 0.18), 1.15)
 	_mats["glass_night"] = _std(Color(0.10, 0.14, 0.22), 0.25, 0.2, Color(0.24, 0.32, 0.50), 0.55)
 
 	_mats["door_leaf"] = _std(COL_DOOR_BLUE, 0.56, 0.18, Color(0.30, 0.38, 0.46), 0.03)
@@ -293,6 +315,41 @@ func _wall(mat_key: String, x0: float, x1: float, z0: float, z1: float, y0: floa
 
 func _ceil(x0: float, x1: float, z0: float, z1: float, y: float = CEIL_H, thick: float = 0.1, mat_key: String = "ceiling") -> void:
 	_box(mat_key, Vector3((x0 + x1) * 0.5, y + thick * 0.5, (z0 + z1) * 0.5), Vector3(x1 - x0, thick, z1 - z0))
+
+## Parede visual ao longo de x (mesma assinatura de map_build.wall_x).
+## Vão: [g0, g1] usa gap_top; [g0, g1, topo] sobrescreve (topo >= y1 = sem verga).
+func _vwall_x(z: float, x0: float, x1: float, gaps: Array, y0: float, y1: float, gap_top: float = DOOR_H, mat_key: String = "wall", thick: float = INNER_T) -> void:
+	var cur := x0
+	var sorted := gaps.duplicate()
+	sorted.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	for g in sorted:
+		var g0: float = g[0]
+		var g1: float = g[1]
+		var top: float = gap_top if g.size() < 3 else float(g[2])
+		if g0 > cur + 0.01:
+			_wall(mat_key, cur, minf(g0, x1), z - thick * 0.5, z + thick * 0.5, y0, y1)
+		if top < y1 - 0.01:
+			_wall(mat_key, maxf(g0, x0), minf(g1, x1), z - thick * 0.5, z + thick * 0.5, maxf(top, y0), y1)
+		cur = maxf(cur, g1)
+	if cur < x1 - 0.01:
+		_wall(mat_key, cur, x1, z - thick * 0.5, z + thick * 0.5, y0, y1)
+
+## Parede visual ao longo de z (mesma assinatura de map_build.wall_z).
+func _vwall_z(x: float, z0: float, z1: float, gaps: Array, y0: float, y1: float, gap_top: float = DOOR_H, mat_key: String = "wall", thick: float = INNER_T) -> void:
+	var cur := z0
+	var sorted := gaps.duplicate()
+	sorted.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	for g in sorted:
+		var g0: float = g[0]
+		var g1: float = g[1]
+		var top: float = gap_top if g.size() < 3 else float(g[2])
+		if g0 > cur + 0.01:
+			_wall(mat_key, x - thick * 0.5, x + thick * 0.5, cur, minf(g0, z1), y0, y1)
+		if top < y1 - 0.01:
+			_wall(mat_key, x - thick * 0.5, x + thick * 0.5, maxf(g0, z0), minf(g1, z1), maxf(top, y0), y1)
+		cur = maxf(cur, g1)
+	if cur < z1 - 0.01:
+		_wall(mat_key, x - thick * 0.5, x + thick * 0.5, cur, z1, y0, y1)
 
 func _font() -> Font:
 	if _font_cache == null and ResourceLoader.exists(FONT_BOLD_PATH):
@@ -418,27 +475,40 @@ func _build_lights() -> void:
 	holder.name = "Lights"
 	_root.add_child(holder)
 	var cool := Color(0.86, 0.92, 1.0)
-	# Corredor, refeitório, salas, coordenação e portaria (fluorescentes de teto).
-	_omni(holder, "Luz_Corredor_1", Vector3(1.0, 2.94, -3.0), cool, 1.15, 8.0)
-	_omni(holder, "Luz_Corredor_2", Vector3(1.0, 2.94, 2.2), cool, 1.15, 8.0)
-	_omni(holder, "Luz_Refeitorio_1", Vector3(1.4, 2.94, -8.5), cool, 1.2, 9.0)
-	_omni(holder, "Luz_Refeitorio_2", Vector3(9.6, 2.94, -8.5), cool, 1.2, 9.0)
-	_omni(holder, "Luz_Sala1", Vector3(10.6, 2.94, -3.1), cool, 1.15, 8.5)
-	_omni(holder, "Luz_Sala2", Vector3(10.6, 2.94, 2.3), cool, 1.15, 8.5)
-	_omni(holder, "Luz_Coordenacao", Vector3(9.6, 2.94, 8.0), cool, 1.15, 9.0)
-	_omni(holder, "Luz_Portaria", Vector3(0.0, 2.94, 8.0), cool, 1.1, 8.0)
+	# Corredor principal, refeitório, biblioteca, laboratório e salas.
+	_omni(holder, "Luz_Corredor_1", Vector3(-6.5, 2.94, -6.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Corredor_2", Vector3(0.5, 2.94, -6.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Corredor_3", Vector3(8.5, 2.94, -6.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Corredor_4", Vector3(16.5, 2.94, -6.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Refeitorio_1", Vector3(-8.0, 2.94, -11.5), cool, 1.2, 9.0)
+	_omni(holder, "Luz_Refeitorio_2", Vector3(-2.5, 2.94, -11.5), cool, 1.2, 9.0)
+	_omni(holder, "Luz_Biblioteca", Vector3(6.2, 2.94, -11.5), cool, 1.2, 10.0)
+	_omni(holder, "Luz_Laboratorio", Vector3(17.5, 2.94, -11.5), cool, 1.2, 10.0)
+	_omni(holder, "Luz_Patio", Vector3(-7.5, 2.94, 0.0), cool, 1.1, 8.0)
+	_omni(holder, "Luz_BanheiroM", Vector3(-2.0, 2.94, 0.0), cool, 1.0, 7.0)
+	_omni(holder, "Luz_BanheiroF", Vector3(2.0, 2.94, 0.0), cool, 1.0, 7.0)
+	_omni(holder, "Luz_Vestiario", Vector3(6.5, 2.94, 0.0), cool, 1.05, 7.5)
+	_omni(holder, "Luz_CorredorSul_1", Vector3(11.0, 2.94, 1.0), cool, 1.1, 8.0)
+	_omni(holder, "Luz_CorredorSul_2", Vector3(11.0, 2.94, 10.0), cool, 1.1, 8.0)
+	_omni(holder, "Luz_Sala1", Vector3(18.0, 2.94, 0.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Sala2_1", Vector3(2.5, 2.94, 7.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Sala2_2", Vector3(2.5, 2.94, 12.0), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Coordenacao_1", Vector3(16.5, 2.94, 7.5), cool, 1.15, 9.0)
+	_omni(holder, "Luz_Coordenacao_2", Vector3(18.5, 2.94, 12.0), cool, 1.0, 8.5)
+	_omni(holder, "Luz_Portaria_1", Vector3(-7.5, 2.94, 6.5), cool, 1.1, 8.0)
+	_omni(holder, "Luz_Portaria_2", Vector3(-7.5, 2.94, 11.5), cool, 1.1, 8.0)
 	# Quadra: refletores altos pendurados nas treliças.
-	_omni(holder, "Luz_Quadra_1", Vector3(-9.6, 4.85, -4.8), cool, 1.55, 14.0, 0.95)
-	_omni(holder, "Luz_Quadra_2", Vector3(-9.6, 4.85, 0.0), cool, 1.25, 13.0, 0.95)
-	_omni(holder, "Luz_Quadra_3", Vector3(-9.6, 4.85, 4.8), cool, 1.55, 14.0, 0.95)
+	_omni(holder, "Luz_Quadra_1", Vector3(-17.0, 4.85, -9.0), cool, 1.55, 15.0, 0.95)
+	_omni(holder, "Luz_Quadra_2", Vector3(-17.0, 4.85, 0.0), cool, 1.3, 14.0, 0.95)
+	_omni(holder, "Luz_Quadra_3", Vector3(-17.0, 4.85, 9.0), cool, 1.55, 15.0, 0.95)
 	# Luzes fracas de emergência nas saídas.
-	_omni(holder, "Emergencia_Portaria", Vector3(0.0, 2.55, 10.5), Color(0.45, 0.92, 0.62), 0.42, 4.2)
-	_omni(holder, "Emergencia_Quadra", Vector3(-14.4, 2.55, 6.0), Color(0.45, 0.92, 0.62), 0.38, 4.0)
-	_omni(holder, "Emergencia_Janela", Vector3(3.5, 2.55, -10.4), Color(0.45, 0.92, 0.62), 0.34, 3.6)
-	_omni(holder, "Emergencia_SaidaIncendio", Vector3(14.4, 2.6, -8.5), Color(1.0, 0.36, 0.30), 0.3, 3.6)
+	_omni(holder, "Emergencia_Portaria", Vector3(-7.5, 2.55, 14.4), Color(0.45, 0.92, 0.62), 0.42, 4.2)
+	_omni(holder, "Emergencia_Quadra", Vector3(-22.4, 2.55, -5.0), Color(0.45, 0.92, 0.62), 0.38, 4.0)
+	_omni(holder, "Emergencia_Janela", Vector3(-5.0, 2.55, -14.4), Color(0.45, 0.92, 0.62), 0.34, 3.6)
+	_omni(holder, "Emergencia_SaidaIncendio", Vector3(22.4, 2.6, -6.0), Color(1.0, 0.36, 0.30), 0.3, 3.6)
 	# Luar fraco entrando pelas janelas altas das salas.
-	_omni(holder, "Luar_Sala1", Vector3(14.3, 2.55, -3.4), Color(0.55, 0.66, 0.92), 0.42, 5.6)
-	_omni(holder, "Luar_Sala2", Vector3(14.3, 2.55, 2.4), Color(0.55, 0.66, 0.92), 0.42, 5.6)
+	_omni(holder, "Luar_Sala1", Vector3(22.3, 2.55, 0.0), Color(0.55, 0.66, 0.92), 0.42, 5.6)
+	_omni(holder, "Luar_Sala2", Vector3(2.5, 2.55, 14.3), Color(0.55, 0.66, 0.92), 0.42, 5.6)
 
 
 # ---------------------------------------------------------------------------
@@ -446,91 +516,120 @@ func _build_lights() -> void:
 # ---------------------------------------------------------------------------
 
 func _build_architecture() -> void:
-	# ---------------- Quadra coberta ----------------
+	# ---------------- Quadra coberta (x -23..-11) ----------------
 	_zone = "quadra"
-	_box("floor_quadra", Vector3(-9.5, -0.04, 0.0), Vector3(11.0, 0.08, 22.0))
-	_ceil(-15.0, -4.0, -11.0, 11.0, QUADRA_H, 0.2, "roof")
-	_wall("wall_quadra", -15.3, -15.0, -11.15, 4.5, 0.0, QUADRA_H)
-	_wall("wall_quadra", -15.3, -15.0, 7.5, 11.15, 0.0, QUADRA_H)
-	_wall("wall_quadra", -15.3, -15.0, 4.5, 7.5, GATE_H, QUADRA_H)
-	_wall("wall_quadra", -15.15, -4.1, -11.3, -11.0, 0.0, QUADRA_H)
-	_wall("wall_quadra", -15.15, -4.1, 11.0, 11.3, 0.0, QUADRA_H)
-	_wall("wall", -4.1, -3.9, -11.0, 0.8, 0.0, QUADRA_H)
-	_wall("wall", -4.1, -3.9, 0.8, 2.2, DOOR_H, QUADRA_H)
-	_wall("wall", -4.1, -3.9, 2.2, 11.0, 0.0, QUADRA_H)
+	_box("floor_quadra", Vector3(-17.0, -0.04, 0.0), Vector3(12.0, 0.08, 30.0))
+	_ceil(-23.0, -11.0, -15.0, 15.0, QUADRA_H, 0.2, "roof")
+	_vwall_z(-23.0, -15.15, 15.15, [[-6.5, -3.5]], 0.0, QUADRA_H, GATE_H, "wall_quadra", OUTER_T)
+	_vwall_x(-15.0, -23.15, -11.0, [], 0.0, QUADRA_H, GATE_H, "wall_quadra", OUTER_T)
+	_vwall_x(15.0, -23.15, -11.0, [], 0.0, QUADRA_H, GATE_H, "wall_quadra", OUTER_T)
+	_vwall_z(-11.0, -15.0, 15.0, [[-6.7, -5.3]], 0.0, QUADRA_H, DOOR_H, "wall", INNER_T)
 
-	# ---------------- Refeitório ----------------
+	# ---------------- Refeitório (x -11..1, z -15..-8) ----------------
 	_zone = "refeitorio"
-	_box("floor_refeitorio", Vector3(5.5, -0.04, -8.5), Vector3(19.0, 0.08, 5.0))
-	_ceil(-4.0, 15.0, -11.0, -6.0)
-	_wall("wall", -4.1, 2.0, -11.3, -11.0, 0.0, QUADRA_H)
-	_wall("wall", 2.0, 5.0, -11.3, -11.0, GATE_H, QUADRA_H)
-	_wall("wall", 5.0, 15.15, -11.3, -11.0, 0.0, QUADRA_H)
-	_wall("wall", -3.9, -1.6, -6.1, -5.9, 0.0, CEIL_H)
-	_wall("wall", -1.6, 0.4, -6.1, -5.9, DOOR_H, CEIL_H)
-	_wall("wall", 0.4, 15.0, -6.1, -5.9, 0.0, CEIL_H)
-	_wall("wall", 15.0, 15.3, -11.15, -10.0, 0.0, QUADRA_H)
-	_wall("wall", 15.0, 15.3, -10.0, -7.0, GATE_H, QUADRA_H)
-	_wall("wall", 15.0, 15.3, -7.0, -6.0, 0.0, QUADRA_H)
+	_box("floor_refeitorio", Vector3(-5.0, -0.04, -11.5), Vector3(12.0, 0.08, 7.0))
+	_ceil(-11.0, 1.0, -15.0, -8.0)
+	# Parede externa norte do prédio (janela do refeitório é a rota C).
+	_vwall_x(-15.0, -11.0, 23.0, [[-6.5, -3.5]], 0.0, QUADRA_H, GATE_H, "wall", OUTER_T)
+	_vwall_z(1.0, -15.0, -8.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
 
-	# ---------------- Corredor principal ----------------
+	# ---------------- Biblioteca (x 1..12, z -15..-8) ----------------
+	_zone = "biblioteca"
+	_box("floor_biblioteca", Vector3(6.5, -0.04, -11.5), Vector3(11.0, 0.08, 7.0))
+	_ceil(1.0, 12.0, -15.0, -8.0)
+	_vwall_z(12.0, -15.0, -8.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Laboratório (x 12..23, z -15..-8) ----------------
+	_zone = "laboratorio"
+	_box("floor_laboratorio", Vector3(17.5, -0.04, -11.5), Vector3(11.0, 0.08, 7.0))
+	_ceil(12.0, 23.0, -15.0, -8.0)
+	# Parede externa leste do prédio (saída de incêndio é a rota D, no corredor).
+	_vwall_z(23.0, -15.0, 15.0, [[-7.5, -4.5]], 0.0, QUADRA_H, GATE_H, "wall", OUTER_T)
+
+	# ---------------- Corredor principal (x -11..23, z -8..-4) ----------------
 	_zone = "corredor"
-	_box("floor_corredor", Vector3(1.0, -0.04, -0.5), Vector3(10.0, 0.08, 11.0))
-	_ceil(-4.0, 6.0, -6.0, 5.0)
-	_wall("wall", -3.9, -1.2, 4.9, 5.1, 0.0, CEIL_H)
-	_wall("wall", -1.2, 1.2, 4.9, 5.1, 2.6, CEIL_H)
-	_wall("wall", 1.2, 4.35, 4.9, 5.1, 0.0, CEIL_H)
-	_wall("wall", 5.9, 6.1, -5.9, -3.85, 0.0, CEIL_H)
-	_wall("wall", 5.9, 6.1, -3.85, -2.55, DOOR_H, CEIL_H)
-	_wall("wall", 5.9, 6.1, -2.55, -0.4, 0.0, CEIL_H)
+	_box("floor_corredor", Vector3(6.0, -0.04, -6.0), Vector3(34.0, 0.08, 4.0))
+	_ceil(-11.0, 23.0, -8.0, -4.0)
+	# Parede norte do corredor: portas do refeitório, biblioteca e laboratório.
+	_vwall_x(-8.0, -11.0, 23.0, [[-7.0, -5.0], [5.8, 7.2], [16.8, 18.2]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
 
-	# ---------------- Sala 1 ----------------
+	# ---------------- Pátio coberto (x -11..-4, z -4..4) ----------------
+	_zone = "patio"
+	_box("floor_patio", Vector3(-7.5, -0.04, 0.0), Vector3(7.0, 0.08, 8.0))
+	_ceil(-11.0, -4.0, -4.0, 4.0)
+	# Parede sul do corredor no trecho do pátio (arco de 2,6 m de altura).
+	_vwall_x(-4.0, -11.0, -4.0, [[-9.5, -6.5, 2.6]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_z(-4.0, -4.0, 4.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	# Arco do pátio para a portaria (parede z=4, x -11..-4).
+	_vwall_x(4.0, -11.0, -4.0, [[-9.5, -6.5, 2.6]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Banheiro masculino (x -4..0, z -4..4) ----------------
+	_zone = "banheiro_m"
+	_box("floor_banheiro_m", Vector3(-2.0, -0.04, 0.0), Vector3(4.0, 0.08, 8.0))
+	_ceil(-4.0, 0.0, -4.0, 4.0)
+	_vwall_x(-4.0, -4.0, 0.0, [[-2.6, -1.4]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_z(0.0, -4.0, 4.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Banheiro feminino (x 0..4, z -4..4) ----------------
+	_zone = "banheiro_f"
+	_box("floor_banheiro_f", Vector3(2.0, -0.04, 0.0), Vector3(4.0, 0.08, 8.0))
+	_ceil(0.0, 4.0, -4.0, 4.0)
+	_vwall_x(-4.0, 0.0, 4.0, [[1.4, 2.6]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_z(4.0, -4.0, 4.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Vestiário (x 4..9, z -4..4) ----------------
+	_zone = "vestiario"
+	_box("floor_vestiario", Vector3(6.5, -0.04, 0.0), Vector3(5.0, 0.08, 8.0))
+	_ceil(4.0, 9.0, -4.0, 4.0)
+	_vwall_x(-4.0, 4.0, 9.0, [[5.85, 7.15]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_z(9.0, -4.0, 15.0, [[8.85, 10.15]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Corredor sul (x 9..13, z -4..15) ----------------
+	_zone = "corredor_sul"
+	_box("floor_corredor_sul", Vector3(11.0, -0.04, 5.5), Vector3(4.0, 0.08, 19.0))
+	_ceil(9.0, 13.0, -4.0, 15.0)
+	# Parede sul do corredor principal no trecho aberto para o corredor sul e na sala 1.
+	_vwall_x(-4.0, 9.0, 23.0, [[9.2, 12.8, 99.0]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	# Parede z=4 do trecho do corredor sul (vão aberto) e da sala 1 (sem porta).
+	_vwall_x(4.0, 9.0, 23.0, [[9.0, 13.0, 99.0]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_x(4.0, -4.0, 9.0, [], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+	_vwall_z(13.0, -4.0, 15.0, [[-0.65, 0.65], [8.85, 10.15]], 0.0, CEIL_H, DOOR_H, "wall", INNER_T)
+
+	# ---------------- Sala 1 (x 13..23, z -4..4) ----------------
 	_zone = "sala1"
-	_box("floor_sala1", Vector3(10.5, -0.04, -3.2), Vector3(9.0, 0.08, 5.6))
-	_ceil(6.0, 15.0, -6.0, -0.4)
-	_wall("wall", 5.9, 6.1, -0.4, 1.65, 0.0, CEIL_H)
-	_wall("wall", 6.1, 15.0, -0.5, -0.3, 0.0, CEIL_H)
-	_wall("wall", 15.0, 15.3, -6.0, -0.4, 0.0, QUADRA_H)
+	_box("floor_sala1", Vector3(18.0, -0.04, 0.0), Vector3(10.0, 0.08, 8.0))
+	_ceil(13.0, 23.0, -4.0, 4.0)
 
-	# ---------------- Sala 2 ----------------
+	# ---------------- Coordenação (x 13..23, z 4..15) ----------------
+	_zone = "coord"
+	_box("floor_coord", Vector3(18.0, -0.04, 9.5), Vector3(10.0, 0.08, 11.0))
+	_ceil(13.0, 23.0, 4.0, 15.0)
+	# Parede externa sul do prédio (portão da portaria é a rota A).
+	_vwall_x(15.0, -11.0, 23.0, [[-9.0, -6.0]], 0.0, QUADRA_H, GATE_H, "wall", OUTER_T)
+
+	# ---------------- Sala 2 (x -4..9, z 4..15) ----------------
 	_zone = "sala2"
-	_box("floor_sala2", Vector3(10.5, -0.04, 2.3), Vector3(9.0, 0.08, 5.4))
-	_ceil(6.0, 15.0, -0.4, 5.0)
-	_wall("wall", 5.9, 6.1, 1.65, 2.95, DOOR_H, CEIL_H)
-	_wall("wall", 5.9, 6.1, 2.95, 4.9, 0.0, CEIL_H)
-	_wall("wall", 15.0, 15.3, -0.4, 5.0, 0.0, QUADRA_H)
+	_box("floor_sala2", Vector3(2.5, -0.04, 9.5), Vector3(13.0, 0.08, 11.0))
+	_ceil(-4.0, 9.0, 4.0, 15.0)
 
-	# ---------------- Coordenação ----------------
-	_zone = "coordenacao"
-	_box("floor_coord", Vector3(9.5, -0.04, 8.0), Vector3(11.0, 0.08, 6.0))
-	_ceil(4.0, 15.0, 5.0, 11.0)
-	_wall("wall", 4.35, 5.65, 4.9, 5.1, DOOR_H, CEIL_H)
-	_wall("wall", 5.65, 15.0, 4.9, 5.1, 0.0, CEIL_H)
-	_wall("wall", 15.0, 15.3, 5.0, 11.15, 0.0, QUADRA_H)
-	_wall("wall", 4.0, 15.15, 11.0, 11.3, 0.0, QUADRA_H)
-
-	# ---------------- Portaria ----------------
+	# ---------------- Portaria (x -11..-4, z 4..15) ----------------
 	_zone = "portaria"
-	_box("floor_portaria", Vector3(0.0, -0.04, 8.0), Vector3(8.0, 0.08, 6.0))
-	_ceil(-4.0, 4.0, 5.0, 11.0)
-	_wall("wall", 3.9, 4.1, 5.1, 11.0, 0.0, CEIL_H)
-	_wall("wall", -4.1, -1.5, 11.0, 11.3, 0.0, QUADRA_H)
-	_wall("wall", -1.5, 1.5, 11.0, 11.3, GATE_H, QUADRA_H)
-	_wall("wall", 1.5, 4.0, 11.0, 11.3, 0.0, QUADRA_H)
+	_box("floor_portaria", Vector3(-7.5, -0.04, 9.5), Vector3(7.0, 0.08, 11.0))
+	_ceil(-11.0, -4.0, 4.0, 15.0)
 
 	_build_ceiling_grid()
 
 
 func _build_ceiling_grid() -> void:
-	# Grade do forro suspenso (perfis T a cada 1,2 m) em toda a área de forro baixo.
+	# Grade do forro suspenso (perfis T a cada 1,2 m) no prédio (x -11..23, z -15..15).
 	_zone = "forro"
-	var x := -4.0 + 1.2
-	while x < 15.0:
-		_tbox(Color(0.40, 0.41, 0.41), Vector3(x, 3.185, 0.0), Vector3(0.035, 0.03, 22.0), 0.0, "flat")
+	var x := -11.0 + 1.2
+	while x < 23.0:
+		_tbox(Color(0.40, 0.41, 0.41), Vector3(x, 3.185, 0.0), Vector3(0.035, 0.03, 30.0), 0.0, "flat")
 		x += 1.2
-	var z := -11.0 + 1.2
-	while z < 11.0:
-		_tbox(Color(0.40, 0.41, 0.41), Vector3(5.5, 3.185, z), Vector3(19.0, 0.03, 0.035), 0.0, "flat")
+	var z := -15.0 + 1.2
+	while z < 15.0:
+		_tbox(Color(0.40, 0.41, 0.41), Vector3(6.0, 3.185, z), Vector3(34.0, 0.03, 0.035), 0.0, "flat")
 		z += 1.2
 
 
@@ -552,6 +651,7 @@ func _high_bay(x: float, z: float, y: float = 5.0) -> void:
 # ---------------------------------------------------------------------------
 
 func _build_doors() -> void:
+	_zone = "portas"
 	var doors_node := Node3D.new()
 	doors_node.name = "Doors"
 	_root.add_child(doors_node)
@@ -771,11 +871,9 @@ func _teacher_desk(center: Vector3, yaw: float) -> void:
 	_tint_local(fr, Color(0.30, 0.26, 0.20), Vector3(0, 0.72, 0), Vector3(1.4, 0.07, 0.56), "flat")
 	for sx in [-1.0, 1.0]:
 		_tint_local(fr, COL_METAL, Vector3(sx * 0.66, 0.38, 0), Vector3(0.06, 0.76, 0.52), "satin")
-	# Pilha de livros e estojo.
 	_tint_local(fr, Color(0.42, 0.30, 0.24), Vector3(-0.38, 0.80, 0.05), Vector3(0.26, 0.035, 0.19), "flat")
 	_tint_local(fr, Color(0.28, 0.36, 0.44), Vector3(-0.36, 0.835, 0.03), Vector3(0.24, 0.03, 0.18), "flat")
 	_tint_local(fr, Color(0.18, 0.20, 0.22), Vector3(0.34, 0.79, -0.08), Vector3(0.22, 0.02, 0.09), "flat")
-	# Cadeira do professor.
 	var cf := fr * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.55))
 	_tint_local(cf, COL_GREEN_SEAT, Vector3(0, 0.46, 0), Vector3(0.44, 0.035, 0.42), "flat")
 	_tint_local(cf, COL_GREEN_SEAT, Vector3(0, 0.72, -0.2), Vector3(0.44, 0.36, 0.035), "flat")
@@ -810,6 +908,7 @@ func _blackboard(center: Vector3, yaw: float, width: float, text: String) -> voi
 	_root.add_child(lbl)
 
 func _locker_bank(center: Vector3, yaw: float) -> void:
+	# Armário com frestas de ventilação (vãos escuros entre as ripas).
 	var fr := Transform3D(Basis(Vector3.UP, yaw), center)
 	var body := Color(0.30, 0.38, 0.44)
 	_tint_local(fr, Color(0.18, 0.22, 0.26), Vector3(0, 0.94, -0.02), Vector3(1.1, 1.88, 0.42), "satin")
@@ -819,15 +918,67 @@ func _locker_bank(center: Vector3, yaw: float) -> void:
 	for i in n:
 		var x := -0.54 + w * (i + 0.5)
 		_tint_local(fr, body, Vector3(x, 0.95, 0.005), Vector3(w - 0.025, 1.78, 0.47), "satin")
-		for vy in [0.32, 0.8, 1.3, 1.62]:
-			for k in 2:
-				_tint_local(fr, Color(0.08, 0.10, 0.12), Vector3(x, vy + k * 0.05, 0.243), Vector3(w - 0.17, 0.018, 0.012), "flat")
-			_tint_local(fr, Color(0.15, 0.17, 0.19), Vector3(x + w * 0.3, vy + 0.02, 0.245), Vector3(0.022, 0.12, 0.02), "satin")
+		for vy in [0.34, 1.58]:
+			# Fresta: reentrância escura com ripas inclinadas por cima.
+			_tint_local(fr, Color(0.035, 0.045, 0.055), Vector3(x, vy + 0.075, 0.243), Vector3(w - 0.17, 0.2, 0.014), "flat")
+			for k in 4:
+				_tint_local(fr, body.lightened(0.08), Vector3(x, vy + k * 0.045 + 0.02, 0.252), Vector3(w - 0.17, 0.024, 0.014), "satin")
+		_tint_local(fr, Color(0.15, 0.17, 0.19), Vector3(x + w * 0.3, 1.12, 0.25), Vector3(0.022, 0.12, 0.02), "satin")
 
-func _high_window_east(zc: float, yc: float = 2.35, width: float = 1.9, height: float = 0.8, blinds: bool = true) -> void:
-	# Janela alta na parede leste (x=15) com vidro noturno, caixilho e persiana.
-	_zone = "sala1" if zc < -0.4 else ("sala2" if zc < 5.0 else "coordenacao")
-	var x := 14.955
+func _shelf_unit(center: Vector3, yaw: float, w: float, d: float, h: float, board_ys: Array, col: Color, books: bool = false) -> void:
+	# Estante/prateleira: costas, laterais, teto, base e prateleiras nas alturas dadas.
+	var fr := Transform3D(Basis(Vector3.UP, yaw), center)
+	_tint_local(fr, col.darkened(0.25), Vector3(0, h * 0.5, -d * 0.5 + 0.02), Vector3(w, h, 0.04), "flat")
+	for sx in [-1.0, 1.0]:
+		_tint_local(fr, col, Vector3(sx * (w * 0.5 - 0.025), h * 0.5, 0), Vector3(0.05, h, d), "flat")
+	_tint_local(fr, col, Vector3(0, h - 0.025, 0), Vector3(w, 0.05, d), "flat")
+	_tint_local(fr, col, Vector3(0, 0.04, 0), Vector3(w, 0.08, d), "flat")
+	for by in board_ys:
+		_tint_local(fr, col.darkened(0.12), Vector3(0, float(by), 0), Vector3(w - 0.06, 0.035, d - 0.02), "flat")
+	if books and board_ys.size() > 0:
+		var n := int((w - 0.16) / 0.15)
+		for bi in n:
+			var bx := -(w - 0.16) * 0.5 + 0.07 + bi * 0.15
+			var bh := 0.20 + 0.06 * float((bi * 7) % 3)
+			var row: float = float(board_ys[(bi * 5) % board_ys.size()])
+			_tint_local(fr, BOOK_COLS[bi % BOOK_COLS.size()], Vector3(bx, row + 0.018 + bh * 0.5, 0.02), Vector3(0.10, bh, d * 0.55), "flat")
+
+func _simple_table(center: Vector3, yaw: float, w: float, d: float, top_y: float, col: Color) -> void:
+	var fr := Transform3D(Basis(Vector3.UP, yaw), center)
+	_tint_local(fr, col, Vector3(0, top_y - 0.025, 0), Vector3(w, 0.05, d), "flat")
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_tint_local(fr, COL_METAL, Vector3(sx * (w * 0.5 - 0.1), (top_y - 0.05) * 0.5, sz * (d * 0.5 - 0.08)), Vector3(0.05, top_y - 0.05, 0.05), "satin")
+
+func _long_table(center: Vector3, w: float = 2.4, d: float = 0.8) -> void:
+	# Mesa longa do refeitório: tampo em y=0,79 m e bancos dos dois lados.
+	var fr := Transform3D(Basis.IDENTITY, center)
+	_tint_local(fr, Color(0.52, 0.49, 0.42), Vector3(0, 0.765, 0), Vector3(w, 0.05, d), "flat")
+	for sx in [-1.0, 1.0]:
+		_tint_local(fr, COL_METAL, Vector3(sx * (w * 0.5 - 0.2), 0.37, 0), Vector3(0.06, 0.74, d - 0.22), "satin")
+	for sz in [-1.0, 1.0]:
+		_tint_local(fr, Color(0.33, 0.40, 0.42), Vector3(0, 0.45, sz * (d * 0.5 + 0.28)), Vector3(w, 0.045, 0.28), "flat")
+		for sx in [-1.0, 1.0]:
+			_tint_local(fr, COL_METAL, Vector3(sx * (w * 0.5 - 0.25), 0.22, sz * (d * 0.5 + 0.28)), Vector3(0.05, 0.44, 0.22), "satin")
+
+func _bench(fr: Transform3D, length: float, col: Color, backrest: bool = true) -> void:
+	_tint_local(fr, col, Vector3(0, 0.43, 0), Vector3(length, 0.05, 0.36), "flat")
+	if backrest:
+		_tint_local(fr, col, Vector3(0, 0.74, -0.19), Vector3(length, 0.42, 0.04), "flat")
+	for sz in [-0.12, 0.12]:
+		_tint_local(fr, COL_METAL, Vector3(-length * 0.5 + 0.15, 0.21, sz), Vector3(0.05, 0.42, 0.05), "satin")
+		_tint_local(fr, COL_METAL, Vector3(length * 0.5 - 0.15, 0.21, sz), Vector3(0.05, 0.42, 0.05), "satin")
+
+func _door_plant(pos: Vector3, scale_f: float = 1.0) -> void:
+	_tint_local(Transform3D(Basis.IDENTITY, pos), Color(0.30, 0.22, 0.17), Vector3(0, 0.22 * scale_f, 0), Vector3(0.36, 0.44, 0.36) * scale_f, "flat")
+	for li in 5:
+		var ang := li * 1.256
+		_tint_local(Transform3D(Basis.IDENTITY, pos), Color(0.16, 0.27, 0.18), Vector3(cos(ang) * 0.16, 0.7, sin(ang) * 0.16) * scale_f, Vector3(0.14, 0.56, 0.14) * scale_f, "flat", Vector3(sin(ang) * 0.4, ang, cos(ang) * 0.4))
+
+func _high_window_east(zone: String, zc: float, yc: float = 2.35, width: float = 1.9, height: float = 0.8, blinds: bool = true) -> void:
+	# Janela alta na parede leste (x=23) com vidro noturno, caixilho e persiana.
+	_zone = zone
+	var x := 22.955
 	_tbox(Color(0.10, 0.14, 0.22), Vector3(x + 0.02, yc, zc), Vector3(0.03, height, width), 0.0, "flat")
 	_box("glass_night", Vector3(x, yc, zc), Vector3(0.035, height - 0.06, width - 0.06))
 	_tbox(Color(0.17, 0.19, 0.21), Vector3(x - 0.01, yc + height * 0.5 + 0.02, zc), Vector3(0.08, 0.06, width + 0.14), 0.0, "satin")
@@ -839,9 +990,23 @@ func _high_window_east(zc: float, yc: float = 2.35, width: float = 1.9, height: 
 		for i in 6:
 			_tbox(Color(0.53, 0.54, 0.52), Vector3(x - 0.055, yc + height * 0.5 - 0.08 - i * 0.062, zc), Vector3(0.02, 0.045, width - 0.12), 0.0, "flat")
 
+func _high_window_south(zone: String, xc: float, yc: float = 2.35, width: float = 1.9, height: float = 0.8) -> void:
+	# Janela alta na parede sul (z=15) com vidro noturno e caixilho.
+	_zone = zone
+	var z := 14.955
+	_tbox(Color(0.10, 0.14, 0.22), Vector3(xc, yc, z + 0.02), Vector3(width, height, 0.03), 0.0, "flat")
+	_box("glass_night", Vector3(xc, yc, z), Vector3(width - 0.06, height - 0.06, 0.035))
+	_tbox(Color(0.17, 0.19, 0.21), Vector3(xc, yc + height * 0.5 + 0.02, z - 0.01), Vector3(width + 0.14, 0.06, 0.08), 0.0, "satin")
+	_tbox(Color(0.17, 0.19, 0.21), Vector3(xc, yc - height * 0.5 - 0.02, z - 0.01), Vector3(width + 0.14, 0.06, 0.10), 0.0, "satin")
+	for sx in [-1.0, 1.0]:
+		_tbox(Color(0.17, 0.19, 0.21), Vector3(xc + sx * (width * 0.5 + 0.02), yc, z - 0.01), Vector3(0.06, height + 0.04, 0.08), 0.0, "satin")
+	_tbox(Color(0.17, 0.19, 0.21), Vector3(xc, yc, z - 0.02), Vector3(0.045, height, 0.05), 0.0, "satin")
+	for i in 6:
+		_tbox(Color(0.53, 0.54, 0.52), Vector3(xc, yc + height * 0.5 - 0.08 - i * 0.062, z - 0.055), Vector3(width - 0.12, 0.045, 0.02), 0.0, "flat")
+
 func _high_window_west(zc: float, yc: float = 4.1, width: float = 2.2, height: float = 1.1) -> void:
 	_zone = "quadra"
-	var x := -14.955
+	var x := -22.955
 	_tbox(Color(0.10, 0.14, 0.22), Vector3(x - 0.02, yc, zc), Vector3(0.03, height, width), 0.0, "flat")
 	_box("glass_night", Vector3(x, yc, zc), Vector3(0.035, height - 0.08, width - 0.08))
 	_tbox(Color(0.15, 0.17, 0.19), Vector3(x + 0.01, yc + height * 0.5 + 0.03, zc), Vector3(0.09, 0.07, width + 0.16), 0.0, "satin")
@@ -860,313 +1025,535 @@ func _high_window_west(zc: float, yc: float = 4.1, width: float = 2.2, height: f
 
 func _build_corridor() -> void:
 	_zone = "corredor"
-	for z in [-4.2, -1.4, 1.4, 3.6]:
-		_fixture(1.0, z, false)
-	_notice_board(Vector3(3.9, 1.65, -5.875), 0.0, 1.9, 1.0)
-	_clock(Vector3(-2.6, 2.35, 4.875), PI)
-	_extinguisher(Vector3(5.84, 1.05, -4.6), -PI * 0.5)
-	_locker_bank(Vector3(-3.62, 0.0, -2.0), PI * 0.5)
-	_locker_bank(Vector3(-3.62, 0.0, 2.5), PI * 0.5)
-	# Balde e placa de piso molhado no canto sudeste do corredor.
-	_tcyl(Color(0.58, 0.48, 0.20), Vector3(5.42, 0.17, 4.52), 0.19, 0.34)
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(5.42, 0.36, 4.52)), Color(0.30, 0.32, 0.34), Vector3(0, 0, 0.03), Vector3(0.3, 0.05, 0.22), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(5.42, 0.36, 4.52)), Color(0.55, 0.47, 0.32), Vector3(0.05, 0.62, -0.04), Vector3(0.028, 1.25, 0.028), "flat", Vector3(0.12, 0, 0.2))
-	var wf := Transform3D(Basis(Vector3.UP, 0.35), Vector3(4.9, 0.0, 4.55))
+	# Corredor principal (x -11..23, z -8..-4): luminárias a cada ~6 m.
+	for x in [-7.5, -1.5, 4.5, 10.5, 16.5]:
+		_fixture(x, -6.0, true)
+	# Quadro de energia na parede norte (z=-8) com conduíte e letreiro.
+	_breaker(12.0, -8.0)
+	_wall_sign("QUADRO DE ENERGIA", Vector3(12.0, 2.34, -7.885), 0.0, 1.15, Color(0.92, 0.84, 0.56), 34, 0.0034, Color(0.10, 0.10, 0.09))
+	# Armários-esconderijo no corredor.
+	_locker_bank(Vector3(8.0, 0.0, -7.67), 0.0)
+	_locker_bank(Vector3(20.5, 0.0, -7.67), 0.0)
+	# Quadro de avisos, relógio, extintor e placas de ambiente no lado do corredor.
+	_notice_board(Vector3(-9.2, 1.65, -7.875), 0.0, 1.8, 1.0)
+	_clock(Vector3(14.6, 2.45, -7.875), 0.0)
+	_extinguisher(Vector3(-10.84, 1.05, -4.6), PI * 0.5)
+	_wall_sign("REFEITÓRIO", Vector3(-3.4, 2.5, -7.875), 0.0, 1.2, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("BIBLIOTECA", Vector3(9.6, 2.5, -7.875), 0.0, 1.2, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("LABORATÓRIO", Vector3(20.2, 2.5, -7.875), 0.0, 1.35, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("QUADRA", Vector3(-10.875, 2.55, -7.1), 90.0, 0.9, Color(0.84, 0.85, 0.82), 40, 0.0036)
+	_wall_sign("PÁTIO", Vector3(-8.0, 2.62, -4.115), 180.0, 0.85, Color(0.84, 0.85, 0.82), 40, 0.0036)
+	_wall_sign("BANHEIRO M", Vector3(-2.0, 2.58, -4.115), 180.0, 1.05, Color(0.84, 0.85, 0.82), 36, 0.0034)
+	_wall_sign("BANHEIRO F", Vector3(2.0, 2.58, -4.115), 180.0, 1.05, Color(0.84, 0.85, 0.82), 36, 0.0034)
+	_wall_sign("VESTIÁRIO", Vector3(6.5, 2.58, -4.115), 180.0, 1.15, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("CORREDOR SUL", Vector3(11.0, 2.66, -4.115), 180.0, 1.45, Color(0.84, 0.85, 0.82), 36, 0.0034)
+	# Saída D (saída de incêndio) — placa vermelha ao lado do portão, na parede leste.
+	_wall_sign("SAÍDA", Vector3(22.825, 2.42, -8.0), -90.0, 0.78, Color(0.96, 0.93, 0.91), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_red")
+	# Balde e placa de piso molhado no lado sul do corredor.
+	_tcyl(Color(0.58, 0.48, 0.20), Vector3(15.2, 0.17, -4.55), 0.19, 0.34)
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(15.2, 0.36, -4.55)), Color(0.30, 0.32, 0.34), Vector3(0, 0, 0.03), Vector3(0.3, 0.05, 0.22), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(15.2, 0.36, -4.55)), Color(0.55, 0.47, 0.32), Vector3(0.05, 0.62, -0.04), Vector3(0.028, 1.25, 0.028), "flat", Vector3(0.12, 0, 0.2))
+	var wf := Transform3D(Basis(Vector3.UP, 0.35), Vector3(14.7, 0.0, -4.58))
 	_tint_local(wf, Color(0.64, 0.54, 0.20), Vector3(0, 0.3, 0.06), Vector3(0.3, 0.58, 0.025), "flat", Vector3(-0.3, 0, 0))
 	_tint_local(wf, Color(0.64, 0.54, 0.20), Vector3(0, 0.3, -0.06), Vector3(0.3, 0.58, 0.025), "flat", Vector3(0.3, 0, 0))
-	# Placas de ambiente.
-	_wall_sign("SALA 1", Vector3(5.875, 2.52, -3.2), -90.0, 0.84, Color(0.84, 0.85, 0.82), 40, 0.0036)
-	_wall_sign("SALA 2", Vector3(5.875, 2.52, 2.3), -90.0, 0.84, Color(0.84, 0.85, 0.82), 40, 0.0036)
-	_wall_sign("COORDENAÇÃO", Vector3(5.0, 2.6, 4.875), 180.0, 1.5, Color(0.84, 0.85, 0.82), 40, 0.0034)
-	_wall_sign("QUADRA", Vector3(-3.875, 2.55, 1.5), 90.0, 1.0, Color(0.84, 0.85, 0.82), 40, 0.0036)
 
+func _breaker(x: float, z: float) -> void:
+	# Quadro de energia na parede do corredor (face sul da parede z=-8, y=1,1..2,0).
+	var fr := Transform3D(Basis.IDENTITY, Vector3(x, 0.0, z + 0.1))
+	_tint_local(fr, Color(0.22, 0.25, 0.28), Vector3(0, 1.55, 0.07), Vector3(0.72, 0.92, 0.14), "satin")
+	_tint_local(fr, Color(0.36, 0.40, 0.44), Vector3(0, 1.55, 0.145), Vector3(0.64, 0.84, 0.02), "satin")
+	# Alavanca geral (ligada), placa de alerta e sinaleiro.
+	_tint_local(fr, Color(0.10, 0.11, 0.12), Vector3(-0.15, 1.74, 0.15), Vector3(0.12, 0.24, 0.03), "flat")
+	_tint_local(fr, Color(0.84, 0.68, 0.20), Vector3(-0.15, 1.80, 0.17), Vector3(0.055, 0.14, 0.05), "satin")
+	_tint_local(fr, Color(0.86, 0.72, 0.26), Vector3(0.12, 1.62, 0.16), Vector3(0.26, 0.30, 0.012), "flat")
+	_tint_local(fr, Color(0.12, 0.12, 0.13), Vector3(0.12, 1.66, 0.166), Vector3(0.06, 0.16, 0.012), "flat")
+	_tint_local(fr, Color(0.12, 0.12, 0.13), Vector3(0.06, 1.58, 0.166), Vector3(0.16, 0.04, 0.012), "flat")
+	_push("box", "emit_amber", Transform3D(Basis.from_scale(Vector3(0.07, 0.07, 0.04)), Vector3(x + 0.24, 1.9, z + 0.27)))
+	# Conduíte subindo pela parede até o forro.
+	_tint_local(fr, Color(0.26, 0.29, 0.31), Vector3(0.28, 2.6, 0.04), Vector3(0.06, 1.1, 0.06), "satin")
 
 func _build_refeitorio() -> void:
 	_zone = "refeitorio"
-	for x in [-2.0, 1.6, 5.2, 8.8, 12.4]:
-		_fixture(x, -8.5, true)
-	# Balcão de servir + passa-pratos na parede norte.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 0.0, -10.52)), Color(0.34, 0.38, 0.36), Vector3(0, 0.43, 0), Vector3(5.2, 0.86, 0.68), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 0.0, -10.52)), Color(0.62, 0.63, 0.61), Vector3(0, 0.885, 0), Vector3(5.3, 0.05, 0.78), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 0.0, -10.52)), Color(0.56, 0.62, 0.64), Vector3(0, 1.38, 0.3), Vector3(5.0, 0.42, 0.025), "flat")
+	for x in [-8.5, -4.5, -0.5]:
+		_fixture(x, -11.5, true)
+	# Balcão de servir na parede norte (oeste da janela-rota C): tampo em y=0,90 m.
+	var cf := Transform3D(Basis.IDENTITY, Vector3(-8.85, 0.0, -14.225))
+	_tint_local(cf, Color(0.34, 0.38, 0.36), Vector3(0, 0.42, 0), Vector3(3.3, 0.84, 0.75), "flat")
+	_tint_local(cf, Color(0.62, 0.63, 0.61), Vector3(0, 0.875, 0), Vector3(3.4, 0.05, 0.85), "satin")
+	_tint_local(cf, Color(0.56, 0.62, 0.64), Vector3(0, 1.36, 0.3), Vector3(3.1, 0.42, 0.025), "flat")
 	for sx in [-1.0, 1.0]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 0.0, -10.52)), Color(0.24, 0.26, 0.28), Vector3(sx * 2.48, 1.38, 0.3), Vector3(0.05, 0.44, 0.05), "satin")
-	# Passa-pratos (vão escuro com moldura metálica).
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 1.62, -10.975)), Color(0.025, 0.03, 0.035), Vector3(0, 0, 0), Vector3(2.2, 0.95, 0.04), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 1.62, -10.96)), Color(0.30, 0.33, 0.35), Vector3(0, 0.5, 0), Vector3(2.32, 0.07, 0.06), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 1.62, -10.96)), Color(0.30, 0.33, 0.35), Vector3(0, -0.5, 0), Vector3(2.32, 0.07, 0.06), "satin")
+		_tint_local(cf, Color(0.24, 0.26, 0.28), Vector3(sx * 1.53, 1.36, 0.3), Vector3(0.05, 0.44, 0.05), "satin")
+	# Passa-pratos (vão escuro com moldura metálica) acima do balcão.
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.4, 1.86, -14.875)), Color(0.025, 0.03, 0.035), Vector3.ZERO, Vector3(2.0, 0.62, 0.04), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.4, 1.86, -14.86)), Color(0.30, 0.33, 0.35), Vector3(0, 0.34, 0), Vector3(2.12, 0.06, 0.06), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.4, 1.86, -14.86)), Color(0.30, 0.33, 0.35), Vector3(0, -0.34, 0), Vector3(2.12, 0.06, 0.06), "satin")
 	for sx in [-1.0, 1.0]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-1.0, 1.62, -10.96)), Color(0.30, 0.33, 0.35), Vector3(sx * 1.12, 0, 0), Vector3(0.07, 1.05, 0.06), "satin")
-	# Mesas longas com bancos.
-	for tx in [6.6, 12.6]:
-		_long_table(Vector3(tx, 0.0, -8.5))
-	# Mesa tombada (esconderijo) + banco caído.
-	_overturned_table(Vector3(9.5, 0.0, -8.55))
-	_tint_local(Transform3D(Basis.from_euler(Vector3(0, 0.5, PI * 0.5)), Vector3(10.7, 0.16, -8.15)), Color(0.32, 0.39, 0.41), Vector3.ZERO, Vector3(1.9, 0.045, 0.28), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.4, 1.86, -14.86)), Color(0.30, 0.33, 0.35), Vector3(sx * 1.02, 0, 0), Vector3(0.06, 0.72, 0.06), "satin")
+	# Mesas longas com bancos (tampos em y=0,79 m).
+	_long_table(Vector3(-6.5, 0.0, -11.2))
+	_long_table(Vector3(-2.5, 0.0, -11.2))
+	# Prateleira de apoio na parede sul (y=1,2 m).
+	_shelf_unit(Vector3(-9.8, 0.0, -8.7), 0.0, 1.2, 0.5, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.40, 0.34, 0.26), true)
+	# Mesa deitada de lado (esconderijo) + banco caído.
+	_overturned_table(Vector3(-8.5, 0.0, -9.0))
+	_tint_local(Transform3D(Basis.from_euler(Vector3(0, 0.5, PI * 0.5)), Vector3(0.4, 0.16, -9.6)), Color(0.32, 0.39, 0.41), Vector3.ZERO, Vector3(1.9, 0.045, 0.28), "flat")
 	# Lixeiras.
-	for bx in [-3.4, 1.9]:
-		_tcyl(Color(0.20, 0.24, 0.26), Vector3(bx, 0.29, -10.55), 0.2, 0.58, "satin")
+	for bx in [-10.4, 0.3]:
+		_tcyl(Color(0.20, 0.24, 0.26), Vector3(bx, 0.29, -10.0), 0.2, 0.58, "satin")
 	# Quadro de avisos, relógio, extintor e placas.
-	_notice_board(Vector3(12.0, 1.7, -6.125), PI, 1.6, 1.0)
-	_clock(Vector3(-3.2, 2.35, -6.125), PI)
-	_extinguisher(Vector3(14.84, 1.05, -6.5), -PI * 0.5)
-	_wall_sign("REFEITÓRIO", Vector3(1.8, 2.72, -6.13), 180.0, 1.7, Color(0.84, 0.85, 0.82), 44, 0.0038)
-	_wall_sign("CARDÁPIO", Vector3(-1.0, 2.42, -10.955), 0.0, 1.0, Color(0.86, 0.82, 0.66), 36, 0.0034, Color(0.10, 0.10, 0.09))
-	# Placas de saída das rotas C (janela gradeada) e D (porta de incêndio),
-	# ao lado do vão para não disputar espaço com o rótulo flutuante da rota.
-	_wall_sign("SAÍDA", Vector3(6.05, 2.42, -10.945), 0.0, 0.78, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
-	_wall_sign("SAÍDA", Vector3(14.945, 2.42, -6.55), -90.0, 0.78, Color(0.96, 0.93, 0.91), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_red")
-
-func _long_table(center: Vector3) -> void:
-	var fr := Transform3D(Basis.IDENTITY, center)
-	_tint_local(fr, Color(0.52, 0.49, 0.42), Vector3(0, 0.76, 0), Vector3(2.4, 0.05, 0.74), "flat")
-	for sx in [-1.0, 1.0]:
-		_tint_local(fr, COL_METAL, Vector3(sx * 1.0, 0.37, 0), Vector3(0.06, 0.74, 0.6), "satin")
-	for sz in [-1.0, 1.0]:
-		_tint_local(fr, Color(0.33, 0.40, 0.42), Vector3(0, 0.45, sz * 0.65), Vector3(2.4, 0.045, 0.28), "flat")
-		for sx in [-1.0, 1.0]:
-			_tint_local(fr, COL_METAL, Vector3(sx * 0.95, 0.22, sz * 0.65), Vector3(0.05, 0.44, 0.22), "satin")
+	_notice_board(Vector3(-2.6, 1.7, -8.125), PI, 1.5, 0.95)
+	_clock(Vector3(-0.4, 2.45, -8.125), PI)
+	_extinguisher(Vector3(0.84, 1.05, -13.6), -PI * 0.5)
+	_wall_sign("REFEITÓRIO", Vector3(-4.0, 2.72, -8.13), 180.0, 1.7, Color(0.84, 0.85, 0.82), 44, 0.0038)
+	_wall_sign("CARDÁPIO", Vector3(-9.4, 2.72, -14.875), 0.0, 1.0, Color(0.86, 0.82, 0.66), 36, 0.0034, Color(0.10, 0.10, 0.09))
+	_wall_sign("SAÍDA", Vector3(-2.4, 2.42, -14.875), 0.0, 0.78, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
 
 func _overturned_table(center: Vector3) -> void:
-	var fr := Transform3D(Basis(Vector3.UP, 0.16), center)
-	# Tampo em pé (apoiado na borda), pernas apontando para +Z.
-	_tint_local(fr, Color(0.52, 0.49, 0.42), Vector3(0, 1.08, 0), Vector3(0.74, 2.3, 0.05), "flat")
-	_tint_local(fr, Color(0.40, 0.37, 0.31), Vector3(0, 1.05, 0.035), Vector3(0.62, 2.1, 0.03), "flat")
+	# Mesa deitada de lado: tampo em pé apoiado (1,1 m de altura) e outro tampo
+	# deitado como teto, deixando um vão de ~1 m embaixo para o jogador agachado.
+	var fr := Transform3D(Basis.IDENTITY, center)
+	var wood := Color(0.52, 0.49, 0.42)
+	var wood_d := Color(0.40, 0.37, 0.31)
+	# Tampo em pé (fundo do esconderijo).
+	_tint_local(fr, wood, Vector3(0, 0.55, -0.50), Vector3(1.06, 1.10, 0.06), "flat")
+	_tint_local(fr, wood_d, Vector3(0, 0.55, -0.465), Vector3(0.94, 0.96, 0.03), "flat")
+	# Tampo deitado (teto do vão) apoiado nas pernas dobradas.
+	_tint_local(fr, wood, Vector3(0, 1.10, -0.02), Vector3(1.06, 0.06, 0.94), "flat")
 	for sx in [-1.0, 1.0]:
-		for sy in [0.35, 1.85]:
-			_tint_local(fr, COL_METAL, Vector3(sx * 0.3, sy, 0.24), Vector3(0.05, 0.05, 0.46), "satin")
-			_tint_local(fr, COL_METAL, Vector3(sx * 0.3, sy - 0.12, 0.42), Vector3(0.05, 0.3, 0.05), "satin")
+		for sz in [-1.0, 1.0]:
+			_tint_local(fr, COL_METAL, Vector3(sx * 0.42, 0.53, sz * 0.34 + (-0.04 if sz < 0.0 else 0.0)), Vector3(0.05, 1.06, 0.05), "satin")
+	# Pernas tombadas para fora e pano por cima do tampo.
+	for sx in [-1.0, 1.0]:
+		_tint_local(fr, COL_METAL, Vector3(sx * 0.42, 1.17, 0.43), Vector3(0.05, 0.05, 0.38), "satin")
+	_tint_local(fr, Color(0.30, 0.33, 0.32), Vector3(0.0, 1.145, 0.05), Vector3(1.0, 0.03, 0.56), "flat")
+	# Interior escuro do vão (sensação de abrigo).
+	_tint_local(fr, Color(0.05, 0.055, 0.06), Vector3(0, 0.55, -0.44), Vector3(0.86, 0.9, 0.02), "flat")
 
+func _build_biblioteca() -> void:
+	_zone = "biblioteca"
+	for x in [3.0, 9.6]:
+		_fixture(x, -11.5, true)
+	# Estantes na parede norte (prateleiras em y = 0,4/0,8/1,2/1,6 m).
+	_shelf_unit(Vector3(4.5, 0.0, -14.475), 0.0, 2.0, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.36, 0.28, 0.20), true)
+	_shelf_unit(Vector3(9.0, 0.0, -14.475), 0.0, 2.0, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.36, 0.28, 0.20), true)
+	# Estante na parede oeste (x=1).
+	_shelf_unit(Vector3(1.45, 0.0, -12.0), PI * 0.5, 3.0, 0.6, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.33, 0.26, 0.19), true)
+	# Estante na parede leste (x=12), ao sul da porta.
+	_shelf_unit(Vector3(11.55, 0.0, -10.4), -PI * 0.5, 2.4, 0.6, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.33, 0.26, 0.19), true)
+	# Mesa de leitura com cadeiras (tampo em y=0,78 m).
+	_simple_table(Vector3(8.0, 0.0, -11.3), 0.0, 1.8, 0.8, 0.78, Color(0.44, 0.36, 0.26))
+	for cx in [7.25, 8.75]:
+		for cz in [-11.85, -10.75]:
+			_tint_local(Transform3D(Basis(Vector3.UP, 0.0 if cz < -11.3 else PI), Vector3(cx, 0.0, cz)), COL_WOOD_DARK, Vector3(0, 0.44, 0), Vector3(0.42, 0.035, 0.4), "flat")
+			_tint_local(Transform3D(Basis(Vector3.UP, 0.0 if cz < -11.3 else PI), Vector3(cx, 0.0, cz)), COL_WOOD_DARK, Vector3(0, 0.68, -0.19), Vector3(0.42, 0.36, 0.035), "flat")
+			for sx in [-1.0, 1.0]:
+				_tint_local(Transform3D(Basis.IDENTITY, Vector3(cx, 0.0, cz)), COL_METAL, Vector3(sx * 0.17, 0.22, 0), Vector3(0.03, 0.44, 0.32), "satin")
+	# Cadeira de leitura extra, planta e balcão de empréstimo.
+	var dc := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(10.4, 0.0, -11.8))
+	_office_chair(dc)
+	_door_plant(Vector3(1.6, 0.0, -9.0), 1.0)
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.2, 0.0, -8.6)), Color(0.40, 0.32, 0.23), Vector3(0, 0.52, 0), Vector3(1.4, 1.04, 0.5), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.2, 0.0, -8.6)), Color(0.52, 0.44, 0.32), Vector3(0, 1.05, 0), Vector3(1.5, 0.05, 0.58), "flat")
+	# Armário-esconderijo no canto nordeste.
+	_locker_bank(Vector3(10.8, 0.0, -14.62), 0.0)
+	_notice_board(Vector3(5.6, 1.7, -8.125), PI, 1.5, 0.95)
+	_clock(Vector3(2.0, 2.45, -8.125), PI)
+	_extinguisher(Vector3(11.84, 1.05, -8.7), -PI * 0.5)
+	_wall_sign("BIBLIOTECA", Vector3(10.2, 2.72, -8.13), 180.0, 1.6, Color(0.84, 0.85, 0.82), 42, 0.0038)
+	_wall_sign("SILÊNCIO", Vector3(3.0, 2.35, -14.875), 0.0, 0.9, Color(0.86, 0.82, 0.66), 34, 0.0034, Color(0.10, 0.10, 0.09))
 
-func _build_sala(n: int) -> void:
-	var is_one := n == 1
-	_zone = "sala1" if is_one else "sala2"
-	var z_board := -5.875 if is_one else 4.875
-	var yaw_board := 0.0 if is_one else PI
-	var rows := [-3.9, -2.5, -1.1] if is_one else [0.8, 2.2, 3.6]
-	var desk_yaw := 0.0 if is_one else PI
-	for x in [8.6, 12.2]:
-		for z in ([-3.3, -1.4] if is_one else [1.2, 3.3]):
-			_fixture(x, z, true)
-	_blackboard(Vector3(11.0, 1.66, z_board), yaw_board, 3.6, "MATEMÁTICA\nRevisão — 3º bimestre" if is_one else "PORTUGUÊS\nLeitura e interpretação")
-	var td_z := -5.08 if is_one else 4.08
-	_teacher_desk(Vector3(11.0, 0.0, td_z), yaw_board)
-	for rx in [8.2, 10.6, 13.0]:
-		for rz in rows:
-			_student_desk(Vector3(rx, 0.0, rz), desk_yaw)
-	var nb_z := -5.875 if is_one else 4.875
-	_notice_board(Vector3(7.35, 1.75, nb_z), yaw_board, 1.25, 0.85)
-	_clock(Vector3(13.75, 2.45, nb_z), yaw_board)
-	_extinguisher(Vector3(6.13, 1.05, -5.35 if is_one else 4.45), PI * 0.5)
-	_wall_sign("SALA %d" % n, Vector3(11.0, 2.72, nb_z), fmod(rad_to_deg(yaw_board) + 360.0, 360.0), 0.9, Color(0.84, 0.85, 0.82), 40, 0.0036)
+func _build_laboratorio() -> void:
+	_zone = "laboratorio"
+	for x in [15.0, 20.0]:
+		_fixture(x, -11.5, true)
+	# Bancadas (tampo em y=0,90 m) com armários embaixo e pias.
+	var bench := Color(0.20, 0.22, 0.24)
+	var top := Color(0.62, 0.64, 0.62)
+	var b1 := Transform3D(Basis.IDENTITY, Vector3(15.3, 0.0, -12.5))
+	_tint_local(b1, bench, Vector3(0, 0.42, 0), Vector3(4.6, 0.84, 0.85), "satin")
+	_tint_local(b1, top, Vector3(0, 0.875, 0), Vector3(4.72, 0.05, 0.95), "satin")
+	for sx in [-1.4, -0.4, 0.6, 1.6]:
+		_tint_local(b1, Color(0.30, 0.33, 0.35), Vector3(sx, 0.55, 0.43), Vector3(0.9, 0.5, 0.02), "satin")
+	for sx in [-1.9, 0.4]:
+		_tint_local(b1, Color(0.10, 0.12, 0.14), Vector3(sx, 0.80, 0.05), Vector3(0.5, 0.12, 0.4), "flat")
+		_tint_local(b1, Color(0.55, 0.58, 0.60), Vector3(sx, 0.92, 0.05), Vector3(0.06, 0.18, 0.06), "satin")
+	var b2 := Transform3D(Basis.IDENTITY, Vector3(19.5, 0.0, -10.5))
+	_tint_local(b2, bench, Vector3(0, 0.42, 0), Vector3(2.6, 0.84, 0.85), "satin")
+	_tint_local(b2, top, Vector3(0, 0.875, 0), Vector3(2.72, 0.05, 0.95), "satin")
+	for sx in [-0.7, 0.3]:
+		_tint_local(b2, Color(0.30, 0.33, 0.35), Vector3(sx, 0.55, 0.43), Vector3(0.9, 0.5, 0.02), "satin")
+	_tint_local(b2, Color(0.10, 0.12, 0.14), Vector3(0.8, 0.80, 0.05), Vector3(0.5, 0.12, 0.4), "flat")
+	_tint_local(b2, Color(0.55, 0.58, 0.60), Vector3(0.8, 0.92, 0.05), Vector3(0.06, 0.18, 0.06), "satin")
+	# Vidraria e microscópios sobre as bancadas.
+	for mv in [Vector3(13.6, 0.99, -12.5), Vector3(16.4, 0.99, -12.35), Vector3(18.8, 0.99, -10.5)]:
+		_tint_local(Transform3D(Basis.IDENTITY, mv), Color(0.26, 0.28, 0.30), Vector3(0, 0.08, 0), Vector3(0.16, 0.16, 0.2), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, mv), Color(0.16, 0.18, 0.20), Vector3(0, 0.24, -0.05), Vector3(0.05, 0.22, 0.05), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, mv), Color(0.16, 0.18, 0.20), Vector3(0, 0.35, 0.02), Vector3(0.05, 0.05, 0.16), "satin")
+	for gx in [14.4, 15.0, 15.6, 16.9, 19.2]:
+		_tcyl(Color(0.38, 0.52, 0.56), Vector3(gx, 0.99, -12.25), 0.045, 0.18, "satin")
+	# Prateleira de frascos na parede norte (y=1,2 m).
+	_shelf_unit(Vector3(13.5, 0.0, -14.475), 0.0, 1.4, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.30, 0.33, 0.35), false)
+	for fi in 6:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(13.0 + fi * 0.2, 0.0, -14.45)), [Color(0.34, 0.50, 0.40), Color(0.44, 0.36, 0.22), Color(0.30, 0.40, 0.52)][fi % 3], Vector3(0, 1.30, 0), Vector3(0.11, 0.18, 0.14), "flat")
+	# Estante lateral na parede leste e bancos altos.
+	_shelf_unit(Vector3(22.45, 0.0, -12.4), -PI * 0.5, 2.6, 0.6, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.30, 0.33, 0.35), true)
+	for st in [Vector3(15.0, 0.0, -11.65), Vector3(16.2, 0.0, -11.65), Vector3(19.3, 0.0, -9.65), Vector3(20.1, 0.0, -9.65)]:
+		_tcyl(Color(0.26, 0.29, 0.31), st + Vector3(0, 0.32, 0), 0.16, 0.64, "satin")
+		_tcyl(Color(0.36, 0.40, 0.42), st + Vector3(0, 0.66, 0), 0.2, 0.05, "satin")
+	_notice_board(Vector3(20.6, 1.7, -8.125), PI, 1.4, 0.9)
+	_extinguisher(Vector3(22.84, 1.05, -8.7), -PI * 0.5)
+	_wall_sign("LABORATÓRIO", Vector3(20.4, 2.72, -8.13), 180.0, 1.7, Color(0.84, 0.85, 0.82), 42, 0.0038)
+	_wall_sign("QUÍMICA", Vector3(20.0, 2.35, -14.875), 0.0, 0.9, Color(0.86, 0.82, 0.66), 34, 0.0034, Color(0.10, 0.10, 0.09))
+
+func _build_patio() -> void:
+	_zone = "patio"
+	_fixture(-7.5, 0.0, false)
+	# Pilares dos arcos (norte e sul) e vigas.
+	for px in [-9.7, -6.3]:
+		for pz in [-3.75, 3.75]:
+			_tint_local(Transform3D(Basis.IDENTITY, Vector3(px, 0.0, pz)), Color(0.42, 0.42, 0.38), Vector3(0, 1.55, 0), Vector3(0.28, 2.9, 0.28), "flat")
+			_tint_local(Transform3D(Basis.IDENTITY, Vector3(px, 0.0, pz)), Color(0.30, 0.30, 0.27), Vector3(0, 0.09, 0), Vector3(0.36, 0.18, 0.36), "flat")
+	# Mesa do pátio (tampo em y=0,78 m) com dois bancos.
+	_simple_table(Vector3(-8.0, 0.0, 1.0), 0.0, 1.4, 0.6, 0.78, Color(0.46, 0.38, 0.27))
+	for sz in [-0.55, 0.55]:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-8.0, 0.0, 1.0 + sz)), Color(0.34, 0.40, 0.42), Vector3(0, 0.44, 0), Vector3(1.4, 0.045, 0.3), "flat")
+		for sx in [-0.55, 0.55]:
+			_tint_local(Transform3D(Basis.IDENTITY, Vector3(-8.0 + sx, 0.0, 1.0 + sz)), COL_METAL, Vector3(0, 0.22, 0), Vector3(0.05, 0.44, 0.24), "satin")
+	# Caixote aberto por cima (esconderijo) no canto noroeste.
+	_crate_hideout(Vector3(-10.3, 0.0, -3.2))
+	# Canteiro/vaso e banco de alvenaria junto à parede.
+	_door_plant(Vector3(-4.7, 0.0, 3.3), 1.2)
+	_door_plant(Vector3(-4.7, 0.0, -3.4), 1.0)
+	var bfr := Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-4.62, 0.0, 0.8))
+	_bench(bfr, 1.8, Color(0.36, 0.38, 0.34))
+	# Bebedouro e lixeira.
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-10.6, 0.0, 2.9)), Color(0.62, 0.64, 0.64), Vector3(0, 0.5, 0), Vector3(0.34, 0.95, 0.34), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-10.6, 0.0, 2.9)), Color(0.16, 0.32, 0.46), Vector3(0, 0.98, 0), Vector3(0.2, 0.16, 0.2), "flat")
+	_tcyl(Color(0.20, 0.24, 0.26), Vector3(-4.6, 0.29, -1.8), 0.2, 0.58, "satin")
+	_notice_board(Vector3(-4.155, 1.65, -1.6), -PI * 0.5, 1.5, 0.95)
+	_wall_sign("PÁTIO COBERTO", Vector3(-4.125, 2.68, 1.8), -90.0, 1.55, Color(0.84, 0.85, 0.82), 38, 0.0034)
+
+func _build_banheiros() -> void:
+	_restroom("banheiro_m", -4.0, 0.0, "BANHEIRO M")
+	_restroom("banheiro_f", 0.0, 4.0, "BANHEIRO F")
+
+func _restroom(zone: String, x0: float, x1: float, label: String) -> void:
+	_zone = zone
+	var cx := (x0 + x1) * 0.5
+	_fixture(cx, 1.6, false)
+	# Espelhos e pias na parede norte (z=-4, face z=-3,9).
+	for i in 2:
+		var sx := cx - 0.8 + i * 1.6
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 1.62, -3.86)), Color(0.22, 0.30, 0.36), Vector3(0, 0, 0), Vector3(0.9, 0.7, 0.035), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 1.62, -3.875)), Color(0.62, 0.70, 0.74), Vector3(0, 0, 0), Vector3(0.82, 0.62, 0.02), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.84, -3.68)), Color(0.74, 0.76, 0.76), Vector3(0, 0, 0), Vector3(0.62, 0.14, 0.44), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.62, -3.72)), Color(0.60, 0.62, 0.62), Vector3(0, 0, 0), Vector3(0.16, 0.34, 0.2), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 1.02, -3.88)), Color(0.52, 0.56, 0.58), Vector3(0, 0, 0), Vector3(0.05, 0.14, 0.08), "satin")
+	# Cabines sanitárias na parede sul (z=4, face z=3,9): 3 portas e divisórias.
+	for i in 3:
+		var bx := x0 + 0.75 + i * 1.1
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx, 1.0, 3.86)), Color(0.36, 0.40, 0.42), Vector3(0, 0, 0), Vector3(0.95, 1.95, 0.05), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx, 1.0, 3.82)), Color(0.28, 0.32, 0.34), Vector3(0, 0, 0), Vector3(0.84, 1.82, 0.03), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx + 0.32, 1.0, 3.79)), Color(0.14, 0.16, 0.18), Vector3(0, 0, 0), Vector3(0.3, 0.36, 0.04), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx - 0.3, 1.02, 3.78)), Color(0.62, 0.64, 0.66), Vector3(0, 0, 0), Vector3(0.05, 0.08, 0.05), "satin")
+		if i < 2:
+			_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx + 0.55, 1.0, 3.42)), Color(0.30, 0.34, 0.36), Vector3(0, 0, 0), Vector3(0.04, 1.95, 0.9), "satin")
+	# Faixa de azulejo e ralo.
+	_tbox(Color(0.46, 0.52, 0.55), Vector3(cx, 1.25, 3.885), Vector3(x1 - x0 - 0.2, 0.5, 0.03), 0.0, "flat")
+	_tcyl(Color(0.14, 0.16, 0.17), Vector3(cx, 0.012, 0.8), 0.09, 0.02, "satin")
+	_tcyl(Color(0.20, 0.24, 0.26), Vector3(x1 - 0.35, 0.29, -2.9), 0.19, 0.58, "satin")
+	_wall_sign(label, Vector3(cx, 2.62, -3.875), 0.0, 1.25, Color(0.84, 0.85, 0.82), 34, 0.0034)
+
+func _build_vestiario() -> void:
+	_zone = "vestiario"
+	_fixture(6.5, 0.6, false)
+	# Armários com prateleiras na parede leste (x=9, face x=8,9; prateleiras em y=0,4/0,8/1,2/1,6).
+	_shelf_unit(Vector3(8.475, 0.0, 0.0), -PI * 0.5, 7.0, 0.85, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.32, 0.37, 0.41), false)
+	for i in 9:
+		var sz := -3.2 + i * 0.8
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.89, 1.0, sz)), Color(0.20, 0.25, 0.29), Vector3(0, 0, 0), Vector3(0.03, 1.75, 0.72), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.87, 1.75, sz + 0.25)), Color(0.14, 0.16, 0.18), Vector3(0, 0, 0), Vector3(0.03, 0.14, 0.03), "satin")
+	# Banco central comprido (tampo em y=0,45 m) e banco menor.
+	var bfr := Transform3D(Basis.IDENTITY, Vector3(6.5, 0.0, 1.5))
+	_tint_local(bfr, Color(0.50, 0.44, 0.34), Vector3(0, 0.425, 0), Vector3(2.2, 0.05, 0.42), "flat")
+	for sx in [-0.85, 0.85]:
+		_tint_local(bfr, COL_METAL, Vector3(sx, 0.2, 0), Vector3(0.06, 0.4, 0.36), "satin")
+	# Armário-esconderijo no canto noroeste.
+	_locker_bank(Vector3(4.8, 0.0, -3.66), 0.0)
+	# Ganchos e toalhas na parede sul (z=4, face z=3,9).
+	for i in 4:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(5.6 + i * 0.8, 1.6, 3.87)), Color(0.30, 0.32, 0.34), Vector3(0, 0, 0), Vector3(0.05, 0.05, 0.08), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(6.4, 1.35, 3.85)), Color(0.40, 0.46, 0.50), Vector3(0, 0, 0), Vector3(0.36, 0.6, 0.05), "flat")
+	_wall_sign("VESTIÁRIO", Vector3(6.5, 2.66, 3.875), 180.0, 1.35, Color(0.84, 0.85, 0.82), 38, 0.0034)
+
+func _build_corredor_sul() -> void:
+	_zone = "corredor_sul"
+	for z in [1.5, 7.0, 12.0]:
+		_fixture(11.0, z, false)
+	_notice_board(Vector3(12.875, 1.65, 4.6), -PI * 0.5, 1.35, 0.9)
+	_clock(Vector3(12.875, 2.45, 1.8), -PI * 0.5)
+	_extinguisher(Vector3(9.16, 1.05, 2.4), PI * 0.5)
+	_door_plant(Vector3(12.5, 0.0, 14.2), 1.0)
+	_wall_sign("SALA 1", Vector3(12.875, 2.55, -1.7), -90.0, 0.9, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("SALA 2", Vector3(8.875, 2.55, 11.4), 90.0, 0.9, Color(0.84, 0.85, 0.82), 38, 0.0034)
+	_wall_sign("COORDENAÇÃO", Vector3(12.875, 2.55, 11.4), -90.0, 1.3, Color(0.84, 0.85, 0.82), 38, 0.0032)
+
+func _build_sala1() -> void:
+	_zone = "sala1"
+	for x in [17.0, 21.4]:
+		_fixture(x, 0.0, true)
+	_blackboard(Vector3(22.79, 1.66, 0.0), -PI * 0.5, 3.6, "MATEMÁTICA\nRevisão — 3º bimestre")
+	_teacher_desk(Vector3(21.35, 0.0, 0.0), -PI * 0.5)
+	# Carteiras: colunas x = 15,5 / 17,4 / 19,3 e fileiras z = -2,7 / 0,0 / 2,7.
+	for dx in [15.5, 17.4, 19.3]:
+		for dz in [-2.7, 0.0, 2.7]:
+			_student_desk(Vector3(dx, 0.0, dz), -PI * 0.5)
+	_notice_board(Vector3(13.125, 1.75, 2.9), PI * 0.5, 1.15, 0.85)
+	_clock(Vector3(13.125, 2.45, -2.5), PI * 0.5)
+	_extinguisher(Vector3(13.16, 1.05, -3.4), -PI * 0.5)
+	_wall_sign("SALA 1", Vector3(13.125, 2.7, 2.9), 90.0, 0.9, Color(0.84, 0.85, 0.82), 40, 0.0036)
+	_door_plant(Vector3(14.1, 0.0, -3.3), 0.9)
 	# Janelas altas na parede leste com luar e persianas.
-	for wz in ([-4.4, -1.7] if is_one else [0.9, 3.5]):
-		_high_window_east(wz)
+	for wz in [-2.2, 2.0]:
+		_high_window_east("sala1", wz)
 
+func _build_sala2() -> void:
+	_zone = "sala2"
+	for x in [1.0, 6.0]:
+		for z in [7.0, 11.5]:
+			_fixture(x, z, true)
+	_blackboard(Vector3(2.5, 1.66, 14.79), PI, 3.6, "PORTUGUÊS\nLeitura e interpretação")
+	_teacher_desk(Vector3(2.5, 0.0, 13.55), PI)
+	# Carteiras: colunas x = -2,2 / 0,6 / 3,4 / 6,2 e fileiras z = 6,0 / 8,0 / 10,0 / 12,0.
+	for dx in [-2.2, 0.6, 3.4, 6.2]:
+		for dz in [6.0, 8.0, 10.0, 12.0]:
+			_student_desk(Vector3(dx, 0.0, dz), PI)
+	_notice_board(Vector3(7.9, 1.75, 5.0), -PI * 0.5, 1.15, 0.85)
+	_clock(Vector3(7.9, 2.45, 13.8), -PI * 0.5)
+	_extinguisher(Vector3(8.84, 1.05, 5.2), PI * 0.5)
+	_wall_sign("SALA 2", Vector3(8.875, 2.7, 5.2), -90.0, 0.9, Color(0.84, 0.85, 0.82), 40, 0.0036)
+	_door_plant(Vector3(-3.3, 0.0, 14.2), 1.0)
+	# Janelas altas na parede sul.
+	for wx in [-1.0, 5.2]:
+		_high_window_south("sala2", wx)
 
 func _build_coordenacao() -> void:
-	_zone = "coordenacao"
-	for x in [6.2, 9.6, 13.0]:
-		_fixture(x, 8.0, true)
-	# Mesa de reunião + cadeiras.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.4, 0.0, 8.6)), Color(0.44, 0.37, 0.28), Vector3(0, 0.75, 0), Vector3(2.5, 0.05, 1.05), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.4, 0.0, 8.6)), Color(0.30, 0.26, 0.20), Vector3(0, 0.70, 0), Vector3(2.3, 0.08, 0.9), "flat")
+	_zone = "coord"
+	for x in [15.5, 20.0]:
+		_fixture(x, 9.5, true)
+	# Mesa de reunião (tampo em y=0,78 m) e cadeiras.
+	_simple_table(Vector3(17.0, 0.0, 7.6), 0.0, 2.4, 1.1, 0.78, Color(0.44, 0.37, 0.28))
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(17.0, 0.78, 7.6)), Color(0.78, 0.77, 0.72), Vector3(-0.5, 0.012, 0.1), Vector3(0.3, 0.012, 0.22), "flat")
+	_office_chair(Transform3D(Basis(Vector3.UP, 0.0), Vector3(16.0, 0.0, 6.8)))
+	_office_chair(Transform3D(Basis(Vector3.UP, PI), Vector3(18.2, 0.0, 8.4)))
+	_office_chair(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(18.4, 0.0, 7.4)))
+	# Mesa de trabalho (tampo em y=0,78 m) com monitor e papelada.
+	var wd := Transform3D(Basis.IDENTITY, Vector3(16.0, 0.0, 11.0))
+	_tint_local(wd, Color(0.42, 0.38, 0.32), Vector3(0, 0.755, 0), Vector3(1.8, 0.05, 0.8), "flat")
 	for sx in [-1.0, 1.0]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.4, 0.0, 8.6)), COL_METAL, Vector3(sx * 1.05, 0.35, 0), Vector3(0.07, 0.7, 0.8), "satin")
-	_office_chair(Transform3D(Basis(Vector3.UP, 0.0), Vector3(7.6, 0.0, 7.75)))
-	_office_chair(Transform3D(Basis(Vector3.UP, PI), Vector3(9.3, 0.0, 9.45)))
-	_office_chair(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(9.95, 0.0, 8.7)))
-	# Papéis e arquivo sobre a mesa.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.1, 0.78, 8.6)), Color(0.78, 0.77, 0.72), Vector3(0, 0, 0), Vector3(0.3, 0.012, 0.22), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(8.9, 0.80, 8.5)), Color(0.26, 0.32, 0.38), Vector3(0, 0, 0), Vector3(0.34, 0.05, 0.26), "flat")
-	# Armário (esconderijo) na parede leste.
-	var cab := Transform3D(Basis.IDENTITY, Vector3(12.5, 0.0, 7.6))
-	_tint_local(cab, Color(0.36, 0.38, 0.36), Vector3(0, 0.95, 0), Vector3(1.1, 1.88, 0.55), "flat")
-	_tint_local(cab, Color(0.28, 0.30, 0.29), Vector3(0, 0.95, 0.285), Vector3(1.06, 1.82, 0.03), "satin")
-	_tint_local(cab, Color(0.72, 0.70, 0.62), Vector3(0, 0.95, 0.31), Vector3(0.02, 1.8, 0.02), "flat")
-	for sy in [0.35, 1.55]:
-		_tint_local(cab, Color(0.16, 0.17, 0.18), Vector3(0.1, sy, 0.315), Vector3(0.03, 0.14, 0.03), "satin")
+		_tint_local(wd, COL_METAL, Vector3(sx * 0.8, 0.38, 0), Vector3(0.06, 0.74, 0.66), "satin")
+	_tint_local(wd, Color(0.08, 0.09, 0.10), Vector3(0.45, 1.02, -0.2), Vector3(0.5, 0.34, 0.05), "satin")
+	_tint_local(wd, Color(0.20, 0.20, 0.20), Vector3(0.45, 0.82, -0.2), Vector3(0.18, 0.1, 0.06), "satin")
+	_tint_local(wd, Color(0.78, 0.77, 0.72), Vector3(-0.55, 0.785, 0.1), Vector3(0.28, 0.012, 0.2), "flat")
+	_office_chair(Transform3D(Basis(Vector3.UP, PI), Vector3(16.0, 0.0, 11.75)))
+	# Estante na parede sul (prateleiras em y = 0,4/0,8/1,2/1,6 m).
+	_shelf_unit(Vector3(18.0, 0.0, 14.475), 0.0, 2.0, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.32, 0.27, 0.20), true)
 	# Mesas de trabalho com monitores junto à parede leste.
-	for tz in [8.9, 10.2]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.55, 0.0, tz)), Color(0.42, 0.38, 0.32), Vector3(0, 0.75, 0), Vector3(0.75, 0.045, 1.15), "flat")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.55, 0.0, tz)), COL_METAL, Vector3(0, 0.37, 0), Vector3(0.66, 0.72, 0.08), "satin")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.82, 0.0, tz)), Color(0.08, 0.09, 0.10), Vector3(0, 1.02, 0), Vector3(0.05, 0.34, 0.48), "satin")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.82, 0.0, tz)), Color(0.2, 0.2, 0.2), Vector3(0, 0.82, 0), Vector3(0.06, 0.12, 0.18), "satin")
-		_office_chair(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(13.85, 0.0, tz)))
-	# Estante na parede norte (z=5.1).
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(11.5, 0.0, 5.27)), Color(0.32, 0.27, 0.20), Vector3(0, 1.0, 0), Vector3(1.9, 1.9, 0.3), "flat")
-	for sy in [0.28, 0.72, 1.16, 1.6]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(11.5, 0.0, 5.38)), Color(0.20, 0.17, 0.13), Vector3(0, sy, 0), Vector3(1.84, 0.035, 0.08), "flat")
-	var book_cols := [Color(0.42, 0.30, 0.24), Color(0.26, 0.36, 0.40), Color(0.46, 0.42, 0.30), Color(0.34, 0.30, 0.38)]
-	for bi in 8:
-		var bx := 10.72 + bi * 0.22
-		var bh := 0.24 + 0.06 * float((bi * 7) % 3)
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(bx, 0.36, 5.40)), book_cols[bi % 4], Vector3(0, bh * 0.5, 0), Vector3(0.15, bh, 0.16), "flat")
-	# Quadro de avisos, relógio, bebedouro, planta e extintor.
-	_notice_board(Vector3(6.6, 1.7, 5.125), 0.0, 1.6, 1.0)
-	_clock(Vector3(13.9, 2.45, 5.125), 0.0)
-	# Bebedouro perto da porta.
-	var wc := Transform3D(Basis.IDENTITY, Vector3(4.35, 0.0, 6.0))
-	_tint_local(wc, Color(0.66, 0.68, 0.68), Vector3(0, 0.5, 0), Vector3(0.34, 0.95, 0.36), "flat")
-	_tint_local(wc, Color(0.16, 0.32, 0.46), Vector3(0, 0.98, 0), Vector3(0.2, 0.2, 0.2), "flat")
-	# Planta em vaso no canto nordeste.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.45, 0.0, 5.45)), Color(0.30, 0.22, 0.17), Vector3(0, 0.22, 0), Vector3(0.36, 0.44, 0.36), "flat")
-	for li in 5:
-		var ang := li * 1.256
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(14.45, 0.0, 5.45)), Color(0.16, 0.27, 0.18), Vector3(cos(ang) * 0.16, 0.7, sin(ang) * 0.16), Vector3(0.14, 0.56, 0.14), "flat", Vector3(sin(ang) * 0.4, ang, cos(ang) * 0.4))
-	_extinguisher(Vector3(14.84, 1.05, 6.4), -PI * 0.5)
-	_wall_sign("COORDENAÇÃO", Vector3(9.7, 2.72, 5.125), 0.0, 1.6, Color(0.84, 0.85, 0.82), 40, 0.0034)
-
+	for tz in [5.6, 7.6]:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(22.35, 0.0, tz)), Color(0.42, 0.38, 0.32), Vector3(0, 0.75, 0), Vector3(0.75, 0.045, 1.15), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(22.35, 0.0, tz)), COL_METAL, Vector3(0, 0.37, 0), Vector3(0.66, 0.72, 0.08), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(22.62, 0.0, tz)), Color(0.08, 0.09, 0.10), Vector3(0, 1.02, 0), Vector3(0.05, 0.34, 0.48), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(22.62, 0.0, tz)), Color(0.2, 0.2, 0.2), Vector3(0, 0.82, 0), Vector3(0.06, 0.12, 0.18), "satin")
+		_office_chair(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(21.65, 0.0, tz)))
+	# Armário-esconderijo no canto sudeste (contra a parede sul).
+	_locker_bank(Vector3(21.0, 0.0, 14.62), PI)
+	_notice_board(Vector3(14.6, 1.7, 4.125), 0.0, 1.5, 0.95)
+	_clock(Vector3(21.4, 2.45, 4.125), 0.0)
+	_extinguisher(Vector3(22.84, 1.05, 12.8), -PI * 0.5)
+	_door_plant(Vector3(13.7, 0.0, 14.2), 1.0)
+	_wall_sign("COORDENAÇÃO", Vector3(18.2, 2.72, 4.13), 0.0, 1.6, Color(0.84, 0.85, 0.82), 40, 0.0034)
+	# Janelas altas na parede leste (coordenação).
+	for wz in [9.5, 12.3]:
+		_high_window_east("coord", wz, 2.45, 1.7, 0.8, false)
 
 func _build_portaria() -> void:
 	_zone = "portaria"
-	for z in [7.2, 9.25]:
-		_fixture(0.0, z, true)
-	# Balcão de recepção no lado leste (centro x -1,5..1,5 livre para o portão).
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.9, 0.0, 8.2)), Color(0.30, 0.36, 0.34), Vector3(0, 0.42, 0), Vector3(0.95, 0.84, 1.9), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.9, 0.0, 8.2)), Color(0.56, 0.54, 0.46), Vector3(0, 0.865, 0), Vector3(1.08, 0.05, 2.05), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.72, 0.0, 7.75)), Color(0.08, 0.09, 0.10), Vector3(0, 1.08, 0), Vector3(0.05, 0.34, 0.5), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.72, 0.0, 7.75)), Color(0.2, 0.2, 0.2), Vector3(0, 0.9, 0), Vector3(0.06, 0.1, 0.18), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(2.85, 0.0, 8.65)), Color(0.18, 0.20, 0.22), Vector3(0, 0.92, 0), Vector3(0.24, 0.05, 0.3), "flat")
-	_office_chair(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(3.55, 0.0, 8.2)))
+	for z in [6.5, 11.5]:
+		_fixture(-7.5, z, false)
+	# Balcão de recepção (tampo em y=0,87 m) no centro do salão.
+	var cf := Transform3D(Basis.IDENTITY, Vector3(-6.0, 0.0, 6.5))
+	_tint_local(cf, Color(0.30, 0.36, 0.34), Vector3(0, 0.42, 0), Vector3(1.8, 0.84, 0.9), "flat")
+	_tint_local(cf, Color(0.56, 0.54, 0.46), Vector3(0, 0.845, 0), Vector3(1.9, 0.05, 1.0), "flat")
+	_tint_local(cf, Color(0.08, 0.09, 0.10), Vector3(-0.35, 1.06, -0.1), Vector3(0.5, 0.34, 0.05), "satin")
+	_tint_local(cf, Color(0.20, 0.20, 0.20), Vector3(-0.35, 0.88, -0.1), Vector3(0.18, 0.1, 0.06), "satin")
+	_tint_local(cf, Color(0.18, 0.20, 0.22), Vector3(0.4, 0.90, 0.15), Vector3(0.24, 0.05, 0.3), "flat")
+	_office_chair(Transform3D(Basis(Vector3.UP, 0.0), Vector3(-6.0, 0.0, 7.35)))
 	# Bancos de espera na parede oeste.
-	var bfr := Transform3D(Basis.IDENTITY, Vector3(-3.52, 0.0, 7.9))
-	_tint_local(bfr, Color(0.34, 0.40, 0.42), Vector3(0, 0.45, 0), Vector3(0.44, 0.05, 1.9), "flat")
-	_tint_local(bfr, Color(0.34, 0.40, 0.42), Vector3(-0.2, 0.78, 0), Vector3(0.05, 0.5, 1.9), "flat")
-	for sz in [-0.8, 0.8]:
-		_tint_local(bfr, COL_METAL, Vector3(0, 0.22, sz), Vector3(0.38, 0.44, 0.05), "satin")
-	# Guarda-corpos ladeando o corredor central (x=±2,05).
-	for sx in [-1.0, 1.0]:
-		var rx: float = sx * 2.05
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(rx, 0.0, 8.3)), Color(0.42, 0.45, 0.47), Vector3(0, 0.92, 0), Vector3(0.05, 0.05, 5.4), "satin")
-		for pz in [5.7, 7.2, 8.7, 10.2]:
-			_tint_local(Transform3D(Basis.IDENTITY, Vector3(rx, 0.0, pz)), Color(0.26, 0.29, 0.31), Vector3(0, 0.46, 0), Vector3(0.055, 0.92, 0.055), "satin")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(rx, 0.0, 8.3)), Color(0.42, 0.45, 0.47), Vector3(0, 0.52, 0), Vector3(0.03, 0.03, 5.4), "satin")
-	# Catracas estilizadas junto ao portão (postes e braços curtos).
-	for sx in [-1.0, 1.0]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx * 1.28, 0.0, 9.65)), Color(0.30, 0.33, 0.36), Vector3(0, 0.5, 0), Vector3(0.14, 1.0, 0.3), "satin")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx * 1.28, 0.0, 9.65)), Color(0.62, 0.64, 0.66), Vector3(0, 1.02, 0), Vector3(0.18, 0.045, 0.34), "satin")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx * 0.98, 0.0, 9.65)), Color(0.62, 0.64, 0.66), Vector3(0, 0.98, 0), Vector3(0.46, 0.03, 0.03), "satin")
-	_notice_board(Vector3(-3.875, 1.65, 9.6), PI * 0.5, 1.3, 0.9)
-	_extinguisher(Vector3(3.84, 1.05, 10.5), -PI * 0.5)
-	# Placa "PORTARIA" acima do arco (lado da portaria).
-	_wall_sign("PORTARIA", Vector3(0.0, 2.93, 5.125), 0.0, 1.5, Color(0.84, 0.85, 0.82), 44, 0.0038)
-	# Saída A (portão principal) — placa verde ao lado do portão.
-	_wall_sign("SAÍDA", Vector3(-2.4, 2.42, 10.945), 180.0, 0.82, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
+	for bz in [7.6, 9.8]:
+		_bench(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-10.55, 0.0, bz)), 1.9, Color(0.34, 0.40, 0.42))
+	# Armário do vigia (6 nichos) na parede oeste, ao lado do posto de detenção.
+	_guard_cabinet(Vector3(-10.45, 0.0, 12.5))
+	_wall_sign("ARMÁRIO DO VIGIA", Vector3(-10.875, 2.3, 12.5), 90.0, 1.35, Color(0.92, 0.84, 0.56), 34, 0.0034, Color(0.10, 0.10, 0.09))
+	# Catracas estilizadas junto ao portão (lado leste/oeste do vão central).
+	for sx in [-9.05, -5.95]:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, 13.35)), Color(0.30, 0.33, 0.36), Vector3(0, 0.5, 0), Vector3(0.2, 1.0, 0.34), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, 13.35)), Color(0.62, 0.64, 0.66), Vector3(0, 1.02, 0), Vector3(0.24, 0.045, 0.38), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx + (0.3 if sx < -7.5 else -0.3), 0.0, 13.35)), Color(0.62, 0.64, 0.66), Vector3(0, 0.98, 0), Vector3(0.46, 0.03, 0.03), "satin")
+	# Guarda-corpos ladeando o corredor central do salão (x=-8,9 e -6,1, de z=9,8 a 13,0).
+	for sx in [-8.95, -6.05]:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, 11.4)), Color(0.42, 0.45, 0.47), Vector3(0, 0.92, 0), Vector3(0.05, 0.05, 3.2), "satin")
+		for pz in [9.9, 11.4, 12.9]:
+			_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, pz)), Color(0.26, 0.29, 0.31), Vector3(0, 0.46, 0), Vector3(0.055, 0.92, 0.055), "satin")
+	# Quadro de avisos, extintor, planta e placas.
+	_notice_board(Vector3(-10.875, 1.65, 5.4), PI * 0.5, 1.3, 0.9)
+	_extinguisher(Vector3(-4.16, 1.05, 14.2), -PI * 0.5)
+	_door_plant(Vector3(-4.65, 0.0, 4.7), 1.0)
+	_wall_sign("PORTARIA", Vector3(-8.0, 2.95, 4.125), 0.0, 1.5, Color(0.84, 0.85, 0.82), 44, 0.0038)
+	_wall_sign("SAÍDA", Vector3(-10.0, 2.42, 14.875), 180.0, 0.82, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
 
+func _guard_cabinet(center: Vector3) -> void:
+	# Armário do vigia: 6 nichos (3 prateleiras x 2 colunas) para os itens confiscados.
+	var fr := Transform3D(Basis(Vector3.UP, PI * 0.5), center)
+	var wood := Color(0.36, 0.32, 0.26)
+	_tint_local(fr, wood.darkened(0.3), Vector3(0, 1.0, -0.33), Vector3(1.5, 2.0, 0.05), "flat")
+	for sx in [-1.0, 1.0]:
+		_tint_local(fr, wood, Vector3(sx * 0.72, 1.0, 0.0), Vector3(0.06, 2.0, 0.7), "flat")
+	_tint_local(fr, wood, Vector3(0, 1.99, 0.0), Vector3(1.5, 0.06, 0.72), "flat")
+	_tint_local(fr, wood, Vector3(0, 0.05, 0.0), Vector3(1.5, 0.1, 0.72), "flat")
+	_tint_local(fr, wood, Vector3(0, 1.24, 0.02), Vector3(0.05, 1.84, 0.66), "flat")
+	for sy in [0.62, 1.24, 1.84]:
+		_tint_local(fr, wood.lightened(0.05), Vector3(0, sy, 0.02), Vector3(1.4, 0.045, 0.66), "flat")
+	for col_i in 2:
+		for row_i in 3:
+			var nx := -0.36 + col_i * 0.72
+			var ny := 0.62 + row_i * 0.62
+			_tint_local(fr, Color(0.80, 0.78, 0.70), Vector3(nx, ny + 0.3, 0.36), Vector3(0.24, 0.07, 0.012), "flat")
+			_tint_local(fr, Color(0.84, 0.70, 0.34), Vector3(nx + 0.3, ny + 0.07, 0.37), Vector3(0.05, 0.08, 0.02), "satin")
 
 func _build_quadra() -> void:
 	_zone = "quadra"
 	# --- Piso da quadra: linhas de marcação (geometria fina sobre o piso) ---
 	var line_col := Color(0.74, 0.72, 0.64)
 	var y_l := 0.004
-	# Perímetro (x -13,2..-6,0; z -8,4..8,4).
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, y_l, -8.4)), line_col, Vector3.ZERO, Vector3(7.26, 0.006, 0.06), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, y_l, 8.4)), line_col, Vector3.ZERO, Vector3(7.26, 0.006, 0.06), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-13.2, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, 16.86), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-6.0, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, 16.86), "flat")
+	# Perímetro (x -21,0..-13,0; z -12,4..12,4).
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-17.0, y_l, -12.4)), line_col, Vector3.ZERO, Vector3(8.06, 0.006, 0.06), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-17.0, y_l, 12.4)), line_col, Vector3.ZERO, Vector3(8.06, 0.006, 0.06), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-21.0, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, 24.86), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-13.0, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, 24.86), "flat")
 	# Linha central e círculo central.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(7.26, 0.006, 0.06), "flat")
-	_tring(line_col, Vector3(-9.6, y_l + 0.002, 0.0), 1.8, 0.008)
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-17.0, y_l, 0.0)), line_col, Vector3.ZERO, Vector3(8.06, 0.006, 0.06), "flat")
+	_tring(line_col, Vector3(-17.0, y_l + 0.002, 0.0), 1.8, 0.008)
 	# Garrafões (chaves) nas duas quadras.
 	for sgn in [-1.0, 1.0]:
-		var z_base: float = sgn * 8.4
-		var z_ft: float = sgn * 5.2
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-11.1, y_l, (z_base + z_ft) * 0.5)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, absf(z_base - z_ft)), "flat")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-8.1, y_l, (z_base + z_ft) * 0.5)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, absf(z_base - z_ft)), "flat")
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, y_l, z_ft)), line_col, Vector3.ZERO, Vector3(3.06, 0.006, 0.06), "flat")
-		_tring(line_col, Vector3(-9.6, y_l + 0.002, z_ft), 0.95, 0.008)
+		var z_base: float = sgn * 12.4
+		var z_ft: float = sgn * 9.2
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-18.5, y_l, (z_base + z_ft) * 0.5)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, absf(z_base - z_ft)), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-15.5, y_l, (z_base + z_ft) * 0.5)), line_col, Vector3.ZERO, Vector3(0.06, 0.006, absf(z_base - z_ft)), "flat")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-17.0, y_l, z_ft)), line_col, Vector3.ZERO, Vector3(3.06, 0.006, 0.06), "flat")
+		_tring(line_col, Vector3(-17.0, y_l + 0.002, z_ft), 0.95, 0.008)
 		_hoop(sgn)
 	# --- Arquibancadas na parede oeste (fora do vão do portão B) ---
-	_bleachers(-7.6, -1.8)
-	_bleachers(2.6, 4.3)
-	_bleachers(7.8, 10.6)
-	# --- Palco baixo ao fundo norte ---
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.5, 0.0, -10.15)), Color(0.30, 0.25, 0.19), Vector3(0, 0.23, 0), Vector3(7.9, 0.46, 1.5), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.5, 0.0, -9.38)), Color(0.22, 0.18, 0.14), Vector3(0, 0.44, 0), Vector3(7.94, 0.06, 0.08), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.5, 0.0, -9.1)), Color(0.26, 0.22, 0.17), Vector3(0, 0.11, 0), Vector3(1.1, 0.22, 0.55), "flat")
-	# --- Caixote + cortina (esconderijo) no canto noroeste ---
-	_crate_hideout(Vector3(-12.5, 0.0, -8.5))
+	_bleachers(-13.5, -8.5)
+	_bleachers(-2.5, 1.0)
+	_bleachers(2.5, 6.5)
+	_bleachers(8.0, 13.0)
+	# --- Caixote aberto + manta (esconderijo) no canto noroeste ---
+	_crate_hideout(Vector3(-20.0, 0.0, -13.6))
 	# --- Bolas e cones ---
-	for b in [Vector3(-6.6, 0.12, 7.4), Vector3(-7.1, 0.12, 7.75), Vector3(-13.0, 0.12, 3.2)]:
+	for b in [Vector3(-13.0, 0.12, 9.4), Vector3(-13.5, 0.12, 9.8), Vector3(-21.0, 0.12, 2.8)]:
 		_tsphere(Color(0.56, 0.30, 0.16), b, 0.12)
-	for cpos in [Vector3(-13.0, 0.0, 8.95), Vector3(-12.3, 0.0, 8.95), Vector3(-5.85, 0.0, -8.95)]:
+	for cpos in [Vector3(-12.4, 0.0, 13.6), Vector3(-13.2, 0.0, 13.6), Vector3(-12.2, 0.0, -13.9)]:
 		_push("cone", "flat", Transform3D(Basis.from_scale(Vector3(0.3, 0.32, 0.3)), cpos + Vector3(0, 0.17, 0)), Color(0.64, 0.36, 0.17))
 		_tint_local(Transform3D(Basis.IDENTITY, cpos), Color(0.12, 0.13, 0.14), Vector3(0, 0.012, 0), Vector3(0.34, 0.024, 0.34), "flat")
 	# --- Treliças de aço e terças do teto alto ---
-	for tz in [-8.4, -4.2, 0.0, 4.2, 8.4]:
+	for tz in [-12.0, -8.0, -4.0, 0.0, 4.0, 8.0, 12.0]:
 		_truss(tz)
-	for px in [-13.6, -11.9, -10.2, -8.5, -6.8, -5.1]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(px, 0.0, 0.0)), Color(0.15, 0.17, 0.19), Vector3(0, 5.82, 0), Vector3(0.08, 0.1, 22.0), "satin")
+	for px in [-21.8, -20.2, -18.6, -17.0, -15.4, -13.8, -12.2]:
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(px, 0.0, 0.0)), Color(0.15, 0.17, 0.19), Vector3(0, 5.82, 0), Vector3(0.08, 0.1, 30.0), "satin")
 	# --- Refletores altos (4) ---
-	for hp in [Vector2(-11.6, -4.8), Vector2(-7.6, -4.8), Vector2(-11.6, 4.8), Vector2(-7.6, 4.8)]:
+	for hp in [Vector2(-19.5, -8.0), Vector2(-14.5, -8.0), Vector2(-19.5, 8.0), Vector2(-14.5, 8.0)]:
 		_high_bay(hp.x, hp.y, 5.0)
 	# --- Janelas altas da parede oeste (luar) ---
-	for wz in [-7.4, -4.4, -1.4, 1.6]:
+	for wz in [-13.0, -10.0, 0.2, 3.8, 10.5, 13.0]:
 		_high_window_west(wz)
-	# Saída B (portão de serviço da quadra) — placa verde ao lado do vão.
-	_wall_sign("SAÍDA", Vector3(-14.945, 2.42, 8.05), 90.0, 0.82, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
-	# Placa de ambiente + relógio + extintor na parede leste da quadra (face x=-4,1).
-	_wall_sign("QUADRA COBERTA", Vector3(-4.115, 3.1, -2.8), -90.0, 1.9, Color(0.84, 0.85, 0.82), 40, 0.0034)
-	_clock(Vector3(-4.115, 2.9, -5.2), -PI * 0.5)
-	_extinguisher(Vector3(-4.14, 1.05, 0.0), -PI * 0.5)
+	# Saída B (portão de serviço da quadra) — placa verde ao lado do vão (parede oeste, x=-23).
+	_wall_sign("SAÍDA", Vector3(-22.825, 2.42, -8.0), 90.0, 0.82, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
+	# Placa de ambiente + relógio + extintor na parede leste da quadra (face x=-11,1).
+	_wall_sign("QUADRA COBERTA", Vector3(-11.115, 3.1, -1.0), -90.0, 1.9, Color(0.84, 0.85, 0.82), 40, 0.0034)
+	_clock(Vector3(-11.115, 2.9, -3.0), -PI * 0.5)
+	_extinguisher(Vector3(-11.16, 1.05, 1.0), -PI * 0.5)
 
 func _truss(z: float) -> void:
 	var col := Color(0.15, 0.17, 0.19)
-	var fr := Transform3D(Basis.IDENTITY, Vector3(-9.6, 0.0, z))
-	_tint_local(fr, col, Vector3(0, 5.0, 0), Vector3(11.0, 0.12, 0.14), "satin")
-	_tint_local(fr, col, Vector3(0, 5.72, 0), Vector3(11.0, 0.12, 0.14), "satin")
+	var fr := Transform3D(Basis.IDENTITY, Vector3(-17.0, 0.0, z))
+	_tint_local(fr, col, Vector3(0, 5.0, 0), Vector3(12.0, 0.12, 0.14), "satin")
+	_tint_local(fr, col, Vector3(0, 5.72, 0), Vector3(12.0, 0.12, 0.14), "satin")
 	for i in 9:
-		var x := -5.25 + i * 1.3125
+		var x := -6.0 + i * 1.5
 		_tint_local(fr, col, Vector3(x, 5.36, 0), Vector3(0.07, 0.62, 0.07), "satin")
 	for i in 8:
-		var x := -4.6 + i * 1.3125
+		var x := -5.25 + i * 1.5
 		var sgn := 1.0 if i % 2 == 0 else -1.0
-		_tint_local(fr, col, Vector3(x, 5.36, 0), Vector3(1.05, 0.055, 0.065), "satin", Vector3(0, 0, sgn * 0.62))
+		_tint_local(fr, col, Vector3(x, 5.36, 0), Vector3(1.2, 0.055, 0.065), "satin", Vector3(0, 0, sgn * 0.62))
 
 func _hoop(sgn: float) -> void:
 	var col := Color(0.16, 0.18, 0.20)
-	var pole_z: float = sgn * 9.95
-	var board_z: float = sgn * 9.05
-	var rim_z: float = sgn * 8.72
+	var x := -17.0
+	var pole_z: float = sgn * 13.95
+	var board_z: float = sgn * 13.05
+	var rim_z: float = sgn * 12.72
 	# Poste + braço + painel + aro.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 0.0, pole_z)), col, Vector3(0, 1.95, 0), Vector3(0.15, 3.9, 0.15), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 0.0, pole_z)), col, Vector3(0, 0.1, 0), Vector3(0.5, 0.2, 0.5), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.62, (pole_z + board_z) * 0.5)), col, Vector3.ZERO, Vector3(0.1, 0.1, absf(pole_z - board_z)), "satin")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.62, board_z + sgn * 0.04)), Color(0.78, 0.78, 0.75), Vector3.ZERO, Vector3(1.8, 1.05, 0.045), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.4, board_z - sgn * 0.02)), Color(0.62, 0.20, 0.16), Vector3.ZERO, Vector3(0.62, 0.46, 0.02), "flat")
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.4, board_z - sgn * 0.02)), Color(0.78, 0.78, 0.75), Vector3.ZERO, Vector3(0.5, 0.34, 0.022), "flat")
-	var rfr := Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.05, rim_z))
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 0.0, pole_z)), col, Vector3(0, 1.95, 0), Vector3(0.15, 3.9, 0.15), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 0.0, pole_z)), col, Vector3(0, 0.1, 0), Vector3(0.5, 0.2, 0.5), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 3.62, (pole_z + board_z) * 0.5)), col, Vector3.ZERO, Vector3(0.1, 0.1, absf(pole_z - board_z)), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 3.62, board_z + sgn * 0.04)), Color(0.78, 0.78, 0.75), Vector3.ZERO, Vector3(1.8, 1.05, 0.045), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 3.4, board_z - sgn * 0.02)), Color(0.62, 0.20, 0.16), Vector3.ZERO, Vector3(0.62, 0.46, 0.02), "flat")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 3.4, board_z - sgn * 0.02)), Color(0.78, 0.78, 0.75), Vector3.ZERO, Vector3(0.5, 0.34, 0.022), "flat")
+	var rfr := Transform3D(Basis.IDENTITY, Vector3(x, 3.05, rim_z))
 	_push("ring", "flat", rfr * Transform3D(Basis.from_scale(Vector3(0.46, 0.05, 0.46)), Vector3.ZERO), Color(0.72, 0.36, 0.18))
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-9.6, 3.05, (rim_z + board_z) * 0.5)), col, Vector3.ZERO, Vector3(0.14, 0.04, absf(rim_z - board_z)), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 3.05, (rim_z + board_z) * 0.5)), col, Vector3.ZERO, Vector3(0.14, 0.04, absf(rim_z - board_z)), "satin")
 
 func _bleachers(z0: float, z1: float) -> void:
+	# Arquibancada em 4 degraus contra a parede oeste (x=-23): alturas 0,43 / 0,79 / 1,15 / 1,51 m.
 	var zc := (z0 + z1) * 0.5
 	var len := z1 - z0
 	var seat := Color(0.36, 0.41, 0.40)
 	var riser := Color(0.22, 0.26, 0.27)
 	for k in 4:
-		var x := -14.72 + k * 0.26
+		var x := -22.72 + k * 0.26
 		var h := 0.38 + k * 0.36
 		_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, 0.0, zc)), riser, Vector3(0, h * 0.5, 0), Vector3(0.26, h, len), "flat")
 		_tint_local(Transform3D(Basis.IDENTITY, Vector3(x, h + 0.025, zc)), seat, Vector3(0, 0, 0), Vector3(0.28, 0.05, len + 0.04), "flat")
 	# Corrimão frontal.
-	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-13.68, 0.0, zc)), Color(0.42, 0.45, 0.46), Vector3(0, 0.95, 0), Vector3(0.05, 0.05, len), "satin")
+	_tint_local(Transform3D(Basis.IDENTITY, Vector3(-21.68, 0.0, zc)), Color(0.42, 0.45, 0.46), Vector3(0, 0.95, 0), Vector3(0.05, 0.05, len), "satin")
 	for pz in [z0 + 0.15, z1 - 0.15]:
-		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-13.68, 0.0, pz)), Color(0.42, 0.45, 0.46), Vector3(0, 0.48, 0), Vector3(0.05, 0.95, 0.05), "satin")
+		_tint_local(Transform3D(Basis.IDENTITY, Vector3(-21.68, 0.0, pz)), Color(0.42, 0.45, 0.46), Vector3(0, 0.48, 0), Vector3(0.05, 0.95, 0.05), "satin")
 
 func _crate_hideout(center: Vector3) -> void:
+	# Caixote aberto por cima (vão interno escuro) com manta dobrada na borda.
 	var fr := Transform3D(Basis(Vector3.UP, 0.2), center)
 	var wood := Color(0.42, 0.34, 0.24)
-	_tint_local(fr, wood, Vector3(0, 0.55, 0), Vector3(1.1, 1.1, 1.1), "flat")
+	var wood_d := Color(0.30, 0.24, 0.17)
+	var half := 0.55
+	var h := 1.12
+	_tint_local(fr, wood, Vector3(0, 0.04, 0), Vector3(1.1, 0.08, 1.1), "flat")
+	# Quatro paredes (sem tampa).
+	_tint_local(fr, wood, Vector3(0, h * 0.5, -half + 0.04), Vector3(1.1, h, 0.08), "flat")
+	_tint_local(fr, wood, Vector3(0, h * 0.5, half - 0.04), Vector3(1.1, h, 0.08), "flat")
+	_tint_local(fr, wood, Vector3(-half + 0.04, h * 0.5, 0), Vector3(0.08, h, 1.1), "flat")
+	_tint_local(fr, wood, Vector3(half - 0.04, h * 0.5, 0), Vector3(0.08, h, 1.1), "flat")
+	# Interior escuro (vê-se o fundo pelo topo aberto).
+	_tint_local(fr, Color(0.06, 0.06, 0.065), Vector3(0, 0.085, 0), Vector3(0.96, 0.02, 0.96), "flat")
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_tint_local(fr, Color(0.30, 0.24, 0.17), Vector3(sx * 0.52, 0.55, sz * 0.52), Vector3(0.1, 1.12, 0.1), "satin")
-	for sy in [0.04, 1.06]:
-		_tint_local(fr, Color(0.30, 0.24, 0.17), Vector3(0, sy, 0), Vector3(1.14, 0.08, 1.14), "satin")
-	# Cortina/manta enrolada apoiada no caixote.
-	_tint_local(fr, Color(0.34, 0.38, 0.36), Vector3(0.12, 1.42, -0.42), Vector3(1.05, 0.62, 0.05), "flat", Vector3(-0.16, 0, 0))
-	_push("cyl_lo", "flat", fr * Transform3D(Basis.from_euler(Vector3(0, 0, PI * 0.5)) * Basis.from_scale(Vector3(0.055, 1.1, 0.055)), Vector3(0, 1.74, -0.47)), Color(0.30, 0.33, 0.32))
+			_tint_local(fr, wood_d, Vector3(sx * 0.52, h * 0.5, sz * 0.52), Vector3(0.07, h + 0.04, 0.07), "satin")
+	# Aros superiores das bordas.
+	for sz in [-1.0, 1.0]:
+		_tint_local(fr, wood_d, Vector3(0, h + 0.01, sz * (half - 0.04)), Vector3(1.14, 0.06, 0.1), "satin")
+	for sx in [-1.0, 1.0]:
+		_tint_local(fr, wood_d, Vector3(sx * (half - 0.04), h + 0.01, 0), Vector3(0.1, 0.06, 1.14), "satin")
+	# Manta dobrada apoiada na borda (não tampa o topo).
+	_tint_local(fr, Color(0.34, 0.38, 0.36), Vector3(0.36, h + 0.05, 0.3), Vector3(0.34, 0.08, 0.46), "flat", Vector3(0.0, 0.3, 0.08))
 
 
 # ---------------------------------------------------------------------------
