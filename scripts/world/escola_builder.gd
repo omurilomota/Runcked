@@ -1030,7 +1030,7 @@ func _build_corridor() -> void:
 		_fixture(x, -6.0, true)
 	# Quadro de energia na parede norte (z=-8) com conduíte e letreiro.
 	_breaker(12.0, -8.0)
-	_wall_sign("QUADRO DE ENERGIA", Vector3(12.0, 2.34, -7.885), 0.0, 1.15, Color(0.92, 0.84, 0.56), 34, 0.0034, Color(0.10, 0.10, 0.09))
+	_wall_sign("QUADRO DE ENERGIA", Vector3(11.78, 2.42, -7.885), 0.0, 1.0, Color(0.92, 0.84, 0.56), 28, 0.0032, Color(0.10, 0.10, 0.09))
 	# Armários-esconderijo no corredor.
 	_locker_bank(Vector3(8.0, 0.0, -7.67), 0.0)
 	_locker_bank(Vector3(20.5, 0.0, -7.67), 0.0)
@@ -1069,8 +1069,9 @@ func _breaker(x: float, z: float) -> void:
 	_tint_local(fr, Color(0.12, 0.12, 0.13), Vector3(0.12, 1.66, 0.166), Vector3(0.06, 0.16, 0.012), "flat")
 	_tint_local(fr, Color(0.12, 0.12, 0.13), Vector3(0.06, 1.58, 0.166), Vector3(0.16, 0.04, 0.012), "flat")
 	_push("box", "emit_amber", Transform3D(Basis.from_scale(Vector3(0.07, 0.07, 0.04)), Vector3(x + 0.24, 1.9, z + 0.27)))
-	# Conduíte subindo pela parede até o forro.
-	_tint_local(fr, Color(0.26, 0.29, 0.31), Vector3(0.28, 2.6, 0.04), Vector3(0.06, 1.1, 0.06), "satin")
+	# Conduíte subindo pela parede até o forro (pela direita do quadro).
+	_tint_local(fr, Color(0.26, 0.29, 0.31), Vector3(0.44, 2.6, 0.04), Vector3(0.06, 1.1, 0.06), "satin")
+	_tint_local(fr, Color(0.26, 0.29, 0.31), Vector3(0.36, 2.02, 0.04), Vector3(0.22, 0.06, 0.06), "satin")
 
 func _build_refeitorio() -> void:
 	_zone = "refeitorio"
@@ -1093,7 +1094,7 @@ func _build_refeitorio() -> void:
 	_long_table(Vector3(-6.5, 0.0, -11.2))
 	_long_table(Vector3(-2.5, 0.0, -11.2))
 	# Prateleira de apoio na parede sul (y=1,2 m).
-	_shelf_unit(Vector3(-9.8, 0.0, -8.7), 0.0, 1.2, 0.5, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.40, 0.34, 0.26), true)
+	_shelf_unit(Vector3(-9.8, 0.0, -8.7), PI, 1.2, 0.5, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.40, 0.34, 0.26), true)
 	# Mesa deitada de lado (esconderijo) + banco caído.
 	_overturned_table(Vector3(-8.5, 0.0, -9.0))
 	_tint_local(Transform3D(Basis.from_euler(Vector3(0, 0.5, PI * 0.5)), Vector3(0.4, 0.16, -9.6)), Color(0.32, 0.39, 0.41), Vector3.ZERO, Vector3(1.9, 0.045, 0.28), "flat")
@@ -1357,7 +1358,7 @@ func _build_coordenacao() -> void:
 	_tint_local(wd, Color(0.78, 0.77, 0.72), Vector3(-0.55, 0.785, 0.1), Vector3(0.28, 0.012, 0.2), "flat")
 	_office_chair(Transform3D(Basis(Vector3.UP, PI), Vector3(16.0, 0.0, 11.75)))
 	# Estante na parede sul (prateleiras em y = 0,4/0,8/1,2/1,6 m).
-	_shelf_unit(Vector3(18.0, 0.0, 14.475), 0.0, 2.0, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.32, 0.27, 0.20), true)
+	_shelf_unit(Vector3(18.0, 0.0, 14.475), PI, 2.0, 0.75, 1.9, [0.4, 0.8, 1.2, 1.6], Color(0.32, 0.27, 0.20), true)
 	# Mesas de trabalho com monitores junto à parede leste.
 	for tz in [5.6, 7.6]:
 		_tint_local(Transform3D(Basis.IDENTITY, Vector3(22.35, 0.0, tz)), Color(0.42, 0.38, 0.32), Vector3(0, 0.75, 0), Vector3(0.75, 0.045, 1.15), "flat")
@@ -1393,7 +1394,7 @@ func _build_portaria() -> void:
 		_bench(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-10.55, 0.0, bz)), 1.9, Color(0.34, 0.40, 0.42))
 	# Armário do vigia (6 nichos) na parede oeste, ao lado do posto de detenção.
 	_guard_cabinet(Vector3(-10.45, 0.0, 12.5))
-	_wall_sign("ARMÁRIO DO VIGIA", Vector3(-10.875, 2.3, 12.5), 90.0, 1.35, Color(0.92, 0.84, 0.56), 34, 0.0034, Color(0.10, 0.10, 0.09))
+	_wall_sign("ARMÁRIO DO VIGIA", Vector3(-10.875, 2.62, 12.5), 90.0, 1.45, Color(0.92, 0.84, 0.56), 34, 0.0034, Color(0.10, 0.10, 0.09))
 	# Catracas estilizadas junto ao portão (lado leste/oeste do vão central).
 	for sx in [-9.05, -5.95]:
 		_tint_local(Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, 13.35)), Color(0.30, 0.33, 0.36), Vector3(0, 0.5, 0), Vector3(0.2, 1.0, 0.34), "satin")
