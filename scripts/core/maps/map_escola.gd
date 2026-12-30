@@ -87,36 +87,34 @@ static func build() -> Dictionary:
 	# Todas ficam a >= 0,45 m de paredes, portas e esconderijos.
 	var item_anchors: Dictionary = {
 		"key": [
-			{"pos": Vector3(-1.6, 1.0, 7.0), "room": "portaria"},     # balcão da portaria
-			{"pos": Vector3(9.5, 0.95, 7.0), "room": "coord"},       # mesa da coordenação
-			{"pos": Vector3(6.5, 1.0, -9.6), "room": "refeitorio"},  # balcão do refeitório
-			{"pos": Vector3(11.8, 0.9, -4.2), "room": "sala1"},      # mesa da professora (sala 1)
-			{"pos": Vector3(11.8, 0.9, 0.9), "room": "sala2"},       # mesa da professora (sala 2)
-			{"pos": Vector3(0.6, 0.0, -1.5), "room": "corredor"},    # chão do corredor
-			{"pos": Vector3(-8.0, 0.0, -4.0), "room": "quadra"},     # chão da quadra
-			{"pos": Vector3(-2.9, 0.95, -7.5), "room": "refeitorio"},
-			{"pos": Vector3(13.2, 0.0, -1.4), "room": "sala1"},
+			{"pos": Vector3(0.6, 0.0, -1.5), "room": "corredor"},
+			{"pos": Vector3(-8.0, 0.0, -4.0), "room": "quadra"},
+			{"pos": Vector3(-13.6, 0.0, -4.0), "room": "quadra"},
+			{"pos": Vector3(-13.6, 0.0, 9.0), "room": "quadra"},
+			{"pos": Vector3(-2.0, 0.0, -5.0), "room": "corredor"},
+			{"pos": Vector3(2.0, 0.0, -3.0), "room": "corredor"},
+			{"pos": Vector3(12.0, 0.0, 6.2), "room": "coord"},
+			{"pos": Vector3(13.0, 0.0, 5.8), "room": "coord"},
 		],
 		"crowbar": [
-			{"pos": Vector3(-11.0, 0.0, 0.0), "room": "quadra"},
-			{"pos": Vector3(-13.6, 0.0, -4.0), "room": "quadra"},    # canto de materiais
+			{"pos": Vector3(2.0, 0.0, 0.0), "room": "corredor"},
+			{"pos": Vector3(11.8, 0.0, -4.2), "room": "sala1"},
 			{"pos": Vector3(5.5, 0.0, -9.8), "room": "refeitorio"},
 			{"pos": Vector3(13.0, 0.0, -6.9), "room": "refeitorio"},
 			{"pos": Vector3(-1.8, 0.0, -4.5), "room": "corredor"},
 			{"pos": Vector3(6.0, 0.0, 9.0), "room": "coord"},
 			{"pos": Vector3(13.8, 0.0, 4.0), "room": "sala2"},
 			{"pos": Vector3(-3.0, 0.0, 9.8), "room": "portaria"},
-			{"pos": Vector3(-13.6, 0.0, 9.0), "room": "quadra"},
 		],
 		"cutter": [
-			{"pos": Vector3(8.0, 0.0, -1.4), "room": "sala1"},
-			{"pos": Vector3(13.5, 0.0, -4.8), "room": "sala1"},
 			{"pos": Vector3(7.6, 0.0, 4.0), "room": "sala2"},
 			{"pos": Vector3(-6.0, 0.0, 8.5), "room": "quadra"},
 			{"pos": Vector3(-8.5, 0.0, -9.0), "room": "quadra"},
-			{"pos": Vector3(11.5, 0.0, -9.8), "room": "refeitorio"},
 			{"pos": Vector3(5.2, 0.0, 6.0), "room": "coord"},
-			{"pos": Vector3(3.0, 0.0, -1.0), "room": "corredor"},
+			{"pos": Vector3(-2.0, 0.0, 4.0), "room": "corredor"},
+			{"pos": Vector3(13.5, 0.0, -1.4), "room": "sala1"},
+			{"pos": Vector3(11.5, 0.0, -1.2), "room": "sala1"},
+			{"pos": Vector3(10.5, 0.0, 6.5), "room": "coord"},
 		],
 		"bottle": [
 			{"pos": Vector3(2.2, 0.95, -7.4), "room": "refeitorio"},
