@@ -11,13 +11,28 @@ const NavGraph = preload("res://scripts/core/nav_graph.gd")
 const ANCHOR_CLEARANCE := 0.45
 const TOOL_ROUTE_MIN := 12.0
 const ROUTE := {"key": 2.8, "crowbar": 2.6, "cutter": 2.6}
-const SCHOOL_ROOMS := ["quadra", "refeitorio", "corredor", "portaria", "sala1", "sala2", "coord"]
+const SCHOOL_ROOMS := [
+	"quadra", "refeitorio", "biblioteca", "laboratorio", "corredor", "corredor_sul",
+	"patio", "portaria", "banheiro_m", "banheiro_f", "vestiario", "sala1", "sala2", "coord",
+]
 const SCHOOL_DOORS := {
-	"porta_quadra": "normal", "porta_refeitorio": "normal", "porta_sala1": "normal",
-	"porta_sala2": "normal", "porta_coord": "normal",
+	"porta_quadra": "normal", "porta_refeitorio": "normal", "porta_biblioteca": "normal",
+	"porta_laboratorio": "normal", "porta_banheiro_m": "normal", "porta_banheiro_f": "normal",
+	"porta_vestiario": "normal", "porta_sala1": "normal", "porta_sala2": "normal", "porta_coord": "normal",
 	"portao_portaria": "key", "portao_quadra": "crowbar",
 	"janela_refeitorio": "cutter", "saida_incendio": "key",
 }
+const SCHOOL_HIDEOUT_ROOMS := {
+	"corredor": 2, "refeitorio": 1, "quadra": 1, "coord": 1, "biblioteca": 1, "vestiario": 1, "patio": 1,
+}
+const ANCHOR_SURFACE_MIN := 0.35
+const ANCHOR_SURFACE_MAX := 1.6
+const SCHOOL_PATROL_SEQ := [
+	"coord", "corredor_sul", "sala1", "corredor_sul", "corredor", "biblioteca", "corredor",
+	"refeitorio", "corredor", "laboratorio", "corredor", "banheiro_f", "corredor",
+	"banheiro_m", "corredor", "vestiario", "corredor", "quadra", "corredor", "patio",
+	"portaria", "patio", "corredor", "corredor_sul", "sala2", "corredor_sul", "coord",
+]
 
 var passed := 0
 var failed := 0
@@ -88,17 +103,59 @@ func test_map(map_id: String) -> void:
 			if found.is_empty() or str(found["type"]) != str(SCHOOL_DOORS[did]):
 				missing_doors.append(did)
 		check(missing_doors.is_empty(), "Escola: portas e rotas esperadas presentes", str(missing_doors))
-		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 30.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 22.0), "Escola: planta 30 x 22 m")
-		var hs: Dictionary = {}
+		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 46.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 30.0), "Escola: planta 46 x 30 m")
+		check(m["hideouts"].size() >= 6, "Escola: pelo menos 6 esconderijos", str(m["hideouts"].size()))
+		# Os esconderijos geram caixas "hideout" de 1,1 m em map_escola.
+		var hideout_boxes := {}
+		for b in boxes:
+			if str(b.get("kind", "")) == "hideout":
+				hideout_boxes[str(b.get("id", ""))] = b
+		var hideout_problems: Array = []
 		for h in m["hideouts"]:
-			hs[str(h["id"])] = true
-		check(m["hideouts"].size() == 5, "Escola: 5 esconderijos", str(m["hideouts"].size()))
-		# Esconderijos citados na especificação (2 armários no corredor, etc.)
+			var hb: Dictionary = hideout_boxes.get(str(h["id"]), {})
+			if hb.is_empty():
+				hideout_problems.append("%s sem caixa hideout" % str(h["id"]))
+				continue
+			var sw: float = float(hb["x1"]) - float(hb["x0"])
+			var sd: float = float(hb["z1"]) - float(hb["z0"])
+			if absf(sw - 1.1) > 0.01 or absf(sd - 1.1) > 0.01:
+				hideout_problems.append("%s com caixa %.2f x %.2f" % [str(h["id"]), sw, sd])
 		var by_area := {}
 		for h in m["hideouts"]:
-			by_area[_room_of(Vector3(h["x"], 0.0, h["z"]), areas)] = int(by_area.get(_room_of(Vector3(h["x"], 0.0, h["z"]), areas), 0)) + 1
-		check(int(by_area.get("corredor", 0)) == 2 and int(by_area.get("refeitorio", 0)) == 1 and int(by_area.get("quadra", 0)) == 1 and int(by_area.get("coord", 0)) == 1,
-			"Escola: esconderijos distribuídos (2 corredor, refeitório, quadra, coordenação)", str(by_area))
+			var hr := _room_of(Vector3(h["x"], 0.0, h["z"]), areas)
+			by_area[hr] = int(by_area.get(hr, 0)) + 1
+		check(hideout_problems.is_empty(), "Escola: cada esconderijo tem caixa hideout de 1,1 x 1,1 m", str(hideout_problems))
+		var dist_ok := true
+		for rid in SCHOOL_HIDEOUT_ROOMS.keys():
+			if int(by_area.get(rid, 0)) != int(SCHOOL_HIDEOUT_ROOMS[rid]):
+				dist_ok = false
+		check(dist_ok, "Escola: esconderijos distribuídos pelos cômodos", str(by_area))
+		# Quadro de energia (breaker) no corredor com waypoint de navegação ao lado.
+		var brk: Dictionary = m.get("breaker", {})
+		var brk_ok := not brk.is_empty() and str(brk.get("name", "")) != "" and brk.has("x") and brk.has("z") and wps_has(m, str(brk.get("waypoint", "")))
+		var brk_room := ""
+		var brk_wall_d := INF
+		if brk_ok:
+			var bpos := Vector3(float(brk["x"]), 0.0, float(brk["z"]))
+			brk_room = _room_of(m["waypoints"][str(brk["waypoint"])], areas)
+			var cor: Dictionary = areas.get("corredor", {})
+			if not cor.is_empty():
+				# O quadro fica na parede do corredor: o ponto (x,z) toca o retângulo do corredor.
+				brk_wall_d = Vector2(maxf(maxf(float(cor["x0"]) - bpos.x, 0.0), bpos.x - float(cor["x1"])), maxf(maxf(float(cor["z0"]) - bpos.z, 0.0), bpos.z - float(cor["z1"]))).length()
+		var brk_wp: Vector3 = (m["waypoints"][str(brk.get("waypoint", ""))] if brk_ok else Vector3.ZERO)
+		var brk_d := Vector2(brk_wp.x - float(brk.get("x", 0.0)), brk_wp.z - float(brk.get("z", 0.0))).length() if brk_ok else INF
+		check(brk_ok and brk_room == "corredor" and brk_d <= 3.5 and brk_wall_d <= 0.25, "Escola: breaker 'Quadro de Energia' na parede do corredor com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f wp=%s" % [brk_room, brk_d, brk_wall_d, str(brk.get("waypoint", ""))])
+		# Armário do vigia (cabinet) com 6 lugares, perto do posto/detenção.
+		var cab: Dictionary = m.get("cabinet", {})
+		var cab_ok := not cab.is_empty() and str(cab.get("name", "")) != "" and cab.has("x") and cab.has("z") and int(cab.get("slots", 0)) == 6
+		var cab_room := _room_of(Vector3(float(cab.get("x", 0.0)), 0.0, float(cab.get("z", 0.0))), areas) if cab_ok else ""
+		var cab_det := Vector2(float(cab.get("x", 0.0)) - m["detain"].x, float(cab.get("z", 0.0)) - m["detain"].z).length() if cab_ok else INF
+		var cab_in_box := false
+		if cab_ok:
+			for b in boxes:
+				if float(cab["x"]) >= float(b["x0"]) and float(cab["x"]) <= float(b["x1"]) and float(cab["z"]) >= float(b["z0"]) and float(cab["z"]) <= float(b["z1"]):
+					cab_in_box = true
+		check(cab_ok and cab_room == "portaria" and cab_det <= 6.0 and not cab_in_box, "Escola: cabinet 'Armário do Vigia' com 6 lugares na portaria, perto da detenção", "room=%s d=%.2f" % [cab_room, cab_det])
 
 	# --- Caixas de porta: espessura e vão ---
 	var door_boxes: Array = []
@@ -139,6 +196,20 @@ func test_map(map_id: String) -> void:
 				if dist < ANCHOR_CLEARANCE:
 					bad_anchors.append("%s %s a %.2f m de caixa %s (%s) — mínimo %.2f" % [type, str(pos), dist, str(b.get("kind", "?")), str(b.get("id", "")), ANCHOR_CLEARANCE])
 	check(bad_anchors.is_empty(), "%s: âncoras dentro do cômodo e a >= %.2f m de paredes/portas/esconderijos" % [map_id, ANCHOR_CLEARANCE], "\n    " + "\n    ".join(bad_anchors))
+	# Altura da âncora: chão (0) ou superfície real (mesa, balcão, prateleira, bancada, arquibancada).
+	var bad_y: Array = []
+	var on_surface := 0
+	for type in anchors.keys():
+		for a in anchors[type]:
+			var pos_y: Vector3 = a["pos"]
+			if is_zero_approx(pos_y.y):
+				continue
+			on_surface += 1
+			if pos_y.y < ANCHOR_SURFACE_MIN or pos_y.y > ANCHOR_SURFACE_MAX:
+				bad_y.append("%s %s: y=%.2f fora de [%.2f, %.2f]" % [type, str(pos_y), pos_y.y, ANCHOR_SURFACE_MIN, ANCHOR_SURFACE_MAX])
+	check(bad_y.is_empty(), "%s: y das âncoras é chão (0) ou altura de superfície" % map_id, "\n    ".join(bad_y))
+	if map_id == "escola":
+		check(on_surface >= 12, "Escola: âncoras apoiadas em superfícies (mesas, balcões, prateleiras, bancadas, arquibancada)", str(on_surface))
 	print("  (%s: %d âncoras no total)" % [map_id, total])
 	for type in ["key", "crowbar", "cutter", "bottle"]:
 		var n_anchors: int = (anchors.get(type, []) as Array).size()
@@ -209,7 +280,7 @@ func test_map(map_id: String) -> void:
 	for d in doors:
 		if d["type"] != "normal":
 			blocked_routes[d["id"]] = true
-	var start_id: String = "c_c" if map_id == "escola" else "r_gr"
+	var start_id: String = "c_mid" if map_id == "escola" else "r_gr"
 	var unreachable: Array = []
 	for wid in wps.keys():
 		if wid != start_id and nav.find_path(start_id, str(wid), blocked_routes).is_empty():
@@ -286,13 +357,18 @@ func test_map(map_id: String) -> void:
 			var rname := _room_of(wps[wid], areas)
 			if seq.is_empty() or seq[seq.size() - 1] != rname:
 				seq.append(rname)
-		var wanted := ["coord", "corredor", "refeitorio", "corredor", "portaria", "corredor", "quadra", "corredor"]
+		var wanted: Array = SCHOOL_PATROL_SEQ
 		var ok_seq := seq.size() >= wanted.size()
 		if ok_seq:
 			for i in wanted.size():
 				if str(seq[i]) != str(wanted[i]):
 					ok_seq = false
-		check(ok_seq, "Escola: patrulha coordenação→corredor→refeitório→corredor→portaria→corredor→quadra→corredor", str(seq))
+		check(ok_seq, "Escola: patrulha cobre coordenação, sala 1, biblioteca, refeitório, laboratório, banheiros, vestiário, quadra, portaria (via pátio), sala 2 e volta", str(seq))
+		var missing_patrol: Array = []
+		for a in areas.keys():
+			if not seq.has(str(a)):
+				missing_patrol.append(str(a))
+		check(missing_patrol.is_empty(), "Escola: patrulha passa por todos os cômodos", str(missing_patrol))
 		# Spawn do vigia na coordenação e detenção na portaria; spawns solo válidos.
 		check(_room_of(m["spawns"]["guard"], areas) == "coord", "Escola: vigia nasce na coordenação")
 		check(_room_of(m["detain"], areas) == "portaria", "Escola: detenção na portaria")
@@ -304,6 +380,12 @@ func test_map(map_id: String) -> void:
 				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
 					bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
 		check(bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Escola: 4 spawns solo livres", str(bad_spawns))
+
+func wps_has(m: Dictionary, wid: String) -> bool:
+	if wid == "":
+		return false
+	var wps: Dictionary = m.get("waypoints", {})
+	return wps.has(wid)
 
 func _room_of(pos: Vector3, areas: Dictionary) -> String:
 	for a in areas.values():
