@@ -126,6 +126,7 @@ static func build() -> Dictionary:
 			{"pos": Vector3(-9.5, 0.0, -12.0), "room": "beco_n1"},
 			{"pos": Vector3(-4.0, 0.0, 17.0), "room": "garagem"},
 			{"pos": Vector3(-18.0, 0.0, 8.0), "room": "mercado"},
+			{"pos": Vector3(-10.0, 0.0, 13.5), "room": "beco_s1"},
 		],
 		"key": [
 			{"pos": Vector3(-4.0, 0.0, -16.5), "room": "residencia"},
@@ -139,6 +140,9 @@ static func build() -> Dictionary:
 			{"pos": Vector3(-25.0, 0.0, -12.5), "room": "oficina"},
 			{"pos": Vector3(-16.0, 0.0, -10.5), "room": "oficina"},
 			{"pos": Vector3(-5.5, 0.0, 15.0), "room": "garagem"},
+			{"pos": Vector3(-27.0, 0.0, 12.5), "room": "mercado"},
+			{"pos": Vector3(-4.0, 0.0, -14.0), "room": "residencia"},
+			{"pos": Vector3(-10.0, 0.0, 18.0), "room": "beco_s1"},
 		],
 		"bottle": [
 			{"pos": Vector3(-18.0, 0.0, -19.0), "room": "oficina"},
