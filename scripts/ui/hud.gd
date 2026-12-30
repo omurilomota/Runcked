@@ -12,10 +12,61 @@ const D = preload("res://scripts/ui/design.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const W = preload("res://scripts/ui/hud_widgets.gd")
 const TOOL_ARTICLE := {"crowbar": "o", "key": "a", "cutter": "o", "bottle": "a"}
+## Duração (s) de cada canal de ferramenta e da sabotagem (contrato Fuga Suada).
+const TOOL_HOLD := {"key": 1.8, "cutter": 3.0, "crowbar": 3.5}
+const SABOTAGE_TIME := 1.2
+
+## Interior de armário/caixote visto por dentro: portas laterais com ripas
+## verticais, travessas e venezianas no topo/base, vinheta suave nas bordas.
+## O centro fica limpo para observar a sala e o vigia; nunca é uma tela preta.
+const HIDE_SHADER := """
+shader_type canvas_item;
+uniform float amount : hint_range(0.0, 1.0) = 0.0;
+uniform float near : hint_range(0.0, 1.0) = 0.0;
+
+float band(float v, float a, float b, float s) {
+	return smoothstep(a - s, a + s, v) * (1.0 - smoothstep(b - s, b + s, v));
+}
+
+void fragment() {
+	vec2 uv = UV;
+	vec4 ink = vec4(0.035, 0.047, 0.063, 1.0);
+	vec4 door = vec4(0.075, 0.088, 0.105, 1.0);
+	float s = 0.0035;
+	float bow = 0.020 * sin(uv.y * 3.14159265);
+	float side = 0.165 + bow;
+	float left = 1.0 - smoothstep(side - s, side + s, uv.x);
+	float right = smoothstep(1.0 - side - s, 1.0 - side + s, uv.x);
+	float groove_l = band(fract((uv.x + bow * 0.5) / 0.056), 0.40, 0.60, 0.045) * left;
+	float groove_r = band(fract((1.0 - uv.x + bow * 0.5) / 0.056), 0.40, 0.60, 0.045) * right;
+	float top = 1.0 - smoothstep(0.115 - s, 0.115 + s, uv.y);
+	float bot = smoothstep(0.885 - s, 0.885 + s, uv.y);
+	float slat_top = step(0.50, fract((uv.y - 0.155) / 0.040)) * band(uv.y, 0.155, 0.262, 0.004);
+	float slat_bot = step(0.50, fract((uv.y - 0.742) / 0.040)) * band(uv.y, 0.742, 0.848, 0.004);
+	float panel = max(max(left, right), max(top, bot));
+	float slats = max(slat_top, slat_bot) * 0.94;
+	vec2 q = (uv - 0.5) * vec2(1.0, 0.84);
+	float r = length(q);
+	float vig = smoothstep(0.39, 0.80, r) * (0.52 + near * 0.16);
+	float a = max(max(panel, slats), vig);
+	vec4 col = mix(door, ink, clamp(max(panel, slats), 0.0, 1.0));
+	col = mix(col, vec4(0.020, 0.024, 0.030, 1.0), max(groove_l, groove_r) * 0.55);
+	float edge_line = (band(uv.x, side - 0.007, side - 0.001, s) + band(uv.x, 1.0 - side + 0.001, 1.0 - side + 0.007, s)) * 0.45;
+	col = mix(col, vec4(0.19, 0.21, 0.24, 1.0), edge_line);
+	col.rgb = mix(col.rgb, col.rgb * vec3(1.10, 1.03, 0.92), near * 0.55);
+	col.a = clamp(a * amount, 0.0, 0.96);
+	COLOR = col;
+}
+"""
 
 var _root: Control
 var _hud_root: Control
-var _dark: ColorRect
+var _hide_overlay: ColorRect
+var _hide_mat: ShaderMaterial
+var _hide_amt := 0.0
+var _hide_target := 0.0
+var _hide_near_target := 0.0
+var _hide_near := 0.0
 var _flash: ColorRect
 var _flash_alpha := 0.0
 var _flash_color := Color(0.9, 0.15, 0.15)
@@ -55,6 +106,18 @@ var _chips_sig := ""
 var _extract_wrap: CenterContainer
 var _extract_pct: Label
 var _extract_ring
+
+# Canal (segurar E): destrancar/arrombar/cortar ou puxar o alarme
+var _chan_wrap: CenterContainer
+var _chan_pct: Label
+var _chan_ring
+var _chan_on := false
+var _chan_prog := -1.0
+var _chan_pct_int := -1
+var _chan_secs_str := ""
+var _chan_head := ""
+var _chan_label := ""
+var _chan_sab := false
 
 # --- Rotas de fuga (Cerco) ---
 var _routes_panel: PanelContainer
@@ -122,7 +185,6 @@ var _prompt_shifted := false
 var _extract_on := false
 var _extract_pct_int := -1
 var _extract_prog := -1.0
-var _dark_amt := -1.0
 var _hints_left := 22.0
 var _inv_last: Array = []
 var _inv_sel_last := -1
@@ -217,11 +279,19 @@ func _build() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	_dark = ColorRect.new()
-	_dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.0)
-	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_dark)
+	_hide_overlay = ColorRect.new()
+	_hide_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hide_overlay.color = Color.WHITE
+	_hide_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hide_sh := Shader.new()
+	hide_sh.code = HIDE_SHADER
+	_hide_mat = ShaderMaterial.new()
+	_hide_mat.shader = hide_sh
+	_hide_mat.set_shader_parameter("amount", 0.0)
+	_hide_mat.set_shader_parameter("near", 0.0)
+	_hide_overlay.material = _hide_mat
+	_hide_overlay.visible = false
+	_root.add_child(_hide_overlay)
 
 	_hud_root = Control.new()
 	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -236,6 +306,7 @@ func _build() -> void:
 	_build_prompt()
 	_build_chips()
 	_build_extract()
+	_build_channel()
 	_build_inventory()
 	_build_hints()
 	_build_overlay_column()
@@ -489,7 +560,7 @@ func _build_routes() -> void:
 		row["panel"].visible = false
 		v.add_child(row["panel"])
 		_route_rows.append(row)
-	_routes_helper = D.label("Sem rota sua: pegue a ferramenta certa e reivindique um portão.", D.FS_TINY, D.MUTED)
+	_routes_helper = D.label("Sem rota sua: pegue a ferramenta certa e segure E no portão.", D.FS_TINY, D.MUTED)
 	_routes_helper.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_routes_helper.custom_minimum_size = Vector2(214, 0)
 	v.add_child(_routes_helper)
@@ -773,23 +844,31 @@ func _carried_route_tool(me: Dictionary) -> String:
 	return ""
 
 ## Próxima ação do jogador, em uma linha: rota própria aberta, rota reivindicada
-## ou o passo anterior (pegar ferramenta / ir até uma rota).
+## ou o passo anterior (pegar ferramenta / ir até a rota certa e segurar E).
+## Durante o canal (segurando E) o anel junto à mira fala sozinho.
 func _objective_line_for(me: Dictionary, routes: Array, pid: int) -> Dictionary:
 	if me.is_empty() or _mode_of(me) != "free":
+		return {"text": "", "action": false}
+	if float(me.get("chan", 0.0)) > 0.0 or float(me.get("sab", 0.0)) > 0.0:
 		return {"text": "", "action": false}
 	for r in routes:
 		if int(r.get("claim", -1)) != pid:
 			continue
 		if bool(r.get("open", false)):
-			return {"text": "Extraia pelo seu portão (%ds)" % int(ceil(float(r.get("gate_left", 0.0)))), "action": true}
+			return {"text": "Extraia (%ds)" % int(ceil(float(r.get("gate_left", 0.0)))), "action": true}
 		var cd := float(r.get("gate_cd", 0.0))
 		if cd > 0.0:
 			return {"text": "Seu portão reabre em %ds" % int(ceil(cd)), "action": false}
-		return {"text": "Volte ao seu portão e reabra com E", "action": true}
+		return {"text": "Volte ao seu portão e SEGURE E", "action": true}
 	var tool := _carried_route_tool(me)
 	if tool == "":
 		return {"text": "Pegue uma ferramenta e reivindique uma rota", "action": false}
-	return {"text": "Vá até uma rota e reivindique com %s" % _tool_phrase(tool), "action": true}
+	for r in routes:
+		if int(r.get("claim", -1)) >= 0:
+			continue
+		if str(r.get("tool", "")) == tool:
+			return {"text": "Vá até %s e SEGURE E" % str(r.get("name", "a rota")), "action": true}
+	return {"text": "Vá até uma rota e SEGURE E com %s" % _tool_phrase(tool), "action": true}
 
 func _update_objective_line(me: Dictionary, info: Dictionary) -> void:
 	if _obj_line == null:
@@ -797,7 +876,7 @@ func _update_objective_line(me: Dictionary, info: Dictionary) -> void:
 	var routes: Array = info.get("routes", [])
 	var res := _objective_line_for(me, routes, _local_pid)
 	var text := str(res["text"])
-	var visible_now := text != "" and not _tutorial_mode and not bool(info.get("paused", false))
+	var visible_now := text != "" and not _tutorial_mode and not bool(info.get("paused", false)) and not bool(info.get("hidden", false))
 	if not visible_now:
 		_obj_line_sig = ""
 		_obj_line_shown = false
@@ -867,6 +946,41 @@ func _build_extract() -> void:
 	pill.add_child(hb)
 	v.add_child(pill)
 	_extract_wrap.add_child(v)
+
+func _build_channel() -> void:
+	_chan_wrap = CenterContainer.new()
+	_chan_wrap.anchor_left = 0.5
+	_chan_wrap.anchor_right = 0.5
+	_chan_wrap.anchor_top = 0.5
+	_chan_wrap.anchor_bottom = 0.5
+	_chan_wrap.offset_left = -170
+	_chan_wrap.offset_right = 170
+	_chan_wrap.offset_top = 34
+	_chan_wrap.offset_bottom = 160
+	_chan_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chan_wrap.visible = false
+	_hud_root.add_child(_chan_wrap)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chan_ring = W.ExtractRing.new()
+	_chan_ring.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(_chan_ring)
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var psb := D.style_panel(Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, 0.86), Color(D.LINE_HI.r, D.LINE_HI.g, D.LINE_HI.b, 0.9), 4, 1, 0)
+	psb.content_margin_left = 10
+	psb.content_margin_right = 10
+	psb.content_margin_top = 3
+	psb.content_margin_bottom = 3
+	pill.add_theme_stylebox_override("panel", psb)
+	_chan_pct = D.heading("", D.FS_TINY, D.TEXT)
+	_chan_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pill.add_child(_chan_pct)
+	v.add_child(pill)
+	_chan_wrap.add_child(v)
 
 func _build_inventory() -> void:
 	var wrap := Control.new()
@@ -1847,21 +1961,19 @@ func update_view(info: Dictionary) -> void:
 			_stamina_pct.modulate.a = 1.0
 
 	# --- Prompt, mira e indicadores ---
+	var guard: Dictionary = snap.get("guard", {})
+	var hidden_now := bool(info.get("hidden", false))
+	var near_hidden := _guard_near_hidden(guard, me, hidden_now)
 	var prompt: String = str(info.get("prompt", ""))
 	_set_prompt(prompt)
 	var ret_active := prompt != ""
 	if _reticle.active != ret_active:
 		_reticle.active = ret_active
-	_update_chips(me)
+	_update_chips(me, guard, near_hidden)
 
 	# --- Extração (anel junto à mira) ---
 	var prog: float = float(info.get("progress", -1.0))
-	# Durante a extração o anel ocupa o centro; o prompt desce para não sobrepor.
 	var ext_on := prog >= 0.0
-	if _prompt_shifted != ext_on:
-		_prompt_shifted = ext_on
-		_prompt_wrap.offset_top = 170 if ext_on else 38
-		_prompt_wrap.offset_bottom = 216 if ext_on else 84
 	if ext_on:
 		var p2 := clampf(prog, 0.0, 1.0)
 		if not _extract_on:
@@ -1883,21 +1995,27 @@ func update_view(info: Dictionary) -> void:
 		_extract_on = false
 		_extract_wrap.visible = false
 
+	# --- Canal (segurar E): anel compacto com verbo, % e segundos restantes ---
+	var chan_on := _update_channel(me, info)
+	# Durante a extração/canal o anel ocupa o centro; o prompt desce para não sobrepor.
+	var ring_focus := ext_on or chan_on
+	if _prompt_shifted != ring_focus:
+		_prompt_shifted = ring_focus
+		_prompt_wrap.offset_top = 170 if ring_focus else 38
+		_prompt_wrap.offset_bottom = 216 if ring_focus else 84
+
 	# --- Rotas de fuga: resumo compacto; detalhe só do que é seu ou está sob seu foco ---
 	_update_routes(info.get("routes", []), ps, pid, str(info.get("route_focus", "")))
 	_update_objective_line(me, info)
 
 	# --- Aviso do vigia (só perseguição) ---
-	var guard: Dictionary = snap.get("guard", {})
 	_update_guard(guard, me)
 
-	# --- Overlays de tela ---
-	var hide_amt: float = 0.62 if bool(info.get("hidden", false)) else 0.0
-	if _dark_amt != hide_amt:
-		_dark_amt = hide_amt
-		_dark.color = Color(D.INK_DEEP.r, D.INK_DEEP.g, D.INK_DEEP.b, hide_amt)
+	# --- Overlays de tela: interior do esconderijo (transição suave de 0,2 s) ---
+	_hide_target = 1.0 if hidden_now else 0.0
+	_hide_near_target = 1.0 if near_hidden else 0.0
 	var spectator := bool(info.get("spectator", false))
-	var ret_vis := not spectator and not bool(info.get("hidden", false))
+	var ret_vis := not spectator and not hidden_now
 	if _reticle.visible != ret_vis:
 		_reticle.visible = ret_vis
 	var hints_vis := not bool(info.get("paused", false)) and _hints_left > 0.0
@@ -1907,6 +2025,83 @@ func update_view(info: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 # Atualizações internas
 # ---------------------------------------------------------------------------
+
+## Canal de segurar E: "ARROMBANDO 62% · 1,3 s" ou "PUXANDO O ALARME 40% · 0,7 s".
+## Retorna true enquanto o anel está visível (o prompt desce para não sobrepor).
+func _update_channel(me: Dictionary, info: Dictionary) -> bool:
+	if me.is_empty() or bool(info.get("hidden", false)):
+		_stop_channel()
+		return false
+	var chan := clampf(float(me.get("chan", 0.0)), 0.0, 1.0)
+	var sab := clampf(float(me.get("sab", 0.0)), 0.0, 1.0)
+	var is_sab := sab > 0.0 and sab >= chan
+	var p := sab if is_sab else chan
+	if p <= 0.0:
+		_stop_channel()
+		return false
+	var head := ""
+	var total := 0.0
+	if is_sab:
+		head = "PUXANDO O ALARME"
+		total = SABOTAGE_TIME
+	else:
+		head = str(me.get("chan_verb", "")).to_upper()
+		if head == "":
+			head = "DESTRAVANDO"
+		total = float(me.get("chan_total", 0.0))
+		if total <= 0.0:
+			total = 1.8
+	var pct := int(round(p * 100.0))
+	var rem := maxf(0.0, (1.0 - p) * total)
+	var secs_str := ("%.1f" % rem).replace(".", ",")
+	if not _chan_on:
+		_chan_on = true
+		_chan_sab = is_sab
+		_chan_prog = p
+		_chan_pct_int = pct
+		_chan_secs_str = secs_str
+		_chan_head = head
+		_chan_label = "%s %d%% · %s s" % [head, pct, secs_str]
+		_chan_wrap.visible = true
+		_chan_ring.set_value(p, D.AMBER)
+		_chan_pct.text = _chan_label
+		return true
+	if _chan_sab != is_sab or _chan_head != head:
+		_chan_sab = is_sab
+		_chan_head = head
+		_chan_prog = p
+		_chan_ring.set_value(p, D.AMBER)
+	if absf(p - _chan_prog) > 0.004:
+		_chan_prog = p
+		_chan_ring.set_value(p, D.AMBER)
+	if pct != _chan_pct_int or secs_str != _chan_secs_str:
+		_chan_pct_int = pct
+		_chan_secs_str = secs_str
+		_chan_label = "%s %d%% · %s s" % [head, pct, secs_str]
+		_chan_pct.text = _chan_label
+	return true
+
+func _stop_channel() -> void:
+	if not _chan_on and not _chan_wrap.visible:
+		return
+	_chan_on = false
+	_chan_prog = -1.0
+	_chan_pct_int = -1
+	_chan_secs_str = ""
+	_chan_head = ""
+	_chan_wrap.visible = false
+
+## Fecha o anel do canal na hora (ex.: portão sabotado ou rota perdida na prisão).
+func clear_channel_feedback() -> void:
+	_stop_channel()
+	_obj_line_sig = ""
+
+func _guard_near_hidden(guard: Dictionary, me: Dictionary, hidden_now: bool) -> bool:
+	if not hidden_now or me.is_empty() or guard.is_empty():
+		return false
+	var dx := float(guard.get("x", 0.0)) - float(me.get("x", 0.0))
+	var dz := float(guard.get("z", 0.0)) - float(me.get("z", 0.0))
+	return Vector2(dx, dz).length() <= 5.0
 
 func _update_board_row(i: int, p: Dictionary, mode: String, is_me: bool) -> void:
 	var row: Dictionary = _board_rows[i]
@@ -1983,6 +2178,8 @@ func _parse_prompt(p: String) -> Dictionary:
 		if key == key.to_upper() and key != key.to_lower():
 			return {"kind": "action", "key": key, "text": p.substr(sp + 2).strip_edges()}
 	var upper := p.to_upper()
+	if upper.begins_with("SEGURE E"):
+		return {"kind": "action", "key": "E", "text": "SEGURE" + p.substr(8)}
 	if upper.begins_with("TRANCADA") or upper.begins_with("ROTA FECHADA"):
 		return {"kind": "locked", "key": "", "text": p}
 	return {"kind": "notice", "key": "", "text": p}
@@ -2027,8 +2224,9 @@ func _set_prompt(prompt: String) -> void:
 		tw.tween_property(_prompt_card, "modulate:a", 1.0, D.T_FAST).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 ## Indicadores permanentes: só ícones minúsculos e neutros (sem texto nem cor).
-## Texto apenas para os estados terminais (DETIDO / ESCAPOU).
-func _update_chips(me: Dictionary) -> void:
+## Texto apenas para estados terminais (DETIDO/ESCAPOU/ESCONDIDO), para o
+## alerta do vigia (âmbar discreto) e para o vigia perto do esconderijo.
+func _update_chips(me: Dictionary, guard: Dictionary = {}, near_hidden: bool = false) -> void:
 	var mode := "" if me.is_empty() else str(me.get("mode", "free"))
 	var det_left := 0
 	if mode == "detained":
@@ -2037,13 +2235,18 @@ func _update_chips(me: Dictionary) -> void:
 	var slow := not me.is_empty() and bool(me.get("slow", false)) and mode == "free"
 	var hid := not me.is_empty() and bool(me.get("hid", false))
 	var crouch := not me.is_empty() and bool(me.get("crouch", false)) and not hid
-	var sig := "%s|%d|%s|%s|%s|%s" % [mode, det_left, str(stun), str(slow), str(hid), str(crouch)]
+	var alert_on := bool(guard.get("alert", false))
+	var alert_left := int(ceil(float(guard.get("alert_left", 0.0)))) if alert_on else 0
+	var near_ok := hid and near_hidden
+	var sig := "%s|%d|%s|%s|%s|%s|%s|%d|%s" % [mode, det_left, str(stun), str(slow), str(hid), str(crouch), str(alert_on), alert_left, str(near_ok)]
 	if sig == _chips_sig:
 		return
 	_chips_sig = sig
 	for c in _chips_box.get_children():
 		_chips_box.remove_child(c)
 		c.queue_free()
+	if alert_on:
+		_chips_box.add_child(W.chip(("ALERTA · %ds" % alert_left) if alert_left > 0 else "ALERTA", D.AMBER, D.FS_TINY))
 	if mode == "escaped":
 		_chips_box.add_child(W.chip("ESCAPOU · ASSISTINDO", D.TEXT, D.FS_TINY))
 	elif mode == "detained":
@@ -2053,7 +2256,9 @@ func _update_chips(me: Dictionary) -> void:
 	if slow:
 		_chips_box.add_child(W.icon_badge("wind"))
 	if hid:
-		_chips_box.add_child(W.icon_badge("hide"))
+		_chips_box.add_child(W.chip("ESCONDIDO", D.MUTED, D.FS_TINY))
+		if near_ok:
+			_chips_box.add_child(W.chip("VIGIA PERTO", D.AMBER, D.FS_TINY))
 	elif crouch:
 		_chips_box.add_child(W.icon_badge("crouch"))
 
@@ -2376,6 +2581,19 @@ func _process(delta: float) -> void:
 		_guard_arrow.modulate.a = 0.70 + 0.30 * (0.5 + 0.5 * sin(_time * 8.0))
 	elif _guard_arrow.modulate.a != 1.0:
 		_guard_arrow.modulate.a = 1.0
+	# Interior do esconderijo: entra/sai em 0,2 s; tensão acompanha o vigia perto.
+	var hide_amt_new := move_toward(_hide_amt, _hide_target, delta / 0.2)
+	var hide_near_new := move_toward(_hide_near, _hide_near_target, delta / 0.25)
+	if hide_amt_new != _hide_amt or hide_near_new != _hide_near:
+		_hide_amt = hide_amt_new
+		_hide_near = hide_near_new
+		if _hide_mat != null:
+			_hide_mat.set_shader_parameter("amount", _hide_amt)
+			_hide_mat.set_shader_parameter("near", _hide_near)
+		if _hide_amt > 0.0 and not _hide_overlay.visible:
+			_hide_overlay.visible = true
+		elif _hide_amt <= 0.0 and _hide_target <= 0.0 and _hide_overlay.visible:
+			_hide_overlay.visible = false
 	# Toasts
 	for i in range(_toasts.size() - 1, -1, -1):
 		var t: Dictionary = _toasts[i]

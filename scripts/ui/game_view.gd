@@ -35,6 +35,10 @@ const ITEM_STYLE := {
 	"bottle": {"color": Color(0.35, 0.9, 0.5), "scale": 1.15, "ring": 0.3},
 }
 static var _halo_tex: GradientTexture2D = null
+## Contrato "Fuga Suada": tempo segurando E por ferramenta e sabotagem de rota.
+const TOOL_HOLD := {"key": 1.8, "cutter": 3.0, "crowbar": 3.5}
+const TOOL_VERB := {"key": "destrancar", "cutter": "cortar", "crowbar": "arrombar"}
+const SABOTAGE_SECS := 1.2
 
 var session = null
 var is_online := false
@@ -842,6 +846,13 @@ func _player_name(pid: int) -> String:
 		return "Jogador"
 	return str(p["name"])
 
+## Nome vindo de um evento: pid numérico ou texto já pronto.
+func _event_player_name(v: Variant) -> String:
+	if v is int or v is float:
+		return _player_name(int(v))
+	var txt := str(v).strip_edges()
+	return txt if txt != "" else "Jogador"
+
 func _process_events(events: Array) -> void:
 	for e in events:
 		var t: String = str(e.get("type", ""))
@@ -880,6 +891,21 @@ func _process_events(events: Array) -> void:
 			"gate_close":
 				if int(e.get("pid", -1)) == local_pid:
 					hud.add_toast("A janela de %s fechou — reabra com E." % str(e.get("name", "rota")), Ui.COL_ACCENT)
+			"sabotage":
+				var sab_pos := sim_pos_or_zero(e, "pos")
+				var sab_by := int(e.get("by", -1))
+				var sab_victim := int(e.get("victim", -1))
+				sfx.play_at("alarm", sab_pos, 4.0)
+				hud.add_toast("%s fechou o portão de %s" % [_event_player_name(e.get("by", -1)), _event_player_name(e.get("victim", -1))], Ui.COL_ACCENT)
+				if sab_victim == local_pid:
+					hud.flash(Color(1.0, 0.5, 0.2), 0.24)
+					hud.clear_channel_feedback()
+				if sab_by == local_pid:
+					_vm_play("door")
+			"claim_lost":
+				if int(e.get("pid", -1)) == local_pid:
+					hud.add_toast("Você foi preso — sua rota foi liberada", Ui.COL_DANGER)
+					hud.clear_channel_feedback()
 			"bottle_break":
 				sfx.play_at("bottle_break", Vector3(float(e["pos"][0]), 0.0, float(e["pos"][1])), 0.0)
 			"throw":
@@ -1019,6 +1045,7 @@ func _update_visuals(delta: float) -> void:
 		if not it_pick.is_empty():
 			it_cand = str(it_pick["id"])
 	var it_pos := Vector3(float(it_lp.get("x", 0.0)), 0.0, float(it_lp.get("z", 0.0)))
+	var it_labels: bool = it_lp.is_empty() or not bool(it_lp.get("hid", false))
 	var seen := {}
 	for it in snap.get("items", []):
 		var iid: String = str(it["id"])
@@ -1035,7 +1062,7 @@ func _update_visuals(delta: float) -> void:
 		var bob := 0.6 + 0.1 * sin(t * (5.2 if active else 2.3) + ix * 0.7 + iz * 0.4)
 		node.position = Vector3(ix, bob, iz)
 		node.rotation.y = t * (2.0 if active else 1.1)
-		_style_item_node(node, active, t, dl)
+		_style_item_node(node, active, t, dl, it_labels)
 	for iid in item_nodes.keys():
 		if not seen.has(iid):
 			item_nodes[iid].queue_free()
@@ -1115,7 +1142,8 @@ func _update_visuals(delta: float) -> void:
 				var chasing := gst == "chase" or gst == "capture"
 				var gd := Geom.dxz(Vector3(float(lp["x"]), 0.0, float(lp["z"])), Vector3(float(g["x"]), 0.0, float(g["z"])))
 				sfx.set_guard_proximity(gd, chasing)
-				sfx.set_tension(chasing or gst == "investigate" or gst == "search")
+				var hidden_near := bool(lp.get("hid", false)) and gd <= 5.0
+				sfx.set_tension(chasing or gst == "investigate" or gst == "search" or hidden_near)
 
 func _update_guard_visual(g: Dictionary, delta: float, t: float) -> void:
 	var gx := float(g["x"])
@@ -1251,8 +1279,10 @@ func _update_camera(delta: float) -> void:
 	var bob_x := cos(_cam_bob_phase) * (0.012 + 0.010 * run_f) * _cam_bob_amp
 	var roll := cos(_cam_bob_phase) * 0.006 * _cam_bob_amp
 
-	# FOV aumenta correndo (lerp 76 -> 82)
+	# FOV aumenta correndo (76 -> 82); dentro do esconderijo fecha um pouco (68).
 	var fov_target := 82.0 if (can_bob and bool(me.get("run", false)) and _cam_speed > 1.0) else 76.0
+	if hidden:
+		fov_target = 68.0
 	_cam_fov = lerpf(_cam_fov, fov_target, minf(1.0, delta * 6.0))
 	camera.fov = _cam_fov
 
@@ -1280,9 +1310,9 @@ func _update_camera(delta: float) -> void:
 	var eye: float = CFG.CROUCH_EYE_HEIGHT if crouch else CFG.EYE_HEIGHT
 	if detained:
 		eye = CFG.CROUCH_EYE_HEIGHT + 0.15
+	# Escondido: o sim já colocou o jogador no centro do esconderijo; a câmera fica
+	# ali, à altura dos olhos, e o mouse gira a cabeça para olhar a sala.
 	var ppos := Vector3(pos_x, 0.0, pos_z)
-	if hidden and _last_free_valid:
-		ppos = _last_free_pos
 	camera.global_position = Vector3(ppos.x + bob_x + shake_x, eye + py + bob_y - dip + shake_y, ppos.z)
 	camera.rotation = Vector3(pitch + sin(_time * 61.0) * 0.012 * shake_k, yaw, roll + shake_r)
 	_update_viewmodel(delta, me)
@@ -1446,7 +1476,7 @@ func _hud_info(me: Dictionary) -> Dictionary:
 			"gate_max": float(rst.get("gate_max", CFG.GATE_WINDOW)), "gate_cd": float(rst.get("gate_cd", 0.0)),
 		})
 	info["routes"] = route_rows
-	if state == "playing" and mode != "escaped" and mode != "detained":
+	if state == "playing" and mode != "escaped" and mode != "detained" and not hidden:
 		info["objective"] = _objective_text(me, route_rows)
 	if state != "playing":
 		return info
@@ -1473,23 +1503,31 @@ func _hud_info(me: Dictionary) -> Dictionary:
 		info["progress_text"] = "Extraindo... %d%%" % int(prog2 * 100.0)
 	return info
 
-## Objetivo atual do jogador para o HUD: pegar ferramenta, ir até uma rota
-## livre e reivindicar, ou extrair quando já tem uma rota reivindicada.
+## Objetivo atual do jogador para o HUD: pegar ferramenta, ir até a rota da
+## ferramenta carregada e SEGURAR E, ou extrair quando já tem rota reivindicada.
 func _objective_text(me: Dictionary, route_rows: Array) -> String:
+	if bool(me.get("hid", false)):
+		return ""
 	var inv: Array = me.get("inv", [])
 	if inv.is_empty():
 		return "Pegue uma ferramenta"
 	for row in route_rows:
 		if int(row.get("claim", -1)) == local_pid:
-			return "Extraia!"
+			if bool(row.get("open", false)):
+				return "Extraia (%ds)" % int(ceil(float(row.get("gate_left", 0.0))))
+			return "Volte ao seu portão e SEGURE E"
+	var want := _selected_tool(me)
 	var px := float(me.get("x", 0.0))
 	var pz := float(me.get("z", 0.0))
 	var best_name := ""
 	var best_d := INF
 	for z in map_data["extraction"]:
-		var st := _door_snapshot(str(z["door"]))
+		var did := str(z["door"])
+		var st := _door_snapshot(did)
 		var cl := int(st.get("claim", -1))
 		if cl >= 0 and cl != local_pid:
+			continue
+		if want != "" and str(door_defs.get(did, {}).get("type", "")) != want:
 			continue
 		var cx := (float(z["x0"]) + float(z["x1"])) * 0.5
 		var cz := (float(z["z0"]) + float(z["z1"])) * 0.5
@@ -1500,7 +1538,15 @@ func _objective_text(me: Dictionary, route_rows: Array) -> String:
 	if best_name == "":
 		var z0: Dictionary = map_data["extraction"][0]
 		best_name = str(z0["name"])
-	return "Vá até %s e reivindique" % best_name
+	return "Vá até %s e SEGURE E" % best_name
+
+## Ferramenta de rota selecionada agora ("" se a seleção não é chave/alicete/pé de cabra).
+func _selected_tool(me: Dictionary) -> String:
+	var inv: Array = me.get("inv", [])
+	if inv.is_empty():
+		return ""
+	var item := str(inv[clampi(int(me.get("sel", 0)), 0, inv.size() - 1)])
+	return item if TOOL_HOLD.has(item) else ""
 
 func _compute_prompt(me: Dictionary) -> String:
 	if me["mode"] != "free" or bool(me["stun"]):
@@ -1508,33 +1554,40 @@ func _compute_prompt(me: Dictionary) -> String:
 	if bool(me["hid"]):
 		return "E  Sair do esconderijo"
 	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
-	# Zona de extração
+	# Zona de extração: perto do portão o prompt do portão decide (segurar E).
 	for z in map_data["extraction"]:
 		if pos.x >= float(z["x0"]) and pos.x <= float(z["x1"]) and pos.z >= float(z["z0"]) and pos.z <= float(z["z1"]):
-			var st := _door_snapshot(str(z["door"]))
+			var zdid := str(z["door"])
+			var st := _door_snapshot(zdid)
 			if st.is_empty():
 				continue
 			var zclaim := int(st.get("claim", -1))
 			var zopen := bool(st.get("open", false))
-			if zopen and (zclaim < 0 or zclaim == local_pid):
-				break
-			if zclaim >= 0 and zclaim != local_pid:
-				return "REIVINDICADO POR %s" % _player_name(zclaim)
+			var near_door := false
+			if door_defs.has(zdid):
+				near_door = Geom.dist_to_box_xz(pos, MapDef.door_box(door_defs[zdid])) <= 2.4
 			if zclaim < 0:
-				return "ROTA FECHADA — selecione a ferramenta [1/2/3] e clique no portão"
+				if near_door:
+					break
+				return "ROTA FECHADA — selecione a ferramenta [1/2/3] e SEGURE E no portão"
+			if zclaim >= 0 and zclaim != local_pid:
+				if zopen and near_door:
+					break
+				return "REIVINDICADO POR %s" % _player_name(zclaim)
 			break
 	# Item mais próximo (ou o que está mirando, até 3 m)
 	var best_item := _pick_item(me)
 	if not best_item.is_empty():
 		return "E  Pegar %s" % str(CFG.ITEM_NAMES.get(best_item["type"], best_item["type"]))
-	# Porta mais próxima
+	# Porta mais próxima: 2,4 m para sabotar rota aberta de outro; 2,1 m no resto.
 	var best_door := ""
-	var best_dd := 2.1
+	var best_dd := 99.0
 	for did in door_defs.keys():
 		var dd: Dictionary = door_defs[did]
 		var box := MapDef.door_box(dd)
 		var dist := Geom.dist_to_box_xz(pos, box)
-		if dist <= best_dd:
+		var limit := 2.4 if _is_rival_open_route(str(did)) else 2.1
+		if dist <= limit and dist < best_dd:
 			best_dd = dist
 			best_door = did
 	if best_door != "":
@@ -1555,6 +1608,18 @@ func _compute_prompt(me: Dictionary) -> String:
 		return "E  Esconder  (%s)" % str(hideout_defs[best_h]["name"])
 	return ""
 
+## Rota aberta reivindicada por outro jogador (alvo de sabotagem segurando E).
+func _is_rival_open_route(door_id: String) -> bool:
+	var st := _door_snapshot(door_id)
+	var claim := int(st.get("claim", -1))
+	return bool(st.get("open", false)) and claim >= 0 and claim != local_pid
+
+func _secs_text(secs: float) -> String:
+	return ("%.1f s" % secs).replace(".", ",")
+
+func _hold_secs(tool: String) -> String:
+	return _secs_text(float(TOOL_HOLD.get(tool, 1.8)))
+
 func _pick_item(me: Dictionary) -> Dictionary:
 	var pos := Vector3(float(me["x"]), 0.0, float(me["z"]))
 	var me_yaw := float(me.get("yaw", 0.0))
@@ -1567,7 +1632,7 @@ func _pick_item(me: Dictionary) -> Dictionary:
 			best = it
 	return best
 
-func _style_item_node(node: Node3D, active: bool, t: float, dist: float) -> void:
+func _style_item_node(node: Node3D, active: bool, t: float, dist: float, labels_on: bool = true) -> void:
 	var ring := node.get_node_or_null("Ring") as MeshInstance3D
 	if ring != null:
 		# O anel fica sempre colado no piso, independente do balanço do item.
@@ -1584,7 +1649,7 @@ func _style_item_node(node: Node3D, active: bool, t: float, dist: float) -> void
 		halo.scale = Vector3.ONE * ((0.9 + 0.12 * sin(t * 5.0)) if active else 0.62)
 	var tag := node.get_node_or_null("Tag") as Label3D
 	if tag != null:
-		tag.visible = active or dist < 4.6
+		tag.visible = labels_on and (active or dist < 4.6)
 
 static func _halo_texture() -> Texture2D:
 	if _halo_tex != null:
@@ -1607,22 +1672,27 @@ func _door_prompt(door_id: String) -> String:
 	var st := _door_snapshot(door_id)
 	var claim := int(st.get("claim", -1))
 	var open_now := bool(st.get("open", false))
+	var tool := str(def.get("type", ""))
 	if claim >= 0:
 		if claim != local_pid:
+			if open_now:
+				return "E  SEGURE — puxar o alarme (%s)" % _secs_text(SABOTAGE_SECS)
 			return "REIVINDICADO POR %s" % _player_name(claim)
 		if open_now:
 			return "ROTA SUA — extraia agora (%ds)" % int(ceil(float(st.get("gate_left", 0.0))))
 		var cd := float(st.get("gate_cd", 0.0))
 		if cd > 0.0:
 			return "ROTA SUA — reabre em %ds" % int(ceil(cd))
-		return "E  Abrir %s" % str(def["name"])
+		return "E  SEGURE — reabrir %s (%s)" % [str(def["name"]), _hold_secs(tool)]
 	if bool(st.get("locked", false)):
-		if def["type"] == "crowbar":
-			return "TRANCADA — selecione o Pé de Cabra [1/2/3] e clique"
-		if def["type"] == "key":
-			return "TRANCADA — selecione a Chave do Portão [1/2/3] e clique"
-		if def["type"] == "cutter":
-			return "TRANCADA — selecione o Alicate de Corte [1/2/3] e clique"
+		if _selected_tool(_local_player()) == tool:
+			return "E  SEGURE — %s %s (%s)" % [str(TOOL_VERB.get(tool, "abrir")), str(def["name"]), _hold_secs(tool)]
+		if tool == "crowbar":
+			return "TRANCADA — selecione o Pé de Cabra [1/2/3] e SEGURE E"
+		if tool == "key":
+			return "TRANCADA — selecione a Chave do Portão [1/2/3] e SEGURE E"
+		if tool == "cutter":
+			return "TRANCADA — selecione o Alicate de Corte [1/2/3] e SEGURE E"
 	return ("E  Fechar %s" if open_now else "E  Abrir %s") % str(def["name"])
 
 # ---------------------------------------------------------------------------
