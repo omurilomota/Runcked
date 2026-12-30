@@ -230,20 +230,21 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 		elif str(c["push_zone"]) != open_zone:
 			c["push_zone"] = open_zone
 			if bool(c["alarm_fresh"]):
-				# Abrir a rota dispara o alarme e atrai o vigia: o bot recua,
-				# deixa o vigia investigar e a janela fechar, e só reabre depois.
+				# Abrir a rota dispara o alarme: o bot recua e espera o vigia
+				# chegar, buscar (~8 s) e sair antes de correr para a zona.
 				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_ALARM_WAIT_MIN, CFG.BOT_ALARM_WAIT_MAX)
 				c["alarm_fresh"] = false
 			elif int(c["reopen_fails"]) >= CFG.BOT_BOLD_AFTER_FAILS:
-				# Depois de perder algumas janelas, o bot arrisca o empurrão imediato.
-				c["push_after"] = t + sim.rng.randf_range(0.0, 1.5)
+				c["push_after"] = t + sim.rng.randf_range(4.5, 7.0)
 			else:
-				# Reabertura também dispara o alarme: espera cautelosa antes do empurrão final.
 				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_REOPEN_WAIT_MIN, CFG.BOT_REOPEN_WAIT_MAX)
 		var zdist_guard := 999.0
+		var guard_blocking := false
 		if know_guard:
 			zdist_guard = Geom.dxz(zc, guard_pos)
-		var holding: bool = t < float(c["push_after"]) or (zdist_guard < 11.0 and sim.time_left > 25.0)
+			if zdist_guard < 10.0 and guard_age < 1.9:
+				guard_blocking = true
+		var holding: bool = t < float(c["push_after"]) or (guard_blocking and sim.time_left > 20.0)
 		if holding:
 			if c["state"] != "wait" or str(c["zone_id"]) != "escape:" + open_zone:
 				var stage: float = CFG.BOT_STAGE_DIST if own_route else 10.0
@@ -485,9 +486,9 @@ func _begin_evade(p: Dictionary, c: Dictionary, guard_pos: Vector3, gdist: float
 	c["evade_until"] = t + CFG.BOT_EVADE_TIME
 	NavAgent.reset(p)
 
-func _pick_hideout(p: Dictionary, guard_pos: Vector3) -> String:
+func _pick_hideout(p: Dictionary, guard_pos: Vector3, max_dist: float = -1.0) -> String:
 	var best := ""
-	var best_d: float = CFG.BOT_USE_HIDEOUT_DIST
+	var best_d: float = CFG.BOT_USE_HIDEOUT_DIST if max_dist <= 0.0 else max_dist
 	for h in sim.hideouts:
 		if sim._hideout_occupant(h["id"]) != -1:
 			continue
@@ -511,6 +512,9 @@ func _pick_evade_point(p: Dictionary, guard_pos: Vector3) -> Vector3:
 		if bd > 26.0:
 			continue
 		var score := gd - 0.35 * bd
+		# Quebra de linha de visão vale mais que distância: o vigia perde o rastro.
+		if not sim.has_los(Vector3(guard_pos.x, CFG.GUARD_EYE_HEIGHT, guard_pos.z), Vector3(wp.x, 1.1, wp.z)):
+			score += 10.0
 		if score > best_score:
 			best_score = score
 			best = wp
@@ -530,6 +534,9 @@ func _wait_point(center: Vector3, desired: float, guard_pos: Vector3, use_guard:
 			if gd < 9.0:
 				continue
 			score += minf(gd, 22.0) * 0.05
+		# Prefere pontos sem linha de visão a partir da zona (cobertura).
+		if not sim.has_los(Vector3(center.x, 1.1, center.z), Vector3(wp.x, 1.1, wp.z)):
+			score += 25.0
 		if score > best_score:
 			best_score = score
 			best = wp
@@ -608,11 +615,34 @@ func _step_toward(p: Dictionary, target: Vector3, speed: float, dt: float) -> vo
 # Execução (movimento e interações)
 # ---------------------------------------------------------------------------
 
+## Defesa imediata quando o vigia chega perto: pé de cabra (atordoa) ou garrafa.
+func _defend_guard(p: Dictionary, c: Dictionary, t: float) -> void:
+	var gi: Array = _guard_info(p, c)
+	if not bool(gi[0]):
+		return
+	var gpos: Vector3 = gi[1]
+	var gd: float = Geom.dxz(p["pos"], gpos)
+	var pid: int = int(p["id"])
+	if gd < 2.5 and sim.find_inv(p, "crowbar") >= 0 and t >= float(c["use_cd"]):
+		sim.cmd_select(pid, sim.find_inv(p, "crowbar"))
+		sim.set_look(pid, Geom.yaw_from_dir(gpos - p["pos"]))
+		sim.cmd_use(pid, 0.0)
+		c["use_cd"] = t + 1.0
+	elif gd >= 2.6 and gd < 8.5 and sim.find_inv(p, "bottle") >= 0 and t >= float(c["throw_cd"]) and float(gi[2]) < 0.8:
+		sim.set_look(pid, Geom.yaw_from_dir(gpos - p["pos"]))
+		sim.cmd_select(pid, sim.find_inv(p, "bottle"))
+		var pitch: float = -0.25 if gd < 7.0 else -0.05
+		sim.cmd_use(pid, pitch)
+		c["throw_cd"] = t + 3.5
+
 func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 	var t: float = sim.time
 	var pid: int = int(p["id"])
 	var state: String = c["state"]
 	sim.set_input(pid, Vector2.ZERO, false, false, false)
+	p["crouch"] = true
+	if p["hidden"] < 0:
+		_defend_guard(p, c, t)
 
 	match state:
 		"idle":
@@ -625,6 +655,7 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				c["think_timer"] = 0.0
 			return
 		"zone":
+			p["crouch"] = false
 			var arrived_z: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.4)
 			if arrived_z:
 				_check_stuck(p, c, dt, false)
@@ -677,6 +708,7 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				return
 			var door: Dictionary = sim.door_by_id[did]
 			var box := _door_box(door)
+			p["crouch"] = true
 			var arrive_speed: float = CFG.BOT_RUN_SPEED if sim.route_claim_pid(did) == pid else CFG.BOT_SPEED
 			if sim.door_is_open_for(pid, did):
 				c["claimed_route"] = _route_of_door(did)
@@ -796,11 +828,14 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				c["think_timer"] = 0.0
 			return
 		"wait":
+			# Agachado reduz o alcance de visão do vigia (~45% menor).
+			p["crouch"] = true
 			var gi2: Array = _guard_info(p, c)
 			if gi2[0]:
 				sim.set_look(pid, Geom.yaw_from_dir(gi2[1] - p["pos"]))
 			# Caminha até o ponto de espera (recuo do alarme ou espera cautelosa).
-			NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_SPEED, dt, 0.6)
+			var wait_speed: float = CFG.BOT_RUN_SPEED if bool(c["run"]) else CFG.BOT_SPEED
+			NavAgent.move_to(sim, p, "player", c["target_pos"], wait_speed, dt, 0.6)
 			if str(c["zone_id"]).begins_with("escape:") and t > float(c["wait_until"]):
 				c["think_timer"] = 0.0
 			elif str(c["zone_id"]).begins_with("fallback") and t > float(c["wait_until"]):

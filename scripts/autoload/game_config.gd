@@ -108,12 +108,12 @@ const ALERT_VIEW_MULT := 1.2 # alcance de visão maior em alerta
 
 # --- Bots fugitivos ---
 const BOT_SPEED := 2.2
-const BOT_RUN_SPEED := 3.3
+const BOT_RUN_SPEED := 3.7
 const BOT_VIEW_RANGE := 15.0
 const BOT_FOV_DEG := 110.0
 const BOT_ITEM_VIEW_RANGE := 4.5
 const BOT_GUARD_SAFE_DIST := 8.0
-const BOT_GUARD_EVADE_DIST := 10.0
+const BOT_GUARD_EVADE_DIST := 8.0
 const BOT_THINK_INTERVAL := 0.65
 const BOT_EVADE_TIME := 2.6
 const BOT_HEAR_GUARD := 9.0
@@ -129,11 +129,11 @@ const BOT_HESITATE_CHANCE := 0.35
 const BOT_HESITATE_DIST := 14.0
 const BOT_HESITATE_COOLDOWN := 8.0
 const BOT_CLAIM_HESITATE_CHANCE := 0.55
-const BOT_ALARM_WAIT_MIN := 20.0 # após abrir a rota, recua e deixa o alarme esfriar
-const BOT_ALARM_WAIT_MAX := 25.0
-const BOT_REOPEN_WAIT_MIN := 16.0 # espera antes do empurrão final após reabrir
-const BOT_REOPEN_WAIT_MAX := 24.0
-const BOT_STAGE_DIST := 11.0 # distância do portão onde espera o vigia investigar
+const BOT_ALARM_WAIT_MIN := 8.5 # após abrir a rota, recua e deixa o vigia buscar (~8 s)
+const BOT_ALARM_WAIT_MAX := 9.5
+const BOT_REOPEN_WAIT_MIN := 8.5 # espera antes do empurrão final após reabrir
+const BOT_REOPEN_WAIT_MAX := 9.5
+const BOT_STAGE_DIST := 8.0 # distância do portão onde espera o vigia investigar
 const BOT_BOLD_AFTER_FAILS := 4 # após 2 janelas perdidas, arrisca o empurrão imediato
 
 # --- Rede ---
