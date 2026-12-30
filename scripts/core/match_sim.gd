@@ -45,6 +45,16 @@ var item_spawn: Dictionary = {} # type -> posição escolhida nesta partida
 var spawns: Dictionary = {}
 var detain_pos: Vector3 = Vector3.ZERO
 
+# --- v0.7.0: quadro de energia (blecaute) e armário do vigia ---
+var blackout_until := 0.0
+var breaker_pos: Vector3 = Vector3(-2.0, 0.0, 4.0)
+var breaker_name := "Quadro de Energia"
+var breaker_approach: Vector3 = Vector3.ZERO
+var cabinet_pos: Vector3 = Vector3.ZERO
+var cabinet_slots := 6
+var cabinet: Array = [] # [{"slot": int, "type": String}]
+var cabinet_approach: Vector3 = Vector3.ZERO
+
 var rng := RandomNumberGenerator.new()
 var seed_used := 0
 
@@ -123,6 +133,16 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 	nav = NavGraph.new()
 	nav.setup(waypoints, map["edges"])
 
+	# Quadro de energia e armário: dados do mapa, com padrões para mapas sem as chaves.
+	var brk: Dictionary = map.get("breaker", {})
+	breaker_pos = Vector3(float(brk.get("x", -2.0)), 0.0, float(brk.get("z", 4.0)))
+	breaker_name = str(brk.get("name", "Quadro de Energia"))
+	breaker_approach = _approach_for(breaker_pos, str(brk.get("waypoint", "")))
+	var cab: Dictionary = map.get("cabinet", {})
+	cabinet_pos = Vector3(float(cab.get("x", detain_pos.x - 1.2)), 0.0, float(cab.get("z", detain_pos.z)))
+	cabinet_slots = maxi(1, int(cab.get("slots", 6)))
+	cabinet_approach = _approach_for(cabinet_pos, str(cab.get("waypoint", "")))
+
 	# Itens: quantidades fixas por tipo, âncoras sorteadas sem repetição entre os pontos.
 	items.clear()
 	item_spawn.clear()
@@ -175,6 +195,8 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 	guard_noise_seq = -1
 	bot_noise_seq = -1
 	events.clear()
+	blackout_until = 0.0
+	cabinet.clear()
 	time = 0.0
 	time_left = CFG.MATCH_TIME
 	finished = false
@@ -206,8 +228,25 @@ func _make_player(id: int, nm: String) -> Dictionary:
 		"attack_cd": 0.0, "escaped_at": -1.0,
 		"chan": 0.0, "chan_door": "", "chan_verb": "", "chan_total": 0.0, "chan_pulse": 0.0,
 		"sab": 0.0, "sab_door": "",
+		"brk": 0.0, "cab": 0.0,
 		"nav_key": "", "nav_path": [], "nav_prev": "", "nav_goal_key": "", "nav_goal_pos": Vector3.ZERO,
 	}
+
+## Ponto de aproximação (waypoint) para uma âncora do mapa.
+func _approach_for(pos: Vector3, waypoint_id: String) -> Vector3:
+	if waypoint_id != "" and waypoints.has(waypoint_id):
+		return waypoints[waypoint_id]
+	if nav != null and not waypoints.is_empty():
+		var wid: String = nav.nearest_visible_id(pos, static_boxes, Geom)
+		if wid != "" and waypoints.has(wid):
+			return waypoints[wid]
+	return pos
+
+func is_blackout() -> bool:
+	return time < blackout_until
+
+func blackout_left() -> float:
+	return maxf(0.0, blackout_until - time)
 
 ## Transforma um slot humano em bot (usado em desconexões no servidor).
 func convert_to_bot(pid: int) -> void:
@@ -758,15 +797,23 @@ func _update_channels(dt: float) -> void:
 			p["chan_door"] = did
 			p["chan_total"] = hold
 			p["chan_verb"] = _tool_verb(tool)
-			p["chan"] = minf(1.0, float(p["chan"]) + dt / hold)
 			p["stamina"] = maxf(0.0, float(p["stamina"]) - CFG.CHANNEL_STAMINA_DRAIN * dt)
 			p["chan_pulse"] = float(p["chan_pulse"]) + dt
-			if float(p["chan_pulse"]) >= CFG.CHANNEL_NOISE_INTERVAL:
-				p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_NOISE_INTERVAL
-				emit_noise(p["pos"], CFG.CHANNEL_NOISE_RADIUS, "tool_work", int(p["id"]))
-			if float(p["chan"]) >= 1.0:
-				_claim_route(p, door)
-				_clear_channel(p)
+			if is_blackout():
+				# Sem energia a trava cede em silêncio (só o pulso baixo da ferramenta).
+				p["chan"] = minf(1.0, float(p["chan"]) + dt / hold)
+				if float(p["chan_pulse"]) >= CFG.CHANNEL_NOISE_INTERVAL:
+					p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_NOISE_INTERVAL
+					emit_noise(p["pos"], CFG.CHANNEL_NOISE_RADIUS, "tool_work", int(p["id"]))
+				if float(p["chan"]) >= 1.0:
+					_claim_route(p, door)
+					_clear_channel(p)
+			else:
+				# Com energia ligada a trava resiste: o canal não progride e pulsa alarme.
+				p["chan"] = 0.0
+				if float(p["chan_pulse"]) >= CFG.CHANNEL_ALARM_INTERVAL:
+					p["chan_pulse"] = float(p["chan_pulse"]) - CFG.CHANNEL_ALARM_INTERVAL
+					emit_noise(Vector3(door["x"], 0.0, door["z"]), CFG.NOISE_ALARM, "alarm", int(p["id"]))
 			continue
 		_clear_channel(p)
 		# --- Sabotagem de rota rival aberta ---
@@ -782,6 +829,98 @@ func _update_channels(dt: float) -> void:
 				_clear_sabotage(p)
 			continue
 		_clear_sabotage(p)
+
+## Interações de segurar E que não são portas: quadro de energia e armário do vigia.
+func _update_special_holds(dt: float) -> void:
+	for p in players:
+		var pid: int = int(p["id"])
+		if p["mode"] != "free" or p["hidden"] >= 0 or time < float(p["stun_until"]):
+			p["brk"] = 0.0
+			p["cab"] = 0.0
+			continue
+		if not bool(p["in_interact"]) or (p["in_move"] as Vector2).length() > 0.01:
+			p["brk"] = 0.0
+			p["cab"] = 0.0
+			continue
+		# --- Quadro de energia: com a luz ligada, segurar E desliga por BLACKOUT_TIME ---
+		if not is_blackout() and Geom.dxz(p["pos"], breaker_pos) <= CFG.BREAKER_RANGE:
+			p["cab"] = 0.0
+			p["brk"] = minf(1.0, float(p["brk"]) + dt / CFG.BREAKER_HOLD_TIME)
+			if float(p["brk"]) >= 1.0:
+				p["brk"] = 0.0
+				_trigger_blackout(pid)
+			continue
+		p["brk"] = 0.0
+		# --- Armário do vigia: retira o item do último slot ocupado ---
+		if cabinet.is_empty() or p["inv"].size() >= CFG.INVENTORY_SIZE or Geom.dxz(p["pos"], cabinet_pos) > CFG.CABINET_RANGE:
+			p["cab"] = 0.0
+			continue
+		p["cab"] = minf(1.0, float(p["cab"]) + dt / CFG.CABINET_HOLD_TIME)
+		if float(p["cab"]) >= 1.0:
+			p["cab"] = 0.0
+			_take_from_cabinet(p)
+
+func _trigger_blackout(pid: int) -> void:
+	blackout_until = time + CFG.BLACKOUT_TIME
+	emit_noise(breaker_pos, CFG.BREAKER_NOISE_RADIUS, "breaker", pid)
+	events.append({"type": "blackout", "by": pid})
+	_toast(pid, "Energia desligada! Luz e alarmes fora do ar por %ds." % int(CFG.BLACKOUT_TIME))
+
+func _cabinet_free_slot() -> int:
+	for s in cabinet_slots:
+		var used := false
+		for c in cabinet:
+			if int(c["slot"]) == s:
+				used = true
+				break
+		if not used:
+			return s
+	return -1
+
+## Itens confiscados na captura vão para o armário (primeiro slot livre); se cheio, caem no chão.
+func _confiscate_to_cabinet(p: Dictionary) -> void:
+	var inv: Array = p["inv"]
+	if inv.is_empty():
+		return
+	var stored: Array = []
+	var n := inv.size()
+	for i in n:
+		var slot: int = _cabinet_free_slot()
+		if slot >= 0:
+			cabinet.append({"slot": slot, "type": inv[i]})
+			stored.append(inv[i])
+		else:
+			var ang := TAU * float(i) / float(max(1, n))
+			var pos := move_pos(cabinet_pos, Vector3(cos(ang), 0.0, sin(ang)) * 0.9, 0.3)
+			_spawn_ground_item(inv[i], pos)
+	inv.clear()
+	p["sel"] = 0
+	if not stored.is_empty():
+		events.append({"type": "cabinet_store", "items": stored, "by": "guard"})
+
+func _take_from_cabinet(p: Dictionary) -> void:
+	if cabinet.is_empty():
+		return
+	var best_i := 0
+	for i in cabinet.size():
+		if int(cabinet[i]["slot"]) > int(cabinet[best_i]["slot"]):
+			best_i = i
+	var item: Dictionary = cabinet[best_i]
+	var type: String = str(item["type"])
+	if type == "bottle" and count_bottles(p["inv"]) >= CFG.MAX_BOTTLES:
+		return
+	cabinet.remove_at(best_i)
+	p["inv"].append(type)
+	p["sel"] = p["inv"].size() - 1
+	events.append({"type": "cabinet_take", "item": type, "item_type": type, "pid": int(p["id"]), "slot": int(item["slot"])})
+	_toast(int(p["id"]), "Recuperou do armário: %s" % CFG.ITEM_NAMES.get(type, type))
+
+func cabinet_snapshot() -> Array:
+	var out: Array = []
+	for c in cabinet:
+		out.append({"slot": int(c["slot"]), "type": str(c["type"])})
+	out.sort_custom(func(a, b): return int(a["slot"]) < int(b["slot"]))
+	return out
 
 func _complete_sabotage(p: Dictionary, d: Dictionary) -> void:
 	var pid: int = int(p["id"])
@@ -800,7 +939,7 @@ func _complete_sabotage(p: Dictionary, d: Dictionary) -> void:
 	_toast(pid, "Você fechou o portão de %s!" % players[owner_pid]["name"])
 
 ## Abre uma rota de fuga pela primeira vez: consome a ferramenta, reivindica a rota
-## para o jogador, dispara o alarme e abre a janela de extração.
+## para o jogador e abre a janela de extração (o barulho acontece durante o canal).
 func _claim_route(p: Dictionary, d: Dictionary) -> void:
 	if int(d.get("claim_pid", -1)) >= 0:
 		return
@@ -817,7 +956,6 @@ func _claim_route(p: Dictionary, d: Dictionary) -> void:
 	d["gate_cd_until"] = 0.0
 	_rebuild_blocked()
 	_rebuild_blocking()
-	_emit_route_alarm(p, d)
 	_toast(pid, "Você reivindicou %s! Extraia em até %ds." % [d["name"], int(CFG.GATE_WINDOW)])
 
 ## O dono reabre a própria rota (sem item) respeitando o cooldown de GATE_REOPEN_CD.
@@ -984,6 +1122,7 @@ func capture_player(pid: int) -> void:
 	if lost_claims:
 		_rebuild_blocked()
 		_rebuild_blocking()
+	_confiscate_to_cabinet(p)
 	guard["target_pid"] = -1
 	guard["state"] = "capture"
 	guard["state_timer"] = 0.0
@@ -1238,19 +1377,24 @@ func _step_extraction(dt: float) -> void:
 				p["in_interact"] = false
 				p["in_jump"] = false
 				p["jump_req"] = false
+				_clear_channel(p)
+				_clear_sabotage(p)
 				_ground_player(p)
 				p["crouch"] = false
 				p["run"] = false
 				NavAgent.reset(p)
 				emit_noise(p["pos"], 6.0, "escape", int(p["id"]))
-				events.append({"type": "escaped", "pid": p["id"]})
-				_finish(int(p["id"]), "extraction")
-				return
+				var order: int = count_escaped()
+				p["escape_order"] = order
+				events.append({"type": "escaped", "pid": p["id"], "order": order})
+				if count_escaped() >= players.size():
+					_finish(int(p["id"]), "all_escaped")
+					return
 		else:
 			p["escape_progress"] = 0.0
 
 func _finish_by_time() -> void:
-	_finish(escaped_pid(), "time")
+	_finish(-1, "time")
 
 func _finish(w: int, reason: String) -> void:
 	if finished:
@@ -1273,6 +1417,9 @@ func step(dt: float) -> void:
 	tick_count += 1
 	time += dt
 	time_left = maxf(0.0, time_left - dt)
+	if blackout_until > 0.0 and time >= blackout_until:
+		blackout_until = 0.0
+		events.append({"type": "blackout_end"})
 	_update_route_gates()
 
 	# 1) Timers, libertação automática e movimento dos humanos
@@ -1304,6 +1451,7 @@ func step(dt: float) -> void:
 	bot_ai.step(self, dt)
 
 	# 4.5) Canal de ferramenta/sabotagem (segurar E)
+	_update_special_holds(dt)
 	_update_channels(dt)
 
 	# 5) Passos (ruído) dos jogadores e do vigia
@@ -1348,6 +1496,7 @@ func build_snapshot() -> Dictionary:
 			"y": p["y"], "vy": p["vy"], "air": not bool(p["grounded"]),
 			"chan": float(p["chan"]), "chan_door": p["chan_door"], "chan_verb": p["chan_verb"], "chan_total": float(p["chan_total"]),
 			"sab": float(p["sab"]), "sab_door": p["sab_door"],
+			"brk": float(p["brk"]), "cab": float(p["cab"]),
 		})
 	var ds: Array = []
 	for d in doors:
@@ -1370,6 +1519,7 @@ func build_snapshot() -> Dictionary:
 	var snap := {
 		"t": time, "left": time_left, "finished": finished, "winner": winner, "reason": finish_reason,
 		"players": ps, "doors": ds, "items": its, "bottles": bs,
+		"blackout_left": blackout_left(), "cabinet": cabinet_snapshot(),
 		"guard": {
 			"x": guard["pos"].x, "z": guard["pos"].z, "yaw": guard["yaw"], "state": guard["state"],
 			"stun": time < float(guard["stun_until"]), "imm": time < float(guard["immune_until"]),

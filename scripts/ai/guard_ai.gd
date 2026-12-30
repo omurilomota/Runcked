@@ -67,6 +67,8 @@ func guard_would_see(sim, target_pos: Vector3, crouch: bool) -> bool:
 		range_lim *= CFG.GUARD_VIEW_RANGE_CROUCH_FACTOR
 	if _alerted(sim):
 		range_lim *= CFG.ALERT_VIEW_MULT
+	if sim.is_blackout():
+		range_lim *= CFG.GUARD_VIEW_BLACKOUT_MULT
 	if dist > range_lim:
 		return false
 	if dist > 0.001:
@@ -95,6 +97,8 @@ func _can_see(sim, p: Dictionary) -> bool:
 		range_lim *= 1.15
 	if _alerted(sim):
 		range_lim *= CFG.ALERT_VIEW_MULT
+	if sim.is_blackout():
+		range_lim *= CFG.GUARD_VIEW_BLACKOUT_MULT
 	if dist > range_lim:
 		return false
 	var fov: float = deg_to_rad(CFG.GUARD_CHASE_FOV_DEG) if g["state"] == "chase" else deg_to_rad(CFG.GUARD_FOV_DEG)
