@@ -70,6 +70,7 @@ func _ensure_ctl(p: Dictionary) -> Dictionary:
 		"wait_until": 0.0,
 		"hesitate_until": 0.0, "hesitate_cd": 0.0,
 		"push_zone": "", "push_after": 0.0, "alarm_fresh": false, "reopen_fails": 0,
+		"claimed_route": "", "sab_cd": 0.0, "sab_door": "", "sab_until": 0.0,
 		"poi_done_at": 0.0,
 		"last_pos": p["pos"], "stuck_timer": 0.0, "stuck_hits": 0,
 		"fallback_toggle": 0,
@@ -185,8 +186,38 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			_begin_hesitate(p, c)
 			return
 
+	# ---- Reivindicação perdida (captura): reavalia o plano ----
+	var claimed_now: String = str(c["claimed_route"])
+	if claimed_now != "" and sim.route_claimed_by(claimed_now) != pid:
+		c["claimed_route"] = ""
+		c["plan"] = ""
+		c["plan_switch_cd"] = 0.0
+		c["state"] = "idle"
+		c["push_zone"] = ""
+		c["reopen_fails"] = 0
+		c["alarm_fresh"] = false
+		c["think_timer"] = 0.0
+
+	# ---- Ocupado sabotando: só sai quando a porta fecha ou o tempo acaba ----
+	if c["state"] == "sabotage":
+		return
+
 	# ---- Minha rota aberta? Ir para a zona de extração ----
 	var open_zone: String = sim.nearest_open_zone(p["pos"], pid)
+	# ---- Sabotagem oportunista: rota rival aberta por perto ----
+	if open_zone == "" and str(p["chan_door"]) == "" and t >= float(c["sab_cd"]):
+		var rival_door: String = _nearby_rival_open_door(p, 6.0)
+		if rival_door != "":
+			c["sab_cd"] = t + sim.rng.randf_range(5.0, 8.0)
+			if sim.rng.randf() < 0.4:
+				c["state"] = "sabotage"
+				c["sab_door"] = rival_door
+				c["sab_until"] = t + 8.0
+				c["target_pos"] = _door_approach(rival_door)
+				c["run"] = true
+				NavAgent.reset(p)
+				c["think_timer"] = 0.0
+				return
 	if open_zone == "":
 		if str(c["push_zone"]) != "":
 			c["reopen_fails"] = int(c["reopen_fails"]) + 1
@@ -522,6 +553,57 @@ func _door_approach(door_id: String) -> Vector3:
 			best = wp
 	return best
 
+func _route_of_door(door_id: String) -> String:
+	for z in sim.extraction:
+		if str(z["door"]) == door_id:
+			return str(z["id"])
+	return ""
+
+## Porta de rota rival aberta mais próxima dentro de radius (ou "").
+func _nearby_rival_open_door(p: Dictionary, radius: float) -> String:
+	var pid: int = int(p["id"])
+	var best := ""
+	var best_d := radius
+	for d in sim.doors:
+		if not sim.route_door_to_zone.has(d["id"]) or not d["open"]:
+			continue
+		var cp: int = int(d.get("claim_pid", -1))
+		if cp < 0 or cp == pid:
+			continue
+		var dist := Geom.dist_to_box_xz(p["pos"], _door_box(d))
+		if dist <= best_d:
+			best_d = dist
+			best = d["id"]
+	return best
+
+## Aproxima o bot do vão de uma porta. Retorna true quando já está a <= 2,4 m.
+func _approach_door(p: Dictionary, door_id: String, c: Dictionary, speed: float, dt: float, stop: float = -1.0) -> bool:
+	if not sim.door_by_id.has(door_id):
+		return false
+	if stop <= 0.0:
+		stop = CFG.CHANNEL_RANGE - 0.1
+	var door: Dictionary = sim.door_by_id[door_id]
+	var box := _door_box(door)
+	if Geom.dist_to_box_xz(p["pos"], box) <= stop:
+		return true
+	var target: Vector3 = c["target_pos"]
+	if Geom.dxz(p["pos"], target) > 0.5:
+		NavAgent.move_to(sim, p, "player", target, speed, dt, 0.4)
+	if Geom.dist_to_box_xz(p["pos"], box) <= stop:
+		return true
+	if Geom.dxz(p["pos"], target) <= 0.8:
+		_step_toward(p, Vector3(door["x"], 0.0, door["z"]), speed, dt)
+	return Geom.dist_to_box_xz(p["pos"], box) <= stop
+
+func _step_toward(p: Dictionary, target: Vector3, speed: float, dt: float) -> void:
+	var dir := Vector3(target.x - p["pos"].x, 0.0, target.z - p["pos"].z)
+	if dir.length() < 0.01:
+		return
+	dir = dir.normalized()
+	p["pos"] = sim.move_pos(p["pos"], dir * speed * dt, p["radius"], int(p["id"]))
+	p["yaw"] = Geom.yaw_from_dir(dir)
+	p["moving"] = true
+
 # ---------------------------------------------------------------------------
 # Execução (movimento e interações)
 # ---------------------------------------------------------------------------
@@ -593,47 +675,80 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				c["state"] = "idle"
 				c["think_timer"] = 0.0
 				return
+			var door: Dictionary = sim.door_by_id[did]
+			var box := _door_box(door)
 			var arrive_speed: float = CFG.BOT_RUN_SPEED if sim.route_claim_pid(did) == pid else CFG.BOT_SPEED
-			var arrived_d: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], arrive_speed, dt, 0.4)
-			if arrived_d or Geom.dxz(p["pos"], c["target_pos"]) < 1.0:
-				var box := _door_box(sim.door_by_id[did])
-				var claimer: int = sim.route_claim_pid(did)
-				if sim.door_is_open_for(pid, did):
-					c["state"] = "idle"
-					c["think_timer"] = 0.0
-					return
-				if claimer == pid:
-					# Rota própria fechada: reabre com E (sem consumir item) quando o cooldown passa.
-					var cd_until: float = float(sim.door_by_id[did].get("gate_cd_until", 0.0))
-					if sim.time >= cd_until and Geom.dist_to_box_xz(p["pos"], box) <= 2.1:
+			if sim.door_is_open_for(pid, did):
+				c["claimed_route"] = _route_of_door(did)
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			var claimer: int = sim.route_claim_pid(did)
+			if claimer == pid:
+				# Rota própria fechada: reabre com E (sem consumir item) quando o cooldown passa.
+				if Geom.dist_to_box_xz(p["pos"], box) > 1.9:
+					_approach_door(p, did, c, arrive_speed, dt, 1.9)
+				else:
+					var cd_until: float = float(door.get("gate_cd_until", 0.0))
+					if sim.time >= cd_until:
 						sim.cmd_interact(pid)
 					if sim.door_is_open_for(pid, did):
 						c["alarm_fresh"] = false
+						c["claimed_route"] = _route_of_door(did)
 						c["state"] = "idle"
 						c["think_timer"] = 0.0
-					return
-				if claimer >= 0:
-					# Outro jogador tomou a rota: replaneja (às vezes hesita antes).
-					c["state"] = "idle"
-					c["plan"] = ""
-					c["think_timer"] = 0.0
-					if sim.rng.randf() < CFG.BOT_CLAIM_HESITATE_CHANCE:
-						_begin_hesitate(p, c)
-					return
-				var need: String = str(sim.door_by_id[did]["type"])
-				var idx: int = sim.find_inv(p, need)
-				if idx < 0:
-					c["state"] = "idle"
-					c["think_timer"] = 0.0
-					return
-				sim.cmd_select(pid, idx)
-				if Geom.dist_to_box_xz(p["pos"], box) <= (2.8 if need == "key" else 2.6):
-					sim.cmd_use(pid, 0.0)
-				if sim.door_is_open_for(pid, did):
-					c["alarm_fresh"] = true
-					c["state"] = "idle"
-					c["think_timer"] = 0.0
-			_check_stuck(p, c, dt, true)
+				return
+			if claimer >= 0:
+				# Outro jogador tomou a rota: replaneja (às vezes hesita antes).
+				c["state"] = "idle"
+				c["plan"] = ""
+				c["think_timer"] = 0.0
+				if sim.rng.randf() < CFG.BOT_CLAIM_HESITATE_CHANCE:
+					_begin_hesitate(p, c)
+				return
+			var need: String = str(door["type"])
+			var idx: int = sim.find_inv(p, need)
+			if idx < 0:
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			sim.cmd_select(pid, idx)
+			if Geom.dist_to_box_xz(p["pos"], box) > CFG.CHANNEL_RANGE - 0.1:
+				_approach_door(p, did, c, arrive_speed, dt)
+				_check_stuck(p, c, dt, true)
+				return
+			# Dentro do alcance: segura E parado até o canal completar.
+			sim.set_input(pid, Vector2.ZERO, false, false, true)
+			sim.set_look(pid, Geom.yaw_from_dir(Vector3(door["x"] - p["pos"].x, 0.0, door["z"] - p["pos"].z)))
+			if sim.route_claimed_by(_route_of_door(did)) == pid or sim.door_is_open_for(pid, did):
+				c["alarm_fresh"] = true
+				c["claimed_route"] = _route_of_door(did)
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+			return
+		"sabotage":
+			var sid: String = str(c["sab_door"])
+			if not sim.door_by_id.has(sid):
+				c["sab_door"] = ""
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			var sdoor: Dictionary = sim.door_by_id[sid]
+			var sclaimer: int = int(sdoor.get("claim_pid", -1))
+			if not sdoor["open"] or sclaimer < 0 or sclaimer == pid or t >= float(c["sab_until"]):
+				# Portão fechou (ou janela acabou): sai e volta ao plano.
+				c["sab_door"] = ""
+				c["sab_cd"] = t + sim.rng.randf_range(4.0, 8.0)
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			var sbox := _door_box(sdoor)
+			if Geom.dist_to_box_xz(p["pos"], sbox) > CFG.SABOTAGE_RANGE - 0.1:
+				_approach_door(p, sid, c, CFG.BOT_RUN_SPEED, dt)
+				_check_stuck(p, c, dt, true)
+				return
+			sim.set_input(pid, Vector2.ZERO, false, false, true)
+			sim.set_look(pid, Geom.yaw_from_dir(Vector3(sdoor["x"] - p["pos"].x, 0.0, sdoor["z"] - p["pos"].z)))
 			return
 		"evade":
 			var arrived_e: bool = NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.7)

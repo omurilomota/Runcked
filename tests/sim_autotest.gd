@@ -24,6 +24,7 @@ func _initialize() -> void:
 	test_jump()
 	test_extraction_and_time()
 	test_claimed_routes()
+	test_fuga_suada()
 	test_bots_limited_knowledge()
 	test_school_smoke()
 	var full_results := test_full_matches()
@@ -57,6 +58,11 @@ func new_sim_map(seed_v: int, humans: Array, map_id: String) -> MatchSim:
 	var sim = MatchSim.new()
 	sim.setup(seed_v, ["A1", "A2", "B1", "B2"], humans, map_id)
 	return sim
+
+func hold_interact(sim, pid: int, seconds: float, dt: float = 1.0 / 30.0) -> void:
+	sim.set_input(pid, Vector2.ZERO, false, false, true)
+	run(sim, seconds, dt)
+	sim.set_input(pid, Vector2.ZERO, false, false, false)
 
 # ---------------------------------------------------------------------------
 
@@ -297,7 +303,9 @@ func test_doors_key_alarm() -> void:
 	p0["inv"] = ["key"]
 	p0["sel"] = 0
 	sim.cmd_use(0)
-	check(gate["open"] and not gate["locked"], "Chave destranca o portão principal")
+	check(not gate["open"], "Clique (cmd_use) não destranca o portão na hora")
+	hold_interact(sim, 0, CFG.TOOL_HOLD_KEY + 0.15)
+	check(gate["open"] and not gate["locked"], "Chave destranca o portão principal segurando E")
 	var alarm := false
 	for e in sim.events:
 		if e["type"] == "alarm":
@@ -311,7 +319,9 @@ func test_doors_key_alarm() -> void:
 	p0["sel"] = 0
 	p0["pos"] = Vector3(23.0, 0.0, -26.8)
 	sim.cmd_use(0)
-	check(gb["open"], "Pé de cabra abre o Portão de Serviço")
+	check(not gb["open"], "Golpe de pé de cabra (clique) não abre a rota na hora")
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CROWBAR + 0.15)
+	check(gb["open"], "Pé de cabra abre o Portão de Serviço segurando E")
 
 func test_crowbar_stun() -> void:
 	print("--- Pé de cabra: atordoamento e imunidade ---")
@@ -573,7 +583,7 @@ func test_claimed_routes() -> void:
 	p0["pos"] = Vector3(30.9, 0.0, -21.8)
 	p0["inv"] = ["cutter"]
 	p0["sel"] = 0
-	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CUTTER + 0.15)
 	check(gate["open"] and not gate["locked"] and int(gate["claim_pid"]) == 0, "Alicate reivindica a Cerca do Pátio para quem abriu")
 	check(not p0["inv"].has("cutter"), "Alicate é consumido ao abrir a rota")
 	var alarm_ev := false
@@ -624,7 +634,7 @@ func test_claimed_routes() -> void:
 	q0["pos"] = Vector3(-15.8, 0.0, 27.4)
 	q0["inv"] = ["crowbar"]
 	q0["sel"] = 0
-	sim2.cmd_use(0)
+	hold_interact(sim2, 0, CFG.TOOL_HOLD_CROWBAR + 0.15)
 	check(door2["open"] and int(door2["claim_pid"]) == 0, "Pé de cabra reivindica o Bueiro da Viela Sul")
 	q0["pos"] = Vector3(-15.8, 0.0, 22.6) # sai da zona
 	q1["pos"] = Vector3(-15.8, 0.0, 27.4)
@@ -667,9 +677,265 @@ func test_claimed_routes() -> void:
 	r3["pos"] = Vector3(30.9, 0.0, -21.8)
 	r3["inv"] = ["cutter"]
 	r3["sel"] = 0
-	sim3.cmd_use(0)
+	hold_interact(sim3, 0, CFG.TOOL_HOLD_CUTTER + 0.15)
 	sim3.step(1.0 / 30.0)
 	check(sim3.guard["state"] == "investigate", "Vigia investiga o alarme de uma rota mesmo longe (ruído global)", "estado=%s" % sim3.guard["state"])
+
+func test_fuga_suada() -> void:
+	print("--- Fuga Suada: canal de ferramenta, sabotagem, captura e alerta ---")
+	check(is_equal_approx(CFG.TOOL_HOLD_KEY, 1.8) and is_equal_approx(CFG.TOOL_HOLD_CUTTER, 3.0) and is_equal_approx(CFG.TOOL_HOLD_CROWBAR, 3.5),
+		"Constantes de canal: chave 1,8s, alicate 3,0s, pé de cabra 3,5s")
+	check(is_equal_approx(CFG.EXTRACT_TIME, 6.0) and is_equal_approx(CFG.GATE_WINDOW, 22.0) and is_equal_approx(CFG.GATE_REOPEN_CD, 8.0) and is_equal_approx(CFG.SABOTAGE_TIME, 1.2),
+		"Constantes: extração 6s, janela 22s, reabertura 8s, sabotagem 1,2s")
+	check(is_equal_approx(CFG.ALERT_TIME, 20.0) and is_equal_approx(CFG.ALERT_PATROL_MULT, 1.15) and is_equal_approx(CFG.ALERT_VIEW_MULT, 1.2) and is_equal_approx(CFG.GUARD_ALARM_SEARCH, 8.0),
+		"Constantes de alerta: 20s, 1,15x, 1,2x e busca de 8s")
+
+	# --- Canal: acumula, drena fôlego, emite pulsos de ruído e completa ---
+	var sim = new_sim(200)
+	_isolate(sim)
+	sim.guard["stun_until"] = 100000.0
+	var p0: Dictionary = sim.players[0]
+	var gate: Dictionary = sim.door_by_id["portao_principal"]
+	p0["pos"] = Vector3(-30.5, 0.0, 0.0)
+	p0["inv"] = ["key"]
+	p0["sel"] = 0
+	p0["stamina"] = 1.0
+	sim.events.clear()
+	sim.set_input(0, Vector2.ZERO, false, false, true)
+	run(sim, 0.5)
+	var evs_before: Array = sim.events.duplicate()
+	var snc: Dictionary = sim.build_snapshot()
+	var sp0: Dictionary = snc["players"][0]
+	check(float(sp0["chan"]) > 0.2 and float(sp0["chan"]) < 0.4 and str(sp0["chan_door"]) == "portao_principal" and str(sp0["chan_verb"]) == "DESTRAVANDO" and is_equal_approx(float(sp0["chan_total"]), CFG.TOOL_HOLD_KEY),
+		"Snapshot expõe chan, chan_door, chan_verb e chan_total durante o canal", str(sp0))
+	check(not gate["open"] and float(p0["stamina"]) < 1.0, "Canal não abre na hora e drena fôlego", "stam=%.3f" % float(p0["stamina"]))
+	var pulses := 0
+	var pulse_r := true
+	for e in evs_before:
+		if str(e["type"]) == "noise" and str(e["kind"]) == "tool_work" and int(e["source"]) == 0:
+			pulses += 1
+			if not is_equal_approx(float(e["radius"]), CFG.CHANNEL_NOISE_RADIUS):
+				pulse_r = false
+	var stam_before: float = float(p0["stamina"])
+	run(sim, 0.5)
+	for e in sim.events:
+		if str(e["type"]) == "noise" and str(e["kind"]) == "tool_work" and int(e["source"]) == 0:
+			pulses += 1
+			if not is_equal_approx(float(e["radius"]), CFG.CHANNEL_NOISE_RADIUS):
+				pulse_r = false
+	check(absf((stam_before - float(p0["stamina"])) - CFG.CHANNEL_STAMINA_DRAIN * 0.5) < 0.01,
+		"Canal drena 0,18 de fôlego por segundo", "delta=%.3f" % (stam_before - float(p0["stamina"])))
+	check(pulses >= 2 and pulse_r, "Canal emite pulsos de ruído 'tool_work' a cada 0,45s (raio 6m)", "pulsos=%d" % pulses)
+	run(sim, CFG.TOOL_HOLD_KEY - 1.0 + 0.15)
+	sim.set_input(0, Vector2.ZERO, false, false, false)
+	check(gate["open"] and not gate["locked"] and int(gate["claim_pid"]) == 0, "Canal completo destranca e reivindica a rota")
+	check(not p0["inv"].has("key"), "Ferramenta é consumida ao completar o canal")
+	var alarm_ev := false
+	for e in sim.events:
+		if str(e["type"]) == "alarm" and str(e.get("door", "")) == "portao_principal":
+			alarm_ev = true
+	check(alarm_ev, "Canal completo dispara o alarme da rota")
+	check(absf((float(gate["gate_until"]) - sim.time) - CFG.GATE_WINDOW) <= 0.2, "Janela da rota é de 22s", "resta=%.2f" % (float(gate["gate_until"]) - sim.time))
+	check(is_zero_approx(float(p0["chan"])) and str(p0["chan_door"]) == "", "Canal zera após completar")
+
+	# --- Cancelamentos: soltar E, mover, atordoar e deter ---
+	var simc = new_sim(201)
+	_isolate(simc)
+	simc.guard["stun_until"] = 100000.0
+	var c0: Dictionary = simc.players[0]
+	var cgate: Dictionary = simc.door_by_id["bueiro_viela"]
+	c0["pos"] = Vector3(-15.8, 0.0, 27.4)
+	c0["inv"] = ["crowbar"]
+	c0["sel"] = 0
+	simc.set_input(0, Vector2.ZERO, false, false, true)
+	run(simc, 0.5)
+	check(float(c0["chan"]) > 0.1 and str(c0["chan_verb"]) == "ARROMBANDO", "Canal acumula (ARROMBANDO) antes de cancelar")
+	simc.set_input(0, Vector2.ZERO, false, false, false)
+	simc.step(1.0 / 30.0)
+	check(is_zero_approx(float(c0["chan"])) and str(c0["chan_door"]) == "" and str(c0["chan_verb"]) == "" and is_zero_approx(float(c0["chan_total"])) and not cgate["open"],
+		"Soltar E cancela o canal e limpa o snapshot")
+	simc.set_input(0, Vector2.ZERO, false, false, true)
+	run(simc, 0.5)
+	simc.set_input(0, Vector2(0.0, 1.0), false, false, true)
+	simc.step(1.0 / 30.0)
+	check(is_zero_approx(float(c0["chan"])) and not cgate["open"], "Mover cancela o canal")
+	simc.set_input(0, Vector2.ZERO, false, false, true)
+	run(simc, 0.5)
+	var chan_pre: float = float(c0["chan"])
+	c0["stun_until"] = simc.time + 1.0
+	simc.step(1.0 / 30.0)
+	check(chan_pre > 0.1 and is_zero_approx(float(c0["chan"])) and not cgate["open"], "Atordoado cancela o canal")
+	c0["stun_until"] = 0.0
+	simc.set_input(0, Vector2.ZERO, false, false, true)
+	run(simc, 0.5)
+	simc.capture_player(0)
+	simc.step(1.0 / 30.0)
+	check(c0["mode"] == "detained" and is_zero_approx(float(c0["chan"])) and not cgate["open"], "Detido cancela o canal")
+
+	# --- Sabotagem: rival segura E e fecha a rota aberta ---
+	var sims = new_sim(202)
+	_isolate(sims)
+	sims.guard["stun_until"] = 100000.0
+	var s0: Dictionary = sims.players[0]
+	var s1: Dictionary = sims.players[1]
+	var sgate: Dictionary = sims.door_by_id["cerca_patio"]
+	s0["pos"] = Vector3(30.9, 0.0, -21.8)
+	s0["inv"] = ["cutter"]
+	s0["sel"] = 0
+	hold_interact(sims, 0, CFG.TOOL_HOLD_CUTTER + 0.15)
+	check(sgate["open"] and int(sgate["claim_pid"]) == 0, "Rota rival aberta para testar sabotagem")
+	s1["pos"] = Vector3(31.0, 0.0, -21.8)
+	sims.events.clear()
+	sims.set_input(1, Vector2.ZERO, false, false, true)
+	run(sims, 0.5)
+	var ssn: Dictionary = sims.build_snapshot()
+	var ss1: Dictionary = ssn["players"][1]
+	check(float(ss1["sab"]) > 0.3 and float(ss1["sab"]) < 1.0 and str(ss1["sab_door"]) == "cerca_patio", "Snapshot expõe sab e sab_door durante a sabotagem", str(ss1))
+	sims.set_input(1, Vector2.ZERO, false, false, true)
+	run(sims, CFG.SABOTAGE_TIME - 0.5 + 0.2)
+	sims.set_input(1, Vector2.ZERO, false, false, false)
+	check(not sgate["open"] and sgate["locked"] and int(sgate["claim_pid"]) == 0, "Sabotagem fecha e tranca a rota rival; dono mantém a reivindicação")
+	check(absf((float(sgate["gate_cd_until"]) - sims.time) - CFG.GATE_REOPEN_CD) <= 0.25, "Sabotagem aplica cooldown de 8s para o dono", "cd=%.2f" % (float(sgate["gate_cd_until"]) - sims.time))
+	var sab_ev := false
+	var sab_ok := false
+	var sab_alarm := false
+	for e in sims.events:
+		if str(e["type"]) == "sabotage" and str(e.get("door", "")) == "cerca_patio" and int(e.get("by", -1)) == 1 and int(e.get("victim", -1)) == 0:
+			sab_ev = true
+			sab_ok = e.has("pos") and str(e.get("name", "")) == str(sgate["name"])
+		if str(e["type"]) == "noise" and str(e["kind"]) == "alarm" and is_equal_approx(float(e["radius"]), CFG.NOISE_ALARM):
+			sab_alarm = true
+	check(sab_ev and sab_ok, "Evento sabotage com door, name, by, victim e pos")
+	check(sab_alarm, "Sabotagem emite ruído de alarme (%.0f m)" % CFG.NOISE_ALARM)
+	var toast_victim := false
+	for e in sims.events:
+		if str(e["type"]) == "toast" and int(e.get("pid", -1)) == 0 and str(e.get("text", "")).find("fechou seu portão") >= 0:
+			toast_victim = true
+	check(toast_victim, "Dono recebe o aviso 'Fulano fechou seu portão!'")
+	sims.cmd_interact(0)
+	check(not sgate["open"], "Dono não reabre durante o cooldown da sabotagem")
+
+	# --- Captura do dono libera a reivindicação ---
+	var simcap = new_sim(203)
+	_isolate(simcap)
+	simcap.guard["stun_until"] = 100000.0
+	var cp0: Dictionary = simcap.players[0]
+	var capgate: Dictionary = simcap.door_by_id["portao_principal"]
+	cp0["pos"] = Vector3(-30.5, 0.0, 0.0)
+	cp0["inv"] = ["key"]
+	cp0["sel"] = 0
+	hold_interact(simcap, 0, CFG.TOOL_HOLD_KEY + 0.15)
+	check(capgate["open"] and int(capgate["claim_pid"]) == 0, "Reivindicação antes da captura")
+	simcap.events.clear()
+	simcap.capture_player(0)
+	check(int(capgate["claim_pid"]) == -1 and not capgate["open"] and capgate["locked"] and is_zero_approx(float(capgate["gate_cd_until"])),
+		"Captura libera a rota reivindicada (claim -1, fechada, trancada, sem cooldown)")
+	var lost_ev := false
+	for e in simcap.events:
+		if str(e["type"]) == "claim_lost" and int(e.get("pid", -1)) == 0 and str(e.get("door", "")) == "portao_principal":
+			lost_ev = true
+	check(lost_ev, "Evento claim_lost emitido na captura")
+	var cp1: Dictionary = simcap.players[1]
+	cp1["pos"] = Vector3(-30.5, 0.0, 0.0)
+	cp1["inv"] = ["key"]
+	cp1["sel"] = 0
+	hold_interact(simcap, 1, CFG.TOOL_HOLD_KEY + 0.15)
+	check(capgate["open"] and int(capgate["claim_pid"]) == 1, "Rota liberada pode ser reivindicada por outro jogador")
+
+	# --- Extração exige 6s na zona aberta ---
+	var sime = new_sim(204)
+	_isolate(sime)
+	sime.guard["stun_until"] = 100000.0
+	var e0: Dictionary = sime.players[0]
+	sime.door_by_id["portao_principal"]["locked"] = false
+	sime.door_by_id["portao_principal"]["open"] = true
+	sime._rebuild_blocking()
+	e0["pos"] = Vector3(-30.5, 0.0, 0.0)
+	run(sime, 5.8)
+	check(e0["mode"] == "free" and float(e0["escape_progress"]) > 5.5 and float(e0["escape_progress"]) < 6.0,
+		"Extração não completa antes de 6s", "prog=%.2f" % float(e0["escape_progress"]))
+	run(sime, 0.35)
+	check(e0["mode"] == "escaped" and sime.finished and sime.winner == 0, "Extração completa em 6s")
+
+	# --- Vigia: alarme de rota em velocidade de perseguição, busca 8s e alerta ---
+	var simg = new_sim(205)
+	for p in simg.players:
+		p["hidden"] = 1
+	var g: Dictionary = simg.guard
+	g["pos"] = Vector3(0.8, 0.0, -1.2)
+	g["yaw"] = PI * 0.5
+	g["state"] = "patrol"
+	g["alert_until"] = 0.0
+	NavAgent.reset(g)
+	var alarm_pos := Vector3(-30.6, 0.0, 0.0)
+	simg.emit_noise(alarm_pos, CFG.NOISE_ALARM, "alarm", 0)
+	simg.step(1.0 / 30.0)
+	check(g["state"] == "investigate" and str(g["investigate_kind"]) == "alarm", "Alarme de rota leva o vigia a investigar", "estado=%s" % g["state"])
+	check(absf(float(g["alert_until"]) - (simg.time + CFG.ALERT_TIME)) < 0.05, "Alarme ativa o alerta por 20s")
+	var sng: Dictionary = simg.build_snapshot()
+	check(bool(sng["guard"]["alert"]) and absf(float(sng["guard"]["alert_left"]) - CFG.ALERT_TIME) <= 0.1, "Snapshot do vigia expõe alert e alert_left")
+	var gp0: Vector3 = g["pos"]
+	run(simg, 1.0)
+	var chase_speed := Geom.dxz(gp0, g["pos"])
+	check(g["state"] == "investigate" and chase_speed >= CFG.GUARD_CHASE_SPEED * 0.85 and chase_speed <= CFG.GUARD_CHASE_SPEED * 1.05,
+		"Vigia vai ao alarme na velocidade de perseguição", "vel=%.2f m/s" % chase_speed)
+	var arrived_search := false
+	for i in 1200:
+		simg.step(1.0 / 30.0)
+		if g["state"] == "search":
+			arrived_search = true
+			break
+	check(arrived_search and Geom.dxz(g["pos"], alarm_pos) <= 3.0, "Vigia chega perto (~2m) do alarme e busca a área", "dist=%.2f" % Geom.dxz(g["pos"], alarm_pos))
+	check(arrived_search and absf((float(g["search_until"]) - simg.time) - CFG.GUARD_ALARM_SEARCH) <= 0.1,
+		"Busca pós-alarme dura 8s", "dur=%.2f" % ((float(g["search_until"]) - simg.time) if arrived_search else -1.0))
+	run(simg, CFG.GUARD_ALARM_SEARCH - 0.4)
+	check(g["state"] == "search", "Continua buscando perto do alarme")
+	run(simg, 0.7)
+	check(g["state"] == "return" or g["state"] == "patrol", "Após a busca, volta a patrulhar", "estado=%s" % g["state"])
+
+	# --- Alerta: visão 1,2x e patrulha 1,15x ---
+	var simv = new_sim(206)
+	for p in simv.players:
+		p["hidden"] = 1
+	var gv: Dictionary = simv.guard
+	var v0: Dictionary = simv.players[0]
+	gv["pos"] = Vector3(0.0, 0.0, 0.0)
+	gv["yaw"] = -PI * 0.5
+	gv["state"] = "patrol"
+	gv["alert_until"] = 0.0
+	NavAgent.reset(gv)
+	v0["mode"] = "free"
+	v0["hidden"] = -1
+	v0["pos"] = Vector3(10.0, 0.0, 0.0)
+	v0["crouch"] = true
+	v0["run"] = false
+	check(not simv.guard_ai._can_see(simv, v0), "Agachado a 10m não é visto em patrulha normal")
+	gv["alert_until"] = simv.time + CFG.ALERT_TIME
+	check(simv.guard_ai._can_see(simv, v0), "Em alerta, alcance de visão aumenta 1,2x (vê agachado a 10m)")
+	for p in simv.players:
+		p["hidden"] = 1
+	gv["pos"] = Vector3(-6.0, 0.0, 0.0)
+	gv["state"] = "patrol"
+	gv["route_idx"] = 0
+	gv["patrol_idx"] = 1
+	gv["pause_timer"] = 0.0
+	gv["alert_until"] = 0.0
+	NavAgent.reset(gv)
+	var spg0: Vector3 = gv["pos"]
+	run(simv, 1.0)
+	var walk_speed: float = Geom.dxz(spg0, gv["pos"])
+	gv["pos"] = Vector3(-6.0, 0.0, 0.0)
+	gv["state"] = "patrol"
+	gv["route_idx"] = 0
+	gv["patrol_idx"] = 1
+	gv["pause_timer"] = 0.0
+	gv["alert_until"] = simv.time + CFG.ALERT_TIME
+	NavAgent.reset(gv)
+	spg0 = gv["pos"]
+	run(simv, 1.0)
+	var alert_speed: float = Geom.dxz(spg0, gv["pos"])
+	check(absf(walk_speed - CFG.GUARD_WALK_SPEED) < 0.15 and absf(alert_speed - CFG.GUARD_WALK_SPEED * CFG.ALERT_PATROL_MULT) < 0.15,
+		"Alerta acelera a patrulha em 1,15x", "normal=%.2f alerta=%.2f" % [walk_speed, alert_speed])
 
 func test_bots_limited_knowledge() -> void:
 	print("--- Bots: conhecimento limitado e navegação ---")
