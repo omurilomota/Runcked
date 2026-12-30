@@ -244,6 +244,8 @@ var _obj_title: Label
 var _obj_body: Label
 var _obj_dots: Label
 var _obj_sig := ""
+var _obj_card_on := false
+var _hidden_now := false
 var _tip_wrap: CenterContainer
 var _tip_panel: PanelContainer
 var _tip_label: Label
@@ -1224,8 +1226,10 @@ func set_objective(step: int, total: int, title: String, body: String, on: bool 
 	if sig == _obj_sig:
 		return
 	_obj_sig = sig
-	if _objective_card.visible != on:
-		_objective_card.visible = on
+	_obj_card_on = on
+	var card_vis := on and not _hidden_now
+	if _objective_card.visible != card_vis:
+		_objective_card.visible = card_vis
 	if not on:
 		return
 	_obj_step_lbl.text = "TREINO · PASSO %d DE %d" % [step, total]
@@ -1963,6 +1967,10 @@ func update_view(info: Dictionary) -> void:
 	# --- Prompt, mira e indicadores ---
 	var guard: Dictionary = snap.get("guard", {})
 	var hidden_now := bool(info.get("hidden", false))
+	_hidden_now = hidden_now
+	var card_vis := _obj_card_on and not hidden_now
+	if _objective_card.visible != card_vis:
+		_objective_card.visible = card_vis
 	var near_hidden := _guard_near_hidden(guard, me, hidden_now)
 	var prompt: String = str(info.get("prompt", ""))
 	_set_prompt(prompt)
