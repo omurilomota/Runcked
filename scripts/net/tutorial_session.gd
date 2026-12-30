@@ -1,9 +1,9 @@
 extends RefCounted
 ## Sessão "Treino": partida offline na Escola Municipal com o MapDef/MatchSim
-## reais, sem bots e com o vigia passivo. Conduz o jogador por 5 objetivos
-## (4 obrigatórios + dicas opcionais): ir ao marcador, pegar a chave da
-## portaria, segurar E no Portão da Portaria até destrancar, segurar a extração
-## e, por fim, praticar as dicas opcionais na escola.
+## reais, sem bots e com o vigia passivo. Conduz o jogador por 6 objetivos
+## (5 obrigatórios + dicas opcionais): ir ao marcador, pegar a chave da
+## portaria, desligar o quadro de energia, segurar E no Portão da Portaria
+## até destrancar, segurar a extração e, por fim, praticar as dicas opcionais.
 ## Expõe a mesma interface da OfflineSession para o GameView.
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
@@ -12,7 +12,7 @@ const OfflineSession = preload("res://scripts/net/offline_session.gd")
 
 ## O treino acontece sempre na escola (o jogador pode estar com outro mapa escolhido).
 const MAP_ID := "escola"
-const TOTAL_STEPS := 5
+const TOTAL_STEPS := 6
 ## Marcador inicial: até 6 m à frente do spawn, na direção da rota.
 const MOVE_DIST := 6.0
 ## Chave da portaria: entre o portão e o spawn, sempre no lado de dentro.
@@ -177,11 +177,14 @@ func _sync() -> void:
 			if (p["inv"] as Array).has("key"):
 				step = 2
 		2:
-			if sim.route_claim_pid(route_door) == local_pid:
+			if sim.is_blackout():
 				step = 3
 		3:
-			if p["mode"] == "escaped" or sim.finished:
+			if sim.route_claim_pid(route_door) == local_pid:
 				step = 4
+		4:
+			if p["mode"] == "escaped" or sim.finished:
+				step = 5
 				recap_pending = true
 
 func objective_info() -> Dictionary:
@@ -195,9 +198,12 @@ func objective_info() -> Dictionary:
 			title = "Pegue a chave da portaria"
 			body = "Aproxime-se da chave e pressione E para pegar."
 		2:
-			title = "Segure E para destrancar o %s" % route_name
-			body = "Selecione a Chave do Portão com 1, fique junto ao portão e segure E até o anel completar (1,8 s)."
+			title = "Desligue o quadro de energia"
+			body = "Segure E no quadro de energia até completar (3,5 s). Sem luz a trava cede em silêncio e o alarme não toca."
 		3:
+			title = "Segure E para destrancar o %s" % route_name
+			body = "Selecione a Chave do Portão com 1, fique junto ao portão e segure E até o anel completar (4,5 s)."
+		4:
 			title = "Segure a extração"
 			body = "Fique na área marcada até o anel completar (6 s)."
 		_:
@@ -216,13 +222,16 @@ func marker_info() -> Dictionary:
 				if it["type"] == "key" and bool(it["available"]):
 					return {"valid": true, "pos": it["pos"], "radius": 0.9}
 			return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
-		2, 3:
+		2:
+			return {"valid": true, "pos": sim.breaker_pos, "radius": 1.1}
+		3, 4:
 			return {"valid": true, "pos": extract_pos, "radius": 1.7}
 	return {"valid": false, "pos": Vector3.ZERO, "radius": 0.0}
 
 func recap() -> Array:
 	return [
-		"Ferramenta certa + segure E na rota: o portão abre por 22 s.",
+		"Ferramenta certa + segure E na rota: o portão abre por %d s." % int(CFG.GATE_WINDOW),
+		"Segure E no quadro de energia (3,5 s): sem luz a trava cede em silêncio e o vigia enxerga menos.",
 		"C agachado faz quase nenhum barulho; E em armários e caixotes esconde você.",
 		"Garrafa: clique para arremessar e atrair o vigia até o local.",
 	]
@@ -243,5 +252,5 @@ func continue_after_finish() -> bool:
 	sim.winner = -1
 	sim.finish_reason = ""
 	sim.time_left = 300.0
-	step = 4
+	step = 5
 	return true

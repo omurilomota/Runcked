@@ -5,8 +5,9 @@ extends SceneTree
 ## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
 ## Falha (exit 1) se a mediana sair de [150, 240] s, se alguma partida acabar < 30 s,
 ## se as capturas passarem de 22 por partida ou se mais de 10 de 30 partidas terminarem
-## sem extração (tempo esgotado). Alvos calibrados para a v0.6.0 (fuga mais difícil:
-## canal de segurar E, sabotagem, captura libera claim, vigia vai ao alarme).
+## sem todos escaparem (tempo esgotado). Alvos calibrados para a v0.7.0 (fim da corrida
+## do primeiro: a partida só termina quando todos escapam ou o tempo acaba; canal longo
+## e barulhento com a luz ligada; blecaute no quadro de energia).
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
@@ -44,14 +45,15 @@ func _initialize() -> void:
 
 	print("")
 	print("=== RITMO: %d seeds, 4 bots, sem humano, mapa=%s ===" % [seed_count, map_id])
-	print("seed | duracao | motivo      | alarmes | capturas | sabotagens | ferramentas | vel_bots")
+	print("seed | duracao | motivo      | alarmes | blecautes | capturas | sabotagens | ferramentas | vel_bots")
 	for r in rows:
-		print("%4d | %6.1fs | %-11s | %7d | %8d | %10d | %11d | %.2f m/s" % [
-			r["seed"], r["duration"], r["reason"], r["alarms"], r["captures"], r["sabotages"],
+		print("%4d | %6.1fs | %-11s | %7d | %9d | %8d | %10d | %11d | %.2f m/s" % [
+			r["seed"], r["duration"], r["reason"], r["alarms"], r["blackouts"], r["captures"], r["sabotages"],
 			r["tool_pickups"], r["mean_speed"]])
 
 	var durations: Array = []
 	var total_alarms := 0
+	var total_blackouts := 0
 	var total_captures := 0
 	var total_sabotages := 0
 	var total_pickups := 0
@@ -60,11 +62,12 @@ func _initialize() -> void:
 	for r in rows:
 		durations.append(float(r["duration"]))
 		total_alarms += int(r["alarms"])
+		total_blackouts += int(r["blackouts"])
 		total_captures += int(r["captures"])
 		total_sabotages += int(r["sabotages"])
 		total_pickups += int(r["tool_pickups"])
 		total_speed += float(r["mean_speed"])
-		if str(r["reason"]) != "extraction":
+		if str(r["reason"]) != "all_escaped":
 			timeouts += 1
 	durations.sort()
 	var n: int = durations.size()
@@ -79,8 +82,8 @@ func _initialize() -> void:
 
 	print("")
 	print("duracao: min=%.1fs  mediana=%.1fs  p90=%.1fs  max=%.1fs  media=%.1fs" % [d_min, d_median, d_p90, d_max, d_mean])
-	print("alarmes/partida: %.2f   capturas/partida: %.2f   sabotagens/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
-		float(total_alarms) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
+	print("alarmes/partida: %.2f   blecautes/partida: %.2f   capturas/partida: %.2f   sabotagens/partida: %.2f   ferramentas/partida: %.2f   vel_media_bots: %.2f m/s" % [
+		float(total_alarms) / n, float(total_blackouts) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
 	print("partidas sem extracao (tempo esgotado): %d" % timeouts)
 
 	var captures_per_match: float = float(total_captures) / n
@@ -119,6 +122,7 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 	for p in sim.players:
 		prev_pos.append(p["pos"])
 	var alarms := 0
+	var blackouts := 0
 	var captures := 0
 	var sabotages := 0
 	var tool_pickups := 0
@@ -132,6 +136,8 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 			match str(e["type"]):
 				"alarm":
 					alarms += 1
+				"blackout":
+					blackouts += 1
 				"captured":
 					captures += 1
 				"sabotage":
@@ -150,12 +156,13 @@ func _run_seed(seed_v: int, map_id: String = MapRegistry.DEFAULT_MAP) -> Diction
 				dist_total += d
 			prev_pos[i] = p["pos"]
 	var mean_speed: float = dist_total / active_time if active_time > 0.0 else 0.0
-	var duration: float = sim.time if sim.finish_reason == "extraction" else maxf(sim.time, CFG.MATCH_TIME)
+	var duration: float = sim.time if sim.finish_reason == "all_escaped" else maxf(sim.time, CFG.MATCH_TIME)
 	return {
 		"seed": seed_v,
 		"duration": duration,
 		"reason": str(sim.finish_reason),
 		"alarms": alarms,
+		"blackouts": blackouts,
 		"captures": captures,
 		"sabotages": sabotages,
 		"tool_pickups": tool_pickups,

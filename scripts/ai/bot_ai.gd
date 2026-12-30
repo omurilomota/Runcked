@@ -69,9 +69,10 @@ func _ensure_ctl(p: Dictionary) -> Dictionary:
 		"item_id": "", "poi_key": "", "poi_type": "", "door_id": "", "zone_id": "",
 		"wait_until": 0.0,
 		"hesitate_until": 0.0, "hesitate_cd": 0.0,
-		"push_zone": "", "push_after": 0.0, "alarm_fresh": false, "reopen_fails": 0,
+		"push_zone": "",
 		"claimed_route": "", "sab_cd": 0.0, "sab_door": "", "sab_until": 0.0,
 		"poi_done_at": 0.0,
+		"cab_cd": 0.0, "work_until": 0.0,
 		"last_pos": p["pos"], "stuck_timer": 0.0, "stuck_hits": 0,
 		"fallback_toggle": 0,
 	}
@@ -176,6 +177,14 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	if c["state"] == "hide" and c["hideout_id"] != "":
 		return
 
+	# ---- Vigia chegou durante o canal/quadro/armário: cancela e foge ----
+	if (c["state"] == "door" or c["state"] == "breaker" or c["state"] == "cabinet") and know_guard and gdist < 10.0:
+		c["state"] = "idle"
+		c["think_timer"] = 0.0
+		if gdist < CFG.BOT_GUARD_EVADE_DIST:
+			_begin_evade(p, c, guard_pos, gdist, guard_age, guard_is_visual)
+		return
+
 	# ---- Hesitação ocasional: pausa natural antes de decidir ----
 	if c["state"] == "hesitate":
 		if t < float(c["hesitate_until"]):
@@ -194,8 +203,6 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 		c["plan_switch_cd"] = 0.0
 		c["state"] = "idle"
 		c["push_zone"] = ""
-		c["reopen_fails"] = 0
-		c["alarm_fresh"] = false
 		c["think_timer"] = 0.0
 
 	# ---- Ocupado sabotando: só sai quando a porta fecha ou o tempo acaba ----
@@ -219,33 +226,19 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 				c["think_timer"] = 0.0
 				return
 	if open_zone == "":
-		if str(c["push_zone"]) != "":
-			c["reopen_fails"] = int(c["reopen_fails"]) + 1
 		c["push_zone"] = ""
 	else:
 		var zc: Vector3 = sim.zone_center(open_zone)
 		var own_route: bool = sim.route_claimed_by(open_zone) == pid
-		if not own_route:
-			c["push_after"] = 0.0
-		elif str(c["push_zone"]) != open_zone:
-			c["push_zone"] = open_zone
-			if bool(c["alarm_fresh"]):
-				# Abrir a rota dispara o alarme: o bot recua e espera o vigia
-				# chegar, buscar (~8 s) e sair antes de correr para a zona.
-				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_ALARM_WAIT_MIN, CFG.BOT_ALARM_WAIT_MAX)
-				c["alarm_fresh"] = false
-			elif int(c["reopen_fails"]) >= CFG.BOT_BOLD_AFTER_FAILS:
-				c["push_after"] = t + sim.rng.randf_range(4.5, 7.0)
-			else:
-				c["push_after"] = t + sim.rng.randf_range(CFG.BOT_REOPEN_WAIT_MIN, CFG.BOT_REOPEN_WAIT_MAX)
+		c["push_zone"] = open_zone
 		var zdist_guard := 999.0
 		var guard_blocking := false
 		if know_guard:
 			zdist_guard = Geom.dxz(zc, guard_pos)
 			if zdist_guard < 10.0 and guard_age < 1.9:
 				guard_blocking = true
-		var holding: bool = t < float(c["push_after"]) or (guard_blocking and sim.time_left > 20.0)
-		if holding:
+		# Sem espera pós-alarme: rota aberta na surdina, corre direto para a zona.
+		if guard_blocking and sim.time_left > 20.0:
 			if c["state"] != "wait" or str(c["zone_id"]) != "escape:" + open_zone:
 				var stage: float = CFG.BOT_STAGE_DIST if own_route else 10.0
 				var wp := _wait_point(zc, stage, guard_pos, know_guard)
@@ -253,7 +246,7 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 				c["zone_id"] = "escape:" + open_zone
 				c["target_pos"] = wp
 				c["run"] = true
-				c["wait_until"] = t + 9.0
+				c["wait_until"] = t + 7.0
 				NavAgent.reset(p)
 			return
 		if c["state"] != "zone" or str(c["zone_id"]) != open_zone:
@@ -301,6 +294,25 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 	var door_id: String = sim.route_door_id(plan)
 	var i_have: bool = sim.find_inv(p, need_type) >= 0
 	if i_have:
+		if not sim.is_blackout():
+			# Energia ligada: a trava resiste e o alarme toca. Vai ao quadro de energia
+			# (se o vigia conhecido não estiver perto) e segura E lá.
+			if not (know_guard and gdist < CFG.BOT_SAFE_WORK_DIST):
+				if c["state"] != "breaker":
+					c["state"] = "breaker"
+					c["target_pos"] = sim.breaker_approach
+					c["run"] = true
+					c["work_until"] = t + 30.0
+					NavAgent.reset(p)
+				return
+			if c["state"] != "wait" or str(c["zone_id"]) != "breaker_safe":
+				c["state"] = "wait"
+				c["zone_id"] = "breaker_safe"
+				c["target_pos"] = _wait_point(p["pos"], 0.0, guard_pos, true)
+				c["run"] = false
+				c["wait_until"] = t + 3.0
+				NavAgent.reset(p)
+			return
 		if c["state"] != "door" or str(c["door_id"]) != door_id:
 			c["state"] = "door"
 			c["door_id"] = door_id
@@ -324,6 +336,16 @@ func _think(p: Dictionary, c: Dictionary) -> void:
 			c["item_id"] = known_id
 			c["target_pos"] = it2["pos"]
 			c["run"] = false
+			NavAgent.reset(p)
+		return
+
+	# Armário do vigia: recupera a ferramenta confiscada se o vigia está longe.
+	if t >= float(c["cab_cd"]) and not (know_guard and gdist < CFG.BOT_SAFE_WORK_DIST) and _cabinet_top_for(need_type):
+		if c["state"] != "cabinet":
+			c["state"] = "cabinet"
+			c["target_pos"] = sim.cabinet_approach
+			c["run"] = true
+			c["work_until"] = t + 25.0
 			NavAgent.reset(p)
 		return
 
@@ -402,6 +424,16 @@ func _choose_plan(p: Dictionary, c: Dictionary, _initial: bool, exclude: String 
 	var pool: Array = with_tool if not with_tool.is_empty() else (with_pois if not with_pois.is_empty() else candidates)
 	c["plan"] = pool[sim.rng.randi() % pool.size()]
 	c["plan_switch_cd"] = sim.time + 6.0
+
+## O armário tem o item necessário no último slot ocupado (é o que a retirada entrega)?
+func _cabinet_top_for(type: String) -> bool:
+	if sim.cabinet.is_empty():
+		return false
+	var top_i := 0
+	for i in sim.cabinet.size():
+		if int(sim.cabinet[i]["slot"]) > int(sim.cabinet[top_i]["slot"]):
+			top_i = i
+	return str(sim.cabinet[top_i]["type"]) == type
 
 ## Rota já reivindicada por este bot (se houver).
 func _my_route(pid: int) -> String:
@@ -640,7 +672,8 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 	var pid: int = int(p["id"])
 	var state: String = c["state"]
 	sim.set_input(pid, Vector2.ZERO, false, false, false)
-	p["crouch"] = true
+	var gci: Array = _guard_info(p, c)
+	p["crouch"] = bool(gci[0]) and Geom.dxz(p["pos"], gci[1]) < CFG.BOT_CROUCH_GUARD_DIST
 	if p["hidden"] < 0:
 		_defend_guard(p, c, t)
 
@@ -708,7 +741,11 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 				return
 			var door: Dictionary = sim.door_by_id[did]
 			var box := _door_box(door)
-			p["crouch"] = true
+			if sim.route_claim_pid(did) != pid and not sim.is_blackout():
+				# Energia voltou: a trava resiste. Solta o canal e volta ao plano.
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
 			var arrive_speed: float = CFG.BOT_RUN_SPEED if sim.route_claim_pid(did) == pid else CFG.BOT_SPEED
 			if sim.door_is_open_for(pid, did):
 				c["claimed_route"] = _route_of_door(did)
@@ -725,7 +762,6 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 					if sim.time >= cd_until:
 						sim.cmd_interact(pid)
 					if sim.door_is_open_for(pid, did):
-						c["alarm_fresh"] = false
 						c["claimed_route"] = _route_of_door(did)
 						c["state"] = "idle"
 						c["think_timer"] = 0.0
@@ -753,10 +789,50 @@ func _act(p: Dictionary, c: Dictionary, dt: float) -> void:
 			sim.set_input(pid, Vector2.ZERO, false, false, true)
 			sim.set_look(pid, Geom.yaw_from_dir(Vector3(door["x"] - p["pos"].x, 0.0, door["z"] - p["pos"].z)))
 			if sim.route_claimed_by(_route_of_door(did)) == pid or sim.door_is_open_for(pid, did):
-				c["alarm_fresh"] = true
 				c["claimed_route"] = _route_of_door(did)
 				c["state"] = "idle"
 				c["think_timer"] = 0.0
+			return
+		"breaker":
+			p["crouch"] = false
+			if sim.is_blackout():
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			if t >= float(c["work_until"]):
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			if Geom.dxz(p["pos"], sim.breaker_pos) > CFG.BREAKER_RANGE - 0.15:
+				NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.5)
+				if Geom.dxz(p["pos"], sim.breaker_pos) > CFG.BREAKER_RANGE - 0.15 and Geom.dxz(p["pos"], c["target_pos"]) <= 0.8:
+					_step_toward(p, sim.breaker_pos, CFG.BOT_RUN_SPEED, dt)
+				_check_stuck(p, c, dt, true)
+				return
+			# No alcance do quadro: segura E parado até a energia cair.
+			sim.set_input(pid, Vector2.ZERO, false, false, true)
+			sim.set_look(pid, Geom.yaw_from_dir(sim.breaker_pos - p["pos"]))
+			return
+		"cabinet":
+			p["crouch"] = false
+			var need_c: String = sim.route_tool(str(c["plan"]))
+			if need_c == "" or sim.find_inv(p, need_c) >= 0:
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			if not _cabinet_top_for(need_c) or t >= float(c["work_until"]) or p["inv"].size() >= CFG.INVENTORY_SIZE:
+				c["cab_cd"] = t + 20.0
+				c["state"] = "idle"
+				c["think_timer"] = 0.0
+				return
+			if Geom.dxz(p["pos"], sim.cabinet_pos) > CFG.CABINET_RANGE - 0.15:
+				NavAgent.move_to(sim, p, "player", c["target_pos"], CFG.BOT_RUN_SPEED, dt, 0.5)
+				if Geom.dxz(p["pos"], sim.cabinet_pos) > CFG.CABINET_RANGE - 0.15 and Geom.dxz(p["pos"], c["target_pos"]) <= 0.8:
+					_step_toward(p, sim.cabinet_pos, CFG.BOT_RUN_SPEED, dt)
+				_check_stuck(p, c, dt, true)
+				return
+			sim.set_input(pid, Vector2.ZERO, false, false, true)
+			sim.set_look(pid, Geom.yaw_from_dir(sim.cabinet_pos - p["pos"]))
 			return
 		"sabotage":
 			var sid: String = str(c["sab_door"])

@@ -40,13 +40,14 @@ const JUMP_STAMINA_COST := 0.15 # fôlego consumido por pulo
 const JUMP_GROUND_Y := 0.0
 
 # --- Ferramentas ---
-const TOOL_HOLD_KEY := 1.8 # segundos segurando E para destrancar com a chave
-const TOOL_HOLD_CUTTER := 3.0 # segundos segurando E para cortar a cerca
-const TOOL_HOLD_CROWBAR := 3.5 # segundos segurando E para arrombar a rota
+const TOOL_HOLD_KEY := 4.5 # segundos segurando E para destrancar com a chave (v0.7.0: canal longo)
+const TOOL_HOLD_CUTTER := 6.0 # segundos segurando E para cortar a cerca
+const TOOL_HOLD_CROWBAR := 7.0 # segundos segurando E para arrombar a rota
 const CHANNEL_RANGE := 2.4 # distância máxima da porta durante o canal
 const CHANNEL_STAMINA_DRAIN := 0.18 # fôlego por segundo durante o canal
 const CHANNEL_NOISE_INTERVAL := 0.45 # intervalo do pulso de ruído do canal
 const CHANNEL_NOISE_RADIUS := 6.0 # raio do pulso de ruído "tool_work"
+const CHANNEL_ALARM_INTERVAL := 1.2 # com energia ligada o canal resiste e pulsa alarme neste intervalo
 const SABOTAGE_RANGE := 2.4 # distância máxima para sabotar uma rota rival
 const CROWBAR_RANGE := 2.0
 const CROWBAR_ARC_DEG := 75.0
@@ -61,6 +62,15 @@ const BOTTLE_UP_SPEED := 2.4
 const BOTTLE_GRAVITY := 9.8
 const BOTTLE_MAX_TIME := 1.6
 const BOTTLE_HIT_RADIUS := 0.9
+
+# --- Quadro de energia, blecaute e armário do vigia (v0.7.0) ---
+const BREAKER_HOLD_TIME := 3.5 # segundos segurando E no quadro de energia
+const BREAKER_RANGE := 1.9 # distância máxima do quadro durante o canal
+const BREAKER_NOISE_RADIUS := 14.0 # ruído "breaker" ao desligar a energia
+const BLACKOUT_TIME := 40.0 # duração do blecaute
+const GUARD_VIEW_BLACKOUT_MULT := 0.6 # alcance de visão do vigia durante o blecaute
+const CABINET_HOLD_TIME := 1.0 # segundos segurando E para retirar um item do armário
+const CABINET_RANGE := 1.9 # distância máxima do armário para retirar itens
 
 # --- Ruído (raio em metros) ---
 const NOISE_STEP_WALK := 2.5
@@ -130,12 +140,9 @@ const BOT_HESITATE_CHANCE := 0.35
 const BOT_HESITATE_DIST := 14.0
 const BOT_HESITATE_COOLDOWN := 8.0
 const BOT_CLAIM_HESITATE_CHANCE := 0.55
-const BOT_ALARM_WAIT_MIN := 15.5 # após abrir a rota, espera o vigia checar o portão e voltar ao posto
-const BOT_ALARM_WAIT_MAX := 18.5
-const BOT_REOPEN_WAIT_MIN := 8.5 # espera antes do empurrão final após reabrir
-const BOT_REOPEN_WAIT_MAX := 9.5
-const BOT_STAGE_DIST := 12.0 # distância do portão onde espera o vigia investigar
-const BOT_BOLD_AFTER_FAILS := 4 # após 2 janelas perdidas, arrisca o empurrão imediato
+const BOT_STAGE_DIST := 12.0 # distância do portão onde espera quando o vigia ronda a zona
+const BOT_SAFE_WORK_DIST := 12.0 # bot só para no quadro/armário se o vigia conhecido estiver mais longe
+const BOT_CROUCH_GUARD_DIST := 12.0 # agacha só com o vigia conhecido e mais perto que isto
 
 # --- Rede ---
 const NET_TICK_RATE := 30.0
