@@ -685,10 +685,10 @@ func test_fuga_suada() -> void:
 	print("--- Fuga Suada: canal de ferramenta, sabotagem, captura e alerta ---")
 	check(is_equal_approx(CFG.TOOL_HOLD_KEY, 1.8) and is_equal_approx(CFG.TOOL_HOLD_CUTTER, 3.0) and is_equal_approx(CFG.TOOL_HOLD_CROWBAR, 3.5),
 		"Constantes de canal: chave 1,8s, alicate 3,0s, pé de cabra 3,5s")
-	check(is_equal_approx(CFG.EXTRACT_TIME, 6.0) and is_equal_approx(CFG.GATE_WINDOW, 22.0) and is_equal_approx(CFG.GATE_REOPEN_CD, 8.0) and is_equal_approx(CFG.SABOTAGE_TIME, 1.2),
-		"Constantes: extração 6s, janela 22s, reabertura 8s, sabotagem 1,2s")
-	check(is_equal_approx(CFG.ALERT_TIME, 20.0) and is_equal_approx(CFG.ALERT_PATROL_MULT, 1.15) and is_equal_approx(CFG.ALERT_VIEW_MULT, 1.2) and is_equal_approx(CFG.GUARD_ALARM_SEARCH, 8.0),
-		"Constantes de alerta: 20s, 1,15x, 1,2x e busca de 8s")
+	check(is_equal_approx(CFG.EXTRACT_TIME, 6.0) and is_equal_approx(CFG.GATE_WINDOW, 32.0) and is_equal_approx(CFG.GATE_REOPEN_CD, 8.0) and is_equal_approx(CFG.SABOTAGE_TIME, 1.2),
+		"Constantes: extração 6s, janela 32s, reabertura 8s, sabotagem 1,2s")
+	check(is_equal_approx(CFG.ALERT_TIME, 12.0) and is_equal_approx(CFG.ALERT_PATROL_MULT, 1.08) and is_equal_approx(CFG.ALERT_VIEW_MULT, 1.12) and is_equal_approx(CFG.GUARD_ALARM_SEARCH, 5.0),
+		"Constantes de alerta: 12s, 1,08x, 1,12x e busca de 5s")
 
 	# --- Canal: acumula, drena fôlego, emite pulsos de ruído e completa ---
 	var sim = new_sim(200)
@@ -887,7 +887,7 @@ func test_fuga_suada() -> void:
 			break
 	check(arrived_search and Geom.dxz(g["pos"], alarm_pos) <= 3.0, "Vigia chega perto (~2m) do alarme e busca a área", "dist=%.2f" % Geom.dxz(g["pos"], alarm_pos))
 	check(arrived_search and absf((float(g["search_until"]) - simg.time) - CFG.GUARD_ALARM_SEARCH) <= 0.1,
-		"Busca pós-alarme dura 8s", "dur=%.2f" % ((float(g["search_until"]) - simg.time) if arrived_search else -1.0))
+		"Busca pós-alarme dura o tempo configurado", "dur=%.2f" % ((float(g["search_until"]) - simg.time) if arrived_search else -1.0))
 	run(simg, CFG.GUARD_ALARM_SEARCH - 0.4)
 	check(g["state"] == "search", "Continua buscando perto do alarme")
 	run(simg, 0.7)
@@ -906,12 +906,12 @@ func test_fuga_suada() -> void:
 	NavAgent.reset(gv)
 	v0["mode"] = "free"
 	v0["hidden"] = -1
-	v0["pos"] = Vector3(10.0, 0.0, 0.0)
+	v0["pos"] = Vector3(9.5, 0.0, 0.0)
 	v0["crouch"] = true
 	v0["run"] = false
-	check(not simv.guard_ai._can_see(simv, v0), "Agachado a 10m não é visto em patrulha normal")
+	check(not simv.guard_ai._can_see(simv, v0), "Agachado a 9,5m não é visto em patrulha normal")
 	gv["alert_until"] = simv.time + CFG.ALERT_TIME
-	check(simv.guard_ai._can_see(simv, v0), "Em alerta, alcance de visão aumenta 1,2x (vê agachado a 10m)")
+	check(simv.guard_ai._can_see(simv, v0), "Em alerta, alcance de visão aumenta (vê agachado a 9,5m)")
 	for p in simv.players:
 		p["hidden"] = 1
 	gv["pos"] = Vector3(-6.0, 0.0, 0.0)

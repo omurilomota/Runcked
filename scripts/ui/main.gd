@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.5.0"
+const APP_VERSION := "v0.6.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer

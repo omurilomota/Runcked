@@ -72,7 +72,7 @@ func test_map(map_id: String) -> void:
 	print("--- Portas: %s ---" % map_id)
 	var m: Dictionary = MapRegistry.get_map(map_id)
 	var sim = MatchSim.new()
-	sim.setup(17, ["P0", "P1", "P2", "P3"], [], map_id)
+	sim.setup(17, ["P0", "P1", "P2", "P3"], [0, 1, 2, 3], map_id)
 	sim.guard["stun_until"] = 10000000.0
 	sim.guard["immune_until"] = 10000000.0
 	check(sim.map_id == map_id, "simulação carregou o mapa %s" % map_id)
@@ -139,7 +139,12 @@ func test_map(map_id: String) -> void:
 		owner["pos"] = Vector3(float(d["x"]), 0.0, float(d["z"])) + inward * 1.25
 		owner["inv"] = [tool]
 		owner["sel"] = 0
-		sim.cmd_use(0)
+		sim.set_input(0, Vector2.ZERO, false, false, true)
+		for _i in int(ceil(CFG.TOOL_HOLD_CROWBAR * 30.0)) + 4:
+			sim.step(1.0 / 30.0)
+			if bool(d["open"]):
+				break
+		sim.set_input(0, Vector2.ZERO, false, false, false)
 		if not (bool(d["open"]) and not bool(d["locked"]) and int(d.get("claim_pid", -1)) == 0):
 			route_bad.append("%s não foi reivindicada pelo dono" % did)
 			continue

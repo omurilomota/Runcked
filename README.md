@@ -2,7 +2,7 @@
 
 Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.5.0 — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.6.0 "Fuga Suada" — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
@@ -15,10 +15,13 @@ Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Go
   - **C · Janela do Refeitório** — **Alicate de Corte**
   - **D · Saída de Incêndio** — **Chave do Portão**
 - **Bairro Abandonado**: Portão Principal (chave), Portão de Serviço (pé de cabra), Cerca do Pátio (alicate) e Bueiro da Viela Sul (pé de cabra).
-- **Reivindicar**: ao destrancar/forçar/cortar uma rota, ela passa a ser **sua**. Só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…"). A rota fica aberta por **25 s**, o alarme leva o vigia até lá e a extração exige **4 s** na zona sob perseguição. Se fechar, você reabre sem gastar outro item (cooldown de 5 s). Primeira extração vence.
+- **Reivindicar (segurando E)**: com a ferramenta certa na mão, **segure E** perto da rota — Chave 1,8 s, Alicate 3,0 s, Pé de Cabra 3,5 s — para destrancar/cortar/arrombar. O anel no centro da tela mostra o progresso ("DESTRAVANDO 62%"), e o esforço gasta fôlego e solta pulsos de ruído. Ao completar, a rota passa a ser **sua**: só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…").
+- **Janela de fuga e alarme**: a rota fica aberta por **32 s** e o alarme leva o vigia direto até o portão (ele checa ~5 s em alerta e depois volta ao posto). A extração exige **6 s** parado na zona de extração. Se a janela fechar, você reabre a própria rota segurando E sem gastar outro item (cooldown de 8 s). **Ser preso libera a rota** e derruba seus itens. Primeira extração vence.
+- **Sabotagem**: um rival pode fechar a sua rota aberta segurando E por **1,2 s** perto dela ("SEGURE E — puxar alarme"). A rota sabotada volta a ficar trancada por 8 s antes de você reabrir.
+- **O vigia ficou mais duro**: ele larga a ronda e vai ao portão em velocidade de perseguição assim que uma rota é aberta, fica em alerta por **12 s** (mais rápido e enxerga mais longe) e persegue em 3,5 m/s — correr (4,8 m/s) ainda é a sua saída.
 - **Itens**: Pé de Cabra, Alicate de Corte, Chave do Portão e Garrafa (arremessável; quebra fazendo barulho e atrai o vigia). Há ferramentas suficientes para os quatro jogadores; os pontos de surgimento variam entre partidas. O vigia prender derruba seus itens no chão.
 - **Barulho importa**: correr, abrir/forçar portas, garrafas e o alarme atraem o vigia. Agachar é quase silencioso e mais difícil de ver.
-- **Esconderijos**: armários e caixas permitem quebrar a linha de visão (E para entrar/sair).
+- **Esconderijos em primeira pessoa**: armários e caixas (E para entrar/sair) agora mostram o mundo pelas frestas, com visão reduzida e o chip **ESCONDIDO** — dá para ver o vigia passar sem ser visto.
 - **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (perde os itens e fica mais lento por um tempo). Não há resgate entre rivais.
 - **Distrações repetidas**: o vigia aprende a desconfiar de barulhos repetidos na mesma região.
 
@@ -118,7 +121,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.5.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.6.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
@@ -131,6 +134,7 @@ A release **v0.5.0** anexa o zip da build Web, o binário Linux do servidor e o 
 - Identidade visual **Perímetro Noturno** (tokens em `scripts/ui/design.gd`): paleta azul-noite/âmbar, tipografia Chakra Petch, keycaps, chips e scanlines; HUD, menus, viewmodel em primeira pessoa e personagens procedurais próprios.
 - Ambiente 3.0: fachadas detalhadas por prédio (kit em `scripts/world/facade_kit.gd`), props com MultiMesh, texturas PBR CC0 do ambientCG, céu estrelado e iluminação noturna.
 - Escola Municipal (v0.5.0): cena Godot real (`scenes/escola.tscn`, gerada por `tools/bake_escola.gd`), com teto, luminárias, carteiras, quadra, refeitório e iluminação interna; o bairro usa o construtor procedural antigo (`scripts/world/world_builder.gd`).
+- Fuga Suada (v0.6.0): âncoras de ferramentas ficam a 12 m ou mais da rota que abrem e em outro cômodo; HUD com anel de canal, prompts "SEGURE E —", chip ALERTA, avisos de sabotagem e claim perdido.
 - Áudio 3.0: efeitos gravados CC0 (Kenney, OpenGameArt, Freesound) em `assets/audio/sfx/`, mixagem em buses com limiter/reverb e síntese apenas como fallback. Créditos em `CREDITS.md`.
 
 - Cenário, personagens, animações, UI, ícones e efeitos sonoros foram criados em código no próprio projeto (procedurais). Poucos assets externos (fonte OFL e faixas de áudio CC0) estão listados em [`CREDITS.md`](CREDITS.md), mantendo o design original.

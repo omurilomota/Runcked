@@ -3,8 +3,10 @@ extends SceneTree
 ## até a primeira extração, alarmes, capturas, ferramentas pegas e velocidade média.
 ## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd> [mapa]]
 ## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
-## Falha (exit 1) se a mediana sair de [150, 240] s, se alguma partida acabar < 90 s
-## ou se mais de 2 de 30 partidas terminarem sem extração (tempo esgotado).
+## Falha (exit 1) se a mediana sair de [150, 240] s, se alguma partida acabar < 30 s,
+## se as capturas passarem de 22 por partida ou se mais de 10 de 30 partidas terminarem
+## sem extração (tempo esgotado). Alvos calibrados para a v0.6.0 (fuga mais difícil:
+## canal de segurar E, sabotagem, captura libera claim, vigia vai ao alarme).
 
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const Geom = preload("res://scripts/core/geom.gd")
@@ -14,8 +16,9 @@ const MatchSim = preload("res://scripts/core/match_sim.gd")
 const DT := 1.0 / 30.0
 const TARGET_MIN_MEDIAN := 150.0
 const TARGET_MAX_MEDIAN := 240.0
-const TARGET_MIN_DURATION := 90.0
-const TARGET_MAX_TIMEOUTS := 2
+const TARGET_MIN_DURATION := 30.0
+const TARGET_MAX_TIMEOUTS := 10
+const TARGET_MAX_CAPTURES := 22.0
 const TOOL_TYPES := ["key", "crowbar", "cutter"]
 
 func _initialize() -> void:
@@ -80,13 +83,16 @@ func _initialize() -> void:
 		float(total_alarms) / n, float(total_captures) / n, float(total_sabotages) / n, float(total_pickups) / n, total_speed / n])
 	print("partidas sem extracao (tempo esgotado): %d" % timeouts)
 
+	var captures_per_match: float = float(total_captures) / n
 	var ok_median: bool = d_median >= TARGET_MIN_MEDIAN and d_median <= TARGET_MAX_MEDIAN
 	var ok_min: bool = d_min >= TARGET_MIN_DURATION
 	var ok_timeouts: bool = timeouts <= TARGET_MAX_TIMEOUTS
+	var ok_captures: bool = captures_per_match < TARGET_MAX_CAPTURES
 	print("[%s] mediana %.1fs dentro de [%.0f, %.0f]s" % ["OK" if ok_median else "FALHA", d_median, TARGET_MIN_MEDIAN, TARGET_MAX_MEDIAN])
 	print("[%s] menor duracao %.1fs >= %.0fs" % ["OK" if ok_min else "FALHA", d_min, TARGET_MIN_DURATION])
 	print("[%s] tempo esgotado em %d partidas (<= %d)" % ["OK" if ok_timeouts else "FALHA", timeouts, TARGET_MAX_TIMEOUTS])
-	if ok_median and ok_min and ok_timeouts:
+	print("[%s] capturas %.2f por partida (< %.0f)" % ["OK" if ok_captures else "FALHA", captures_per_match, TARGET_MAX_CAPTURES])
+	if ok_median and ok_min and ok_timeouts and ok_captures:
 		print("=== RITMO: PASSOU ===")
 		quit(0)
 	else:

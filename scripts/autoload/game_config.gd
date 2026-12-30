@@ -7,7 +7,7 @@ extends RefCounted
 const MATCH_TIME := 480.0 # 8 minutos
 const PLAYER_COUNT := 4
 const EXTRACT_TIME := 6.0 # tempo dentro da zona de extração para escapar
-const GATE_WINDOW := 22.0 # janela de extração de uma rota reivindicada
+const GATE_WINDOW := 32.0 # janela de extração de uma rota reivindicada (calibrada na v0.6.0: 22 -> 32)
 const GATE_REOPEN_CD := 8.0 # espera para o dono reabrir a própria rota
 const SABOTAGE_TIME := 1.2 # tempo segurando E para fechar a rota aberta de um rival
 const DETAIN_TIME := 25.0 # libertação automática após este tempo
@@ -84,7 +84,7 @@ const GUARD_RADIUS := 0.45
 const GUARD_WALK_SPEED := 2.4
 const GUARD_INVESTIGATE_SPEED := 3.0
 const GUARD_SEARCH_SPEED := 3.2
-const GUARD_CHASE_SPEED := 4.3
+const GUARD_CHASE_SPEED := 3.5 # calibrada na v0.6.0 (4,3 -> 3,5): dá chance de correr do vigia
 const GUARD_VIEW_RANGE := 16.0
 const GUARD_VIEW_RANGE_RUN := 20.0
 const GUARD_VIEW_RANGE_CROUCH_FACTOR := 0.55
@@ -101,10 +101,11 @@ const GUARD_DECOY_LEARN_COUNT := 2
 const GUARD_DECOY_IGNORE_TIME := 25.0
 const GUARD_DECOY_REGION_RADIUS := 9.0
 const GUARD_LOS_PAUSE_INVESTIGATE := 1.5
-const GUARD_ALARM_SEARCH := 8.0 # busca no local do alarme de rota antes de voltar
-const ALERT_TIME := 20.0 # vigia em alerta após um alarme de rota
-const ALERT_PATROL_MULT := 1.15 # patrulha/retorno/investigação mais rápidos em alerta
-const ALERT_VIEW_MULT := 1.2 # alcance de visão maior em alerta
+const GUARD_ALARM_SEARCH := 5.0 # busca no local do alarme de rota antes de voltar (v0.6.0: 8 -> 5)
+const GUARD_ALARM_FOCUS_RANGE := 5.0 # a caminho do alarme, só persegue quem cruza a esta distância
+const ALERT_TIME := 12.0 # vigia em alerta após um alarme de rota (v0.6.0: 20 -> 12)
+const ALERT_PATROL_MULT := 1.08 # patrulha/retorno/investigação mais rápidos em alerta (v0.6.0: 1,15 -> 1,08)
+const ALERT_VIEW_MULT := 1.12 # alcance de visão maior em alerta (v0.6.0: 1,2 -> 1,12)
 
 # --- Bots fugitivos ---
 const BOT_SPEED := 2.2
@@ -129,11 +130,11 @@ const BOT_HESITATE_CHANCE := 0.35
 const BOT_HESITATE_DIST := 14.0
 const BOT_HESITATE_COOLDOWN := 8.0
 const BOT_CLAIM_HESITATE_CHANCE := 0.55
-const BOT_ALARM_WAIT_MIN := 8.5 # após abrir a rota, recua e deixa o vigia buscar (~8 s)
-const BOT_ALARM_WAIT_MAX := 9.5
+const BOT_ALARM_WAIT_MIN := 15.5 # após abrir a rota, espera o vigia checar o portão e voltar ao posto
+const BOT_ALARM_WAIT_MAX := 18.5
 const BOT_REOPEN_WAIT_MIN := 8.5 # espera antes do empurrão final após reabrir
 const BOT_REOPEN_WAIT_MAX := 9.5
-const BOT_STAGE_DIST := 8.0 # distância do portão onde espera o vigia investigar
+const BOT_STAGE_DIST := 12.0 # distância do portão onde espera o vigia investigar
 const BOT_BOLD_AFTER_FAILS := 4 # após 2 janelas perdidas, arrisca o empurrão imediato
 
 # --- Rede ---
