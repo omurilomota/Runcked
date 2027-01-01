@@ -7,6 +7,7 @@ extends SceneTree
 
 const Sfx = preload("res://scripts/world/sfx.gd")
 const SfxPlayer = preload("res://scripts/world/sfx_player.gd")
+const OfflineSession = preload("res://scripts/net/offline_session.gd")
 
 const MIN_LEN := 0.05
 
@@ -27,6 +28,8 @@ func _run() -> void:
 	test_buses()
 	test_registry()
 	test_legacy_kinds()
+	test_bottle_break()
+	test_bottle_sim()
 	test_loops()
 	await test_player()
 	print("")
@@ -92,6 +95,68 @@ func test_legacy_kinds() -> void:
 	for kind in LEGACY_KINDS:
 		var s: AudioStream = Sfx.stream(kind)
 		check(_valid(s), "stream('%s') resolve (%.2fs)" % [kind, s.get_length() if s != null else -1.0])
+
+## Garrafa quebrando: a família existe, os arquivos resolvem, o barramento SFX
+## não está mudo/zerado e o SfxPlayer toca o som (3D + reforço 2D).
+func test_bottle_break() -> void:
+	print("-- garrafa quebrando")
+	check(Sfx.has_family("bottle_break"), "família bottle_break registrada no mapa de sons")
+	var vars: Array = Sfx.variants("bottle_break")
+	check(vars.size() >= 3, "bottle_break tem variações de vidro (%d)" % vars.size())
+	for rel in vars:
+		var sample: AudioStream = Sfx._load_sample(Sfx.SFX_ROOT + str(rel))
+		check(sample != null and sample.get_length() > MIN_LEN, "amostra %s carrega (%.2fs)" % [str(rel), sample.get_length() if sample != null else -1.0])
+	var sfx_idx := AudioServer.get_bus_index("SFX")
+	check(sfx_idx >= 0, "barramento SFX existe")
+	if sfx_idx >= 0:
+		check(not AudioServer.is_bus_mute(sfx_idx), "SFX não está mudo")
+		check(AudioServer.get_bus_volume_db(sfx_idx) > -12.0, "volume do SFX não está zerado (%.1f dB)" % AudioServer.get_bus_volume_db(sfx_idx))
+	var m_idx := AudioServer.get_bus_index("Master")
+	if m_idx >= 0:
+		check(AudioServer.get_bus_volume_db(m_idx) > -12.0, "volume do Master não está zerado (%.1f dB)" % AudioServer.get_bus_volume_db(m_idx))
+	var player := SfxPlayer.new()
+	root.add_child(player)
+	player.play_bottle_break(Vector3(4.0, 0.0, 4.0))
+	var found := false
+	for p in player._pool3d:
+		var p3 := p as AudioStreamPlayer3D
+		if p3 != null and p3.playing and p3.stream != null and p3.stream.get_length() <= 0.6 and p3.stream.get_length() > MIN_LEN:
+			found = p3.volume_db > -20.0 and p3.bus == "SFX"
+	check(found, "play_bottle_break toca no bus SFX (3D) e audível")
+	player.play_2d("bottle_break", -5.0)
+	var found2 := false
+	for p in player._pool2d:
+		var p2 := p as AudioStreamPlayer
+		if p2 != null and p2.playing and p2.stream != null:
+			found2 = true
+	check(found2, "reforço 2D da garrafa também toca")
+	player.queue_free()
+
+## O sim emite bottle_break quando a garrafa arremessada colide e os bots
+## arremessam garrafas em partida real (offline, 1 humano + 3 bots).
+func test_bottle_sim() -> void:
+	print("-- garrafa no sim (bots arremessam e quebra)")
+	var sess = OfflineSession.new(1234, "Você", "escola")
+	var throws := 0
+	var bot_throws := 0
+	var breaks := 0
+	var dt := 1.0 / 30.0
+	var t := 0.0
+	var inp := {"move": Vector2.ZERO, "yaw": 0.0}
+	while t < 300.0 and not sess.sim.finished and breaks < 1:
+		sess.step_offline(dt, inp)
+		t += dt
+		for e in sess.snapshot().get("events", []):
+			var et := str(e.get("type", ""))
+			if et == "throw":
+				throws += 1
+				if int(e.get("pid", 0)) != 0:
+					bot_throws += 1
+			elif et == "bottle_break":
+				breaks += 1
+	check(throws >= 1, "bot arremessa garrafa no sim (%d arremessos)" % throws)
+	check(bot_throws >= 1, "arremessos vieram de bots (%d)" % bot_throws)
+	check(breaks >= 1, "garrafa arremessada quebra e emite bottle_break (%d)" % breaks)
 
 func test_loops() -> void:
 	print("-- loops")

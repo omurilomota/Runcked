@@ -10,6 +10,7 @@ extends SceneTree
 const TutorialSession = preload("res://scripts/net/tutorial_session.gd")
 const OfflineSession = preload("res://scripts/net/offline_session.gd")
 const Geom = preload("res://scripts/core/geom.gd")
+const CFG = preload("res://scripts/autoload/game_config.gd")
 
 const TEST_CFG := "user://onboarding_test.cfg"
 const DT := 1.0 / 60.0
@@ -102,13 +103,15 @@ func _hold_interact(sess, max_seconds: float, cond: Callable) -> float:
 	return -1.0
 
 func test_tutorial_flow() -> void:
-	print("--- Treino guiado: 5 objetivos ---")
+	print("--- Treino guiado: 5 ou 6 objetivos ---")
 	var sess = TutorialSession.new(4242, "Teste")
+	var total: int = int(sess.total_steps)
 	check(sess.is_tutorial(), "sessão se identifica como treino")
 	check(sess.sim.players.size() == 1, "treino sem bots (só o jogador local)")
 	var snap0: Dictionary = sess.snapshot()
 	check(snap0["players"].size() == 1, "snapshot traz só o jogador")
-	check(int(sess.objective_info()["step"]) == 1 and int(sess.objective_info()["total"]) == 5, "começa no passo 1 de 5")
+	check(int(sess.objective_info()["step"]) == 1 and int(sess.objective_info()["total"]) == total, "começa no passo 1 de %d" % total)
+	check(total == (6 if bool(sess.has_breaker) else 5), "total de passos acompanha o quadro de energia", "has_breaker=%s total=%d" % [str(sess.has_breaker), total])
 	var mk0: Dictionary = sess.marker_info()
 	check(bool(mk0["valid"]), "marcador do passo 1 ativo")
 	var has_key := false
@@ -134,7 +137,22 @@ func test_tutorial_flow() -> void:
 	sess.action("interact")
 	var p0: Dictionary = sess.sim.players[0]
 	check((p0["inv"] as Array).has("key"), "E pega a chave (inventário)")
-	check(int(sess.objective_info()["step"]) == 3, "passo 2 concluído -> passo 3 (reivindicar)")
+
+	if bool(sess.has_breaker):
+		# (2b) Desligar o quadro de energia (segurar E ~3,5 s)
+		var ob2: Dictionary = sess.objective_info()
+		check(int(ob2["step"]) == 3 and str(ob2["title"]).to_lower().contains("quadro"), "passo 3: desligar o quadro de energia", str(ob2["title"]))
+		check(str(ob2["body"]).contains("3,5"), "texto do quadro cita 3,5 s", str(ob2["body"]))
+		var mk_b: Dictionary = sess.marker_info()
+		check(bool(mk_b["valid"]), "marcador aponta para o quadro de energia")
+		var ok_b := _walk_to(sess, mk_b["pos"], 1.2, 8.0)
+		check(ok_b, "chega ao quadro de energia")
+		var breaker_off := func(): return bool(sess._breaker_off())
+		var hold_b := _hold_interact(sess, 5.5, breaker_off)
+		check(hold_b >= 3.0 and hold_b <= 4.6, "segurar E por ~3,5 s desliga o quadro", "t=%.2f" % hold_b)
+		check(int(sess.objective_info()["step"]) == 4, "passo 3 concluído -> passo 4 (reivindicar)")
+	else:
+		check(int(sess.objective_info()["step"]) == 3, "passo 2 concluído -> passo 3 (reivindicar)")
 
 	# (3) Selecionar a chave e segurar E no Portão da Portaria
 	var mk2: Dictionary = sess.marker_info()
@@ -144,10 +162,11 @@ func test_tutorial_flow() -> void:
 	sess.action("select", 0)
 	var route_door: String = str(sess.route_door)
 	var me_snap: Dictionary = sess.snapshot()["players"][0]
+	var hold_key := maxf(1.8, float(CFG.TOOL_HOLD_KEY))
 	if me_snap.has("chan"):
 		var claimed := func(): return sess.sim.route_claim_pid(route_door) == 0
-		var hold_t := _hold_interact(sess, 2.6, claimed)
-		check(hold_t >= 1.6 and hold_t <= 2.3, "segurar E por ~1,8 s destranca a rota", "t=%.2f" % hold_t)
+		var hold_t := _hold_interact(sess, hold_key + 1.2, claimed)
+		check(hold_t >= hold_key - 0.3 and hold_t <= hold_key + 0.6, "segurar E por ~%s s destranca a rota" % str(hold_key).replace(".", ","), "t=%.2f" % hold_t)
 	else:
 		# Ramo ainda sem o canal de segurar E: mantém o fluxo antigo do sim.
 		sess.action("use", {"pitch": 0.0})
@@ -157,7 +176,8 @@ func test_tutorial_flow() -> void:
 		if str(d["id"]) == route_door:
 			dossie = d
 	check(bool(dossie.get("open", false)), "portão da rota abre após reivindicar")
-	check(int(sess.objective_info()["step"]) == 4, "passo 3 concluído -> passo 4 (segurar extração)")
+	var extract_n := int(sess.objective_info()["step"])
+	check(extract_n == total - 1, "rota reivindicada -> passo de extração (%d)" % (total - 1), "step=%d" % extract_n)
 
 	# (4) Segurar a extração (4 s no sim antigo, 6 s com a regra Fuga Suada)
 	var ok4 := _walk_to(sess, sess.extract_pos, 0.4, 6.0)
@@ -173,7 +193,7 @@ func test_tutorial_flow() -> void:
 	var snap1: Dictionary = sess.snapshot()
 	check(bool(snap1["finished"]) and int(snap1["winner"]) == 0, "treino termina com a extração do jogador")
 	var obj5: Dictionary = sess.objective_info()
-	check(int(obj5["step"]) == 5 and str(obj5["title"]) == "Dicas opcionais", "passo 5: dicas opcionais")
+	check(int(obj5["step"]) == total and str(obj5["title"]) == "Dicas opcionais", "último passo: dicas opcionais")
 	check(sess.recap().size() >= 3, "recap traz as dicas finais")
 	check(not bool(sess.marker_info()["valid"]), "marcador some no recap")
 

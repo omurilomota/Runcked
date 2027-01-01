@@ -39,6 +39,7 @@ const STEP_VOLUME_DB := -11.0
 const DOOR_VOLUME_DB := -3.0
 const GATE_VOLUME_DB := 0.0
 const ITEM_VOLUME_DB := -5.0
+const BOTTLE_BREAK_DB := 6.0
 const STINGER_VOLUME_DB := -4.0
 const UI_VOLUME_DB := -6.0
 const STEP_PITCH_JITTER := 0.05
@@ -184,17 +185,34 @@ func _update_heartbeat(delta: float) -> void:
 	elif _heartbeat_current_db <= SILENCE_DB + 0.1 and _heartbeat_player.playing:
 		_heartbeat_player.stop()
 
-## Efeito posicional (AudioStreamPlayer3D no barramento SFX).
+## Efeito posicional (AudioStreamPlayer3D no barramento SFX). Prefere uma voz
+## livre do pool para um som curto (ex.: garrafa quebrando) não ser cortado
+## pelo passo seguinte; sem voz livre, reaproveita a mais antiga (round-robin).
 func play_at(kind: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if _pool3d.is_empty():
 		return
-	var p: AudioStreamPlayer3D = _pool3d[_next3d]
-	_next3d = (_next3d + 1) % _pool3d.size()
+	var idx3 := _free3d_index()
+	var p: AudioStreamPlayer3D = _pool3d[idx3]
 	if not _assign(p, kind, pitch, BUS_SFX):
 		return
 	p.global_position = pos + Vector3(0.0, 1.0, 0.0)
 	p.volume_db = volume_db + _jitter_db()
 	p.play()
+
+func _free3d_index() -> int:
+	for k in _pool3d.size():
+		var idx: int = (_next3d + k) % _pool3d.size()
+		if not (_pool3d[idx] as AudioStreamPlayer3D).playing:
+			_next3d = (idx + 1) % _pool3d.size()
+			return idx
+	var old := _next3d
+	_next3d = (_next3d + 1) % _pool3d.size()
+	return old
+
+## Garrafa quebrando: one-shot 3D destacado (o vidro é o alarme de distração
+## do jogo, precisa atravessar o corredor e não sumir na ambiência).
+func play_bottle_break(pos: Vector3, volume_db: float = BOTTLE_BREAK_DB) -> void:
+	play_at("bottle_break", pos, volume_db)
 
 ## Efeito não posicional de interface (AudioStreamPlayer no barramento UI).
 func play_ui(kind: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:

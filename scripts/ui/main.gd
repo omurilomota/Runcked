@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.6.0"
+const APP_VERSION := "v0.7.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -555,7 +555,7 @@ func _build_hero() -> VBoxContainer:
 	sub.add_theme_font_size_override("font_size", D.FS_SMALL)
 	v.add_child(sub)
 	v.add_child(D.divider(Color(D.AMBER, 0.45)))
-	var desc := _text("Quatro fugitivos. Uma escola municipal. Um vigia que não é de ninguém.\nEncontre ferramentas, abra uma rota e escape antes de todos.", D.FS_BODY, D.TEXT, 560.0)
+	var desc := _text("Quatro fugitivos. Uma escola municipal. Um vigia que não é de ninguém.\nEncontre ferramentas, desligue o quadro, abra uma rota e escape quando quiser — a partida segue até o último ou o tempo acabar.", D.FS_BODY, D.TEXT, 560.0)
 	desc.add_theme_constant_override("line_spacing", 4)
 	v.add_child(desc)
 	var tags := HFlowContainer.new()
@@ -564,7 +564,7 @@ func _build_hero() -> VBoxContainer:
 	tags.add_child(D.tag("CADA UM POR SI", D.AMBER))
 	tags.add_child(D.tag("4 FUGITIVOS", D.PLAYER_COLORS[0]))
 	tags.add_child(D.tag("1 VIGIA", D.DANGER))
-	tags.add_child(D.tag("PRIMEIRA EXTRAÇÃO VENCE", D.OK))
+	tags.add_child(D.tag("ESCAPE QUANDO QUISER", D.OK))
 	v.add_child(tags)
 	return v
 
@@ -596,7 +596,7 @@ func _build_main_menu() -> PanelContainer:
 		tv.add_theme_constant_override("separation", 6)
 		tut_card.add_child(tv)
 		tv.add_child(D.kicker("Primeira vez?", D.AMBER_GLOW, 1))
-		var tdesc := Ui.label("Comece pelo treino de 2 min: mover, pegar a chave, reivindicar a rota e extrair.", D.FS_TINY, D.MUTED)
+		var tdesc := Ui.label("Comece pelo treino de 2 min: mover, pegar a chave, desligar o quadro, reivindicar a rota e extrair.", D.FS_TINY, D.MUTED)
 		tdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tv.add_child(tdesc)
 		var trow := HBoxContainer.new()
@@ -905,7 +905,7 @@ func _show_how() -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 10)
 	panel.add_child(outer)
-	outer.add_child(_screen_header("Guia rápido", "Como jogar", "Três passos para escapar. O resto é jogada.", 880.0))
+	outer.add_child(_screen_header("Guia rápido", "Como jogar", "Quatro passos para escapar. O resto é jogada.", 880.0))
 
 	var sc := ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(0, 440)
@@ -916,13 +916,16 @@ func _show_how() -> void:
 	v.add_theme_constant_override("separation", 6)
 	sc.add_child(v)
 
-	# --- Três passos visuais: Ferramenta -> Rota sua -> Extração ---
-	var steps := HBoxContainer.new()
-	steps.add_theme_constant_override("separation", 10)
+	# --- Quatro passos visuais: Ferramenta -> Quadro -> Rota sua -> Extração ---
+	var steps := GridContainer.new()
+	steps.columns = 2
+	steps.add_theme_constant_override("h_separation", 10)
+	steps.add_theme_constant_override("v_separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota para destrancar (1,8 a 3,5 s)")
-	_how_step(steps, "02", "Rota sua", "Junto ao portão, com a ferramenta certa, segure E para reivindicar a rota.", "Abre por 22 s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada")
-	_how_step(steps, "03", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · a primeira extração vence")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
+	_how_step(steps, "02", "Quadro de energia", "O disjuntor fica no corredor: segure E por 3,5 s para desligar a luz por ~40 s.", "Com energia ligada a trava resiste e o alarme toca · no blecaute o canal roda em silêncio e a visão do vigia cai")
+	_how_step(steps, "03", "Rota sua", "Junto ao portão, com a ferramenta certa e o blecaute ativo, segure E para reivindicar a rota.", "Abre por %d s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada" % int(CFG.GATE_WINDOW))
+	_how_step(steps, "04", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · cada um escapa quando quiser; a partida segue até o último ou o tempo acabar")
 
 	# --- Rotas da escola: qual ferramenta abre cada saída ---
 	var c_routes := _section_card(v, "ROTAS DA ESCOLA", D.AMBER, 16, 10)
@@ -953,7 +956,7 @@ func _show_how() -> void:
 	_bullet_row(c_prin, "Cada um por si: os outros fugitivos também querem escapar.", 420.0)
 	_bullet_row(c_prin, "Barulho importa: correr e forçar portas atraem o vigia.", 420.0)
 	_bullet_row(c_prin, "Rota reivindicada: só o dono passa pelo portão aberto.", 420.0)
-	_bullet_row(c_prin, "Primeira extração vence.", 420.0)
+	_bullet_row(c_prin, "Saída livre: cada um escapa quando quiser; a partida segue até o último ou o tempo acabar.", 420.0)
 
 	# --- Controles ---
 	var c_ctl := _section_card(v, "Controles", D.MUTED, 16, 10)
@@ -967,7 +970,7 @@ func _show_how() -> void:
 	_ctl_cell(grid, ["Shift"], "Correr — faz barulho, gasta fôlego")
 	_ctl_cell(grid, ["Espaço"], "Pular")
 	_ctl_cell(grid, ["C"], "Agachar — silencioso")
-	_ctl_cell(grid, ["E"], "Interagir / segurar para destrancar / esconder")
+	_ctl_cell(grid, ["E"], "Interagir / segurar E (rotas, quadro de energia, armário) / esconder")
 	_ctl_cell(grid, ["1", "2", "3"], "Selecionar item")
 	_ctl_cell(grid, ["Clique"], "Usar o item selecionado")
 	_ctl_cell(grid, ["Q"], "Trocar de item")

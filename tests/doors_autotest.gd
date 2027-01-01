@@ -139,6 +139,8 @@ func test_map(map_id: String) -> void:
 		owner["pos"] = Vector3(float(d["x"]), 0.0, float(d["z"])) + inward * 1.25
 		owner["inv"] = [tool]
 		owner["sel"] = 0
+		# O canal da trava só progride com a energia desligada (blecaute).
+		sim.blackout_until = sim.time + 1000.0
 		sim.set_input(0, Vector2.ZERO, false, false, true)
 		for _i in int(ceil(CFG.TOOL_HOLD_CROWBAR * 30.0)) + 4:
 			sim.step(1.0 / 30.0)
@@ -183,6 +185,41 @@ func test_map(map_id: String) -> void:
 			if not can_pass and not has_box:
 				gate_bad.append("%s: caixa ausente para pid %d que deveria ser bloqueado" % [str(d["id"]), pid])
 	check(gate_bad.is_empty(), "%s: colisão por jogador coerente com o estado das portas" % map_id, "; ".join(gate_bad))
+
+	# 6) Escola grande (v0.7.0): confere o conjunto de portas e o vínculo rota -> zona de extração.
+	if map_id == "escola":
+		var expect_routes := {
+			"portao_portaria": ["Portão da Portaria", "key"],
+			"portao_quadra": ["Portão da Quadra", "crowbar"],
+			"janela_refeitorio": ["Janela do Refeitório", "cutter"],
+			"saida_incendio": ["Saída de Incêndio", "key"],
+		}
+		var expect_normal := [
+			"porta_quadra", "porta_refeitorio", "porta_biblioteca", "porta_laboratorio",
+			"porta_banheiro_m", "porta_banheiro_f", "porta_vestiario",
+			"porta_sala1", "porta_sala2", "porta_coord",
+		]
+		var by_id := {}
+		for d in sim.doors:
+			by_id[str(d["id"])] = d
+		var missing: Array = []
+		for did in expect_routes.keys():
+			var d: Dictionary = by_id.get(did, {})
+			if d.is_empty() or str(d["type"]) != str(expect_routes[did][1]) or str(d["name"]) != str(expect_routes[did][0]):
+				missing.append(did)
+		for did in expect_normal:
+			var d: Dictionary = by_id.get(did, {})
+			if d.is_empty() or str(d["type"]) != "normal":
+				missing.append(did)
+		check(missing.is_empty(), "escola: 4 rotas nomeadas + 10 portas normais novas presentes", str(missing))
+		var zone_bad: Array = []
+		for z in sim.extraction:
+			var rd: Dictionary = by_id.get(str(z["door"]), {})
+			if rd.is_empty() or str(rd["type"]) == "normal":
+				zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rd["id"])):
+				zone_bad.append("porta %s fora do mapa de rotas" % str(rd["id"]))
+		check(zone_bad.is_empty(), "escola: cada zona de extração usa uma rota de fuga válida", "; ".join(zone_bad))
 
 func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
 	var out: Array = []

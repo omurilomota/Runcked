@@ -1,34 +1,35 @@
 # FUGA
 
-Jogo multiplayer competitivo de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — disputam quem escapa primeiro de um bairro abandonado enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
+Jogo multiplayer de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — tentam escapar de uma escola à noite enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.6.0 "Fuga Suada" — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> Protótipo v0.7.0 "Escola Grande" — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
-- **Objetivo**: ser o primeiro fugitivo a completar a extração. Se o tempo acabar sem ninguém escapar, o vigia vence.
+- **Objetivo**: escapar da escola. Quem completa a extração sai da partida; o jogo continua até o último fugitivo escapar ou o tempo acabar (8 min). Não há "primeiro vence" — cada um escapa quando consegue.
 - **Cada um por si**: 4 fugitivos (cada um com sua cor) e 1 **vigia**, que é uma ameaça neutra — prende qualquer um que vir ou ouvir.
 - **Dois mapas selecionáveis** (menu Jogar): **Escola Municipal** (padrão) e **Bairro Abandonado**.
-- **Escola Municipal — quatro rotas de fuga, e a rota é sua**:
+- **Escola Municipal (46 × 30 m) — biblioteca, laboratório, banheiros, vestiário, pátio, quadra, refeitório, salas e coordenação**:
   - **A · Portão da Portaria** — **Chave do Portão**
   - **B · Portão da Quadra** — **Pé de Cabra**
   - **C · Janela do Refeitório** — **Alicate de Corte**
   - **D · Saída de Incêndio** — **Chave do Portão**
 - **Bairro Abandonado**: Portão Principal (chave), Portão de Serviço (pé de cabra), Cerca do Pátio (alicate) e Bueiro da Viela Sul (pé de cabra).
-- **Reivindicar (segurando E)**: com a ferramenta certa na mão, **segure E** perto da rota — Chave 1,8 s, Alicate 3,0 s, Pé de Cabra 3,5 s — para destrancar/cortar/arrombar. O anel no centro da tela mostra o progresso ("DESTRAVANDO 62%"), e o esforço gasta fôlego e solta pulsos de ruído. Ao completar, a rota passa a ser **sua**: só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…").
-- **Janela de fuga e alarme**: a rota fica aberta por **32 s** e o alarme leva o vigia direto até o portão (ele checa ~5 s em alerta e depois volta ao posto). A extração exige **6 s** parado na zona de extração. Se a janela fechar, você reabre a própria rota segurando E sem gastar outro item (cooldown de 8 s). **Ser preso libera a rota** e derruba seus itens. Primeira extração vence.
+- **Quadro de energia**: as travas das rotas são elétricas. Segure E no **quadro de energia** do corredor por **3,5 s** para desligar a luz por **40 s** (blecaute): durante o blecaute o canal da rota roda em silêncio e a visão do vigia cai. Com a energia ligada, a trava resiste e o alarme toca.
+- **Reivindicar (segurando E)**: com a ferramenta certa na mão, **segure E** perto da rota — Chave 4,5 s, Alicate 6,0 s, Pé de Cabra 7,0 s. O anel no centro da tela mostra o progresso ("DESTRAVANDO 62%") e o esforço gasta fôlego. Ao completar, a rota passa a ser **sua**: só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…").
+- **Janela de fuga**: a rota fica aberta por **32 s** e a extração exige **6 s** parado na zona de extração. Se a janela fechar, você reabre a própria rota segurando E sem gastar outro item (cooldown de 8 s). **Ser preso libera a rota** e leva seus itens para o armário do vigia.
 - **Sabotagem**: um rival pode fechar a sua rota aberta segurando E por **1,2 s** perto dela ("SEGURE E — puxar alarme"). A rota sabotada volta a ficar trancada por 8 s antes de você reabrir.
-- **O vigia ficou mais duro**: ele larga a ronda e vai ao portão em velocidade de perseguição assim que uma rota é aberta, fica em alerta por **12 s** (mais rápido e enxerga mais longe) e persegue em 3,5 m/s — correr (4,8 m/s) ainda é a sua saída.
-- **Itens**: Pé de Cabra, Alicate de Corte, Chave do Portão e Garrafa (arremessável; quebra fazendo barulho e atrai o vigia). Há ferramentas suficientes para os quatro jogadores; os pontos de surgimento variam entre partidas. O vigia prender derruba seus itens no chão.
+- **O vigia**: se o alarme tocar (canal com a luz ligada), ele larga a ronda e vai ao portão em perseguição, fica em alerta por **12 s** (mais rápido e enxerga mais longe) e persegue em 3,5 m/s — correr (4,8 m/s) ainda é a sua saída. Ele também investiga o barulho do quadro de energia e o barulho da garrafa quebrando.
+- **Itens**: Pé de Cabra, Alicate de Corte, Chave do Portão e Garrafa (arremessável; quebra fazendo barulho e atrai o vigia). Há ferramentas suficientes para os quatro jogadores; os pontos de surgimento variam entre partidas e ficam em superfícies de verdade — mesas, balcões, arquibancada, prateleiras de armário, estantes e bancadas. **Ser preso confisca seus itens para o armário do vigia** (um slot por item); dá para recuperá-los segurando E no armário, no posto dele.
 - **Barulho importa**: correr, abrir/forçar portas, garrafas e o alarme atraem o vigia. Agachar é quase silencioso e mais difícil de ver.
-- **Esconderijos em primeira pessoa**: armários e caixas (E para entrar/sair) agora mostram o mundo pelas frestas, com visão reduzida e o chip **ESCONDIDO** — dá para ver o vigia passar sem ser visto.
-- **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (perde os itens e fica mais lento por um tempo). Não há resgate entre rivais.
+- **Esconderijos em primeira pessoa**: armários com frestas, caixotes e a mesa deitada de lado do refeitório (E para entrar/sair, dá para ficar embaixo dela) mostram o mundo pelas frestas, com visão reduzida e o chip **ESCONDIDO**. Se o vigia viu você entrar, ele vai até o esconderijo e te puxa.
+- **Captura**: preso ao posto do vigia, o fugitivo é libertado automaticamente após 25 s, com penalidade (fica mais lento por um tempo) e os itens foram para o armário do vigia.
 - **Distrações repetidas**: o vigia aprende a desconfiar de barulhos repetidos na mesma região.
 
 ### Primeiros passos
 
-- Na primeira vez que abre o jogo, o menu oferece o **treino guiado de 2 min** (sem bots): mover, pegar a chave, reivindicar o Portão Principal, extrair e dicas de agachar/esconder/garrafa.
-- O treino também fica em **Como jogar → Jogar treino**; a tela *Como jogar* resume a fuga em três passos (Ferramenta → Rota sua → Extração).
+- Na primeira vez que abre o jogo, o menu oferece o **treino guiado de 2 min** (sem bots): mover, pegar a chave, desligar o quadro de energia, segurar E no Portão da Portaria, extrair e dicas de agachar/esconder/garrafa.
+- O treino também fica em **Como jogar → Jogar treino**; a tela *Como jogar* resume a fuga em quatro passos (Ferramenta → Quadro de energia → Rota sua → Extração).
 - Dicas contextuais aparecem uma única vez em partidas normais (pegar item, rota trancada, alarme, fôlego, esconderijo, garrafa).
 
 ### Controles
@@ -121,7 +122,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.6.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v0.7.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 
