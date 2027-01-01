@@ -6,6 +6,7 @@ const DEFAULT_MAP := "escola"
 const MapBairro = preload("res://scripts/core/maps/map_bairro.gd")
 const MapEscola = preload("res://scripts/core/maps/map_escola.gd")
 const MapMercado = preload("res://scripts/core/maps/map_mercado.gd")
+const MapEstacao = preload("res://scripts/core/maps/map_estacao.gd")
 
 const _INFO := {
 	"escola": {
@@ -18,13 +19,18 @@ const _INFO := {
 		"name": "Mercado Municipal",
 		"blurb": "Mercado público à noite: salão de vendas, doca de carga, câmara fria, açougue, estoque, escritório e estacionamento.",
 	},
+	"estacao": {
+		"id": "estacao",
+		"name": "Estação Linha Morta",
+		"blurb": "Estação ferroviária abandonada: plataforma com trilhos, pátio de cargas, saguão com cancelas, bilheteria, controle, espera e túnel.",
+	},
 	"bairro": {
 		"id": "bairro",
 		"name": "Bairro Abandonado",
 		"blurb": "Rua principal entre oficina, residência, mercado, garagem e pátio — o mapa clássico.",
 	},
 }
-const _ORDER := ["escola", "mercado", "bairro"]
+const _ORDER := ["escola", "mercado", "estacao", "bairro"]
 
 ## Lista de mapas disponíveis (ordem do menu; o primeiro é o padrão).
 static func list() -> Array:
@@ -48,6 +54,8 @@ static func get_map(id: String = "") -> Dictionary:
 		data = MapBairro.build()
 	elif key == "mercado":
 		data = MapMercado.build()
+	elif key == "estacao":
+		data = MapEstacao.build()
 	else:
 		data = MapEscola.build()
 	data["id"] = key

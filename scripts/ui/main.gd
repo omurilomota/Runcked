@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.7.0"
+const APP_VERSION := "v0.8.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -555,7 +555,7 @@ func _build_hero() -> VBoxContainer:
 	sub.add_theme_font_size_override("font_size", D.FS_SMALL)
 	v.add_child(sub)
 	v.add_child(D.divider(Color(D.AMBER, 0.45)))
-	var desc := _text("Quatro fugitivos. Uma escola municipal. Um vigia que não é de ninguém.\nEncontre ferramentas, desligue o quadro, abra uma rota e escape quando quiser — a partida segue até o último ou o tempo acabar.", D.FS_BODY, D.TEXT, 560.0)
+	var desc := _text("Quatro fugitivos. Uma cidade vazia à noite. Um vigia que não é de ninguém.\nEncontre ferramentas, desligue o quadro, abra uma rota e escape quando quiser — a partida segue até o último ou o tempo acabar.", D.FS_BODY, D.TEXT, 560.0)
 	desc.add_theme_constant_override("line_spacing", 4)
 	v.add_child(desc)
 	var tags := HFlowContainer.new()
@@ -922,7 +922,7 @@ func _show_how() -> void:
 	steps.add_theme_constant_override("h_separation", 10)
 	steps.add_theme_constant_override("v_separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo mapa e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
 	_how_step(steps, "02", "Quadro de energia", "O disjuntor fica no corredor: segure E por 3,5 s para desligar a luz por ~40 s.", "Com energia ligada a trava resiste e o alarme toca · no blecaute o canal roda em silêncio e a visão do vigia cai")
 	_how_step(steps, "03", "Rota sua", "Junto ao portão, com a ferramenta certa e o blecaute ativo, segure E para reivindicar a rota.", "Abre por %d s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada" % int(CFG.GATE_WINDOW))
 	_how_step(steps, "04", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · cada um escapa quando quiser; a partida segue até o último ou o tempo acabar")
