@@ -1281,569 +1281,569 @@ _surfaces = [{
 "vertex_data": PackedByteArray("MzPzwAAAYEDNzJzAzcyMwAAAYECPwp3AzcyMwAAAYEDNzJzAMzPzwAAAYECPwp3AMzPzwFyPIkDNzJzAzcyMwFyPIkCPwp3AzcyMwFyPIkDNzJzAMzPzwFyPIkCPwp3AzcyMwAAAYEDNzJzAMzPzwAAAYECPwp3AzcyMwAAAYECPwp3AMzPzwAAAYEDNzJzAzcyMwFyPIkDNzJzAMzPzwFyPIkCPwp3AzcyMwFyPIkCPwp3AMzPzwFyPIkDNzJzAzcyMwAAAYEDNzJzAMzPzwFyPIkDNzJzAMzPzwAAAYEDNzJzAzcyMwFyPIkDNzJzAzcyMwAAAYECPwp3AMzPzwFyPIkCPwp3AMzPzwAAAYECPwp3AzcyMwFyPIkCPwp3A/3//f/9/AID//////38AgP9//3//fwCA//////9/AID/f/9//38AgP//////fwCA/3//f/9/AID//////38AgP//NIA0gP+/AAA0gMp//7///zSANID/vwAANIDKf/+///80gDSA/78AADSAyn//v///NIA0gP+/AAA0gMp//78PgP//AAD3vw+AAAAPAP+/D4D//wAA978PgAAADwD/vw+A//8AAPe/D4AAAA8A/78PgP//AAD3vw+AAAAPAP+/")
 }]
 
-[node name="Estacao" type="Node3D" unique_id=1509637424]
+[node name="Estacao" type="Node3D" unique_id=107040837]
 metadata/map_id = "estacao"
 
-[node name="Environment" type="WorldEnvironment" parent="." unique_id=1804531470]
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=1519285008]
 environment = SubResource("Environment_lwkrt")
 
-[node name="Doors" type="Node3D" parent="." unique_id=1633825706]
+[node name="Doors" type="Node3D" parent="." unique_id=1938864359]
 
-[node name="Door_portao_plataforma" type="Node3D" parent="Doors" unique_id=1443102511]
+[node name="Door_portao_plataforma" type="Node3D" parent="Doors" unique_id=1784911744]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 28, 0, -10)
 metadata/type = "crowbar"
 metadata/axis = "z"
 metadata/w = 3.0
 metadata/h = 2.8
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_portao_plataforma" unique_id=2092798167]
+[node name="Hinge" type="Node3D" parent="Doors/Door_portao_plataforma" unique_id=744916740]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge" unique_id=5983285]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge" unique_id=1721279443]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.4, 0)
 material_override = SubResource("ShaderMaterial_yss2a")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_a3074")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge/Leaf" unique_id=1039405444]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge/Leaf" unique_id=1967235047]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.27, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_cs8tv")
 
-[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge/Leaf" unique_id=1025500175]
+[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_portao_plataforma/Hinge/Leaf" unique_id=320408292]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
 material_override = SubResource("StandardMaterial3D_qs2sb")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_nu7xl")
 
-[node name="Door_cancelas" type="Node3D" parent="Doors" unique_id=979162848]
+[node name="Door_cancelas" type="Node3D" parent="Doors" unique_id=1998101117]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 15)
 metadata/type = "key"
 metadata/axis = "x"
 metadata/w = 3.0
 metadata/h = 2.8
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_cancelas" unique_id=809524633]
+[node name="Hinge" type="Node3D" parent="Doors/Door_cancelas" unique_id=1152116103]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge" unique_id=68682620]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge" unique_id=509935214]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.4, 0)
 material_override = SubResource("ShaderMaterial_suwpg")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_8tbqr")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge/Leaf" unique_id=510657905]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge/Leaf" unique_id=568981059]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.27, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ccnb1")
 
-[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge/Leaf" unique_id=1443821530]
+[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_cancelas/Hinge/Leaf" unique_id=1151249501]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
 material_override = SubResource("StandardMaterial3D_qs2sb")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_53ddg")
 
-[node name="Door_cerca_patio" type="Node3D" parent="Doors" unique_id=1289738253]
+[node name="Door_cerca_cargas" type="Node3D" parent="Doors" unique_id=2138543517]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, -15)
 metadata/type = "cutter"
 metadata/axis = "x"
 metadata/w = 3.0
 metadata/h = 2.8
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_cerca_patio" unique_id=937141209]
+[node name="Hinge" type="Node3D" parent="Doors/Door_cerca_cargas" unique_id=2003210065]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_cerca_patio/Hinge" unique_id=1374941126]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_cerca_cargas/Hinge" unique_id=1075401262]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.4, 0)
 material_override = SubResource("ShaderMaterial_c2gx6")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_1ehwj")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_cerca_patio/Hinge/Leaf" unique_id=5846910]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_cerca_cargas/Hinge/Leaf" unique_id=652679230]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.27, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_yysur")
 
-[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_cerca_patio/Hinge/Leaf" unique_id=877213807]
+[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_cerca_cargas/Hinge/Leaf" unique_id=360279234]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
 material_override = SubResource("StandardMaterial3D_qs2sb")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_dqiqv")
 
-[node name="Door_boca_tunel" type="Node3D" parent="Doors" unique_id=192030383]
+[node name="Door_boca_tunel" type="Node3D" parent="Doors" unique_id=147902816]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, 15)
 metadata/type = "key"
 metadata/axis = "x"
 metadata/w = 2.8
 metadata/h = 2.8
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_boca_tunel" unique_id=935989887]
+[node name="Hinge" type="Node3D" parent="Doors/Door_boca_tunel" unique_id=937482711]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge" unique_id=1672385827]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge" unique_id=1530078713]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 1.4, 0)
 material_override = SubResource("ShaderMaterial_k45sr")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_nl25b")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge/Leaf" unique_id=2090229736]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge/Leaf" unique_id=203849840]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.17, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_emoid")
 
-[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge/Leaf" unique_id=257300908]
+[node name="TypeStrip" type="MeshInstance3D" parent="Doors/Door_boca_tunel/Hinge/Leaf" unique_id=328194208]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
 material_override = SubResource("StandardMaterial3D_qs2sb")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_xc1k1")
 
-[node name="Door_porta_patio_corr" type="Node3D" parent="Doors" unique_id=34522202]
+[node name="Door_porta_patio_corr" type="Node3D" parent="Doors" unique_id=940844237]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, -5)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.6
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_patio_corr" unique_id=1388845094]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_patio_corr" unique_id=1966274608]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge" unique_id=2023253957]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge" unique_id=1044005946]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_3qini")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=1943446199]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=2003057213]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.57, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_sh363")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=1285748377]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=1501680786]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_b32nx")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=1395183366]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_patio_corr/Hinge/Leaf" unique_id=1257676854]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.57, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ethmt")
 
-[node name="Door_porta_plataforma" type="Node3D" parent="Doors" unique_id=658740603]
+[node name="Door_porta_plataforma" type="Node3D" parent="Doors" unique_id=415674541]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -5)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 2.4
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_plataforma" unique_id=1418216738]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_plataforma" unique_id=1132011429]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge" unique_id=835926787]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge" unique_id=1086803823]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ptvw8")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=809898174]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=865735671]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.97, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ylt8t")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=669212359]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=1215405423]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_7vtr0")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=1072748703]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_plataforma/Hinge/Leaf" unique_id=527900160]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.97, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_4dwya")
 
-[node name="Door_porta_plataforma_leste" type="Node3D" parent="Doors" unique_id=1468731741]
+[node name="Door_porta_plataforma_leste" type="Node3D" parent="Doors" unique_id=1479136009]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, -5)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.4
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_plataforma_leste" unique_id=209184036]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_plataforma_leste" unique_id=1414478953]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge" unique_id=1400496628]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge" unique_id=790562481]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_vxj7s")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=1896556412]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=726666765]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_idk41")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=992904343]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=726503663]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_lnss1")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=790258476]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_plataforma_leste/Hinge/Leaf" unique_id=2080504131]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_dcxwm")
 
-[node name="Door_porta_bilheteria" type="Node3D" parent="Doors" unique_id=1516586404]
+[node name="Door_porta_bilheteria" type="Node3D" parent="Doors" unique_id=1713698820]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 0, -1)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.4
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_bilheteria" unique_id=361694727]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_bilheteria" unique_id=1425332878]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge" unique_id=787340788]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge" unique_id=981180535]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_tai1f")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=251907107]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=1116380517]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ee71x")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=1313001333]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=1310851184]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_5fcuk")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=721089363]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria/Hinge/Leaf" unique_id=1639534870]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_sark0")
 
-[node name="Door_porta_controle" type="Node3D" parent="Doors" unique_id=1447193155]
+[node name="Door_porta_controle" type="Node3D" parent="Doors" unique_id=1907919849]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, -1)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle" unique_id=342559404]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle" unique_id=1378937420]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge" unique_id=848549103]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge" unique_id=1317832565]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_c7pgi")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=1734520836]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=374858641]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_mfvqw")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=237266761]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=2062045864]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_fynfd")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=1718705256]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle/Hinge/Leaf" unique_id=965673061]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_wt4p0")
 
-[node name="Door_porta_tunel" type="Node3D" parent="Doors" unique_id=884700436]
+[node name="Door_porta_tunel" type="Node3D" parent="Doors" unique_id=193923613]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 0, -1)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.4
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel" unique_id=819872218]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel" unique_id=2146770781]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge" unique_id=1286253143]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge" unique_id=1441071249]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_sdy7m")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=754076217]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=1676711148]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ifd2c")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=2065432459]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=613418089]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ftsll")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=2071560082]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel/Hinge/Leaf" unique_id=1007834416]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_25q58")
 
-[node name="Door_porta_bilheteria_sag" type="Node3D" parent="Doors" unique_id=1095835031]
+[node name="Door_porta_bilheteria_sag" type="Node3D" parent="Doors" unique_id=1904845416]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -20, 0, 3)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_bilheteria_sag" unique_id=1298840184]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_bilheteria_sag" unique_id=929039137]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge" unique_id=730673917]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge" unique_id=1346991363]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_yx7h3")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=527868215]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=582955436]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_dr10v")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=673856417]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=1486756447]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_utfj6")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=1431946645]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_bilheteria_sag/Hinge/Leaf" unique_id=594238397]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_mr5lh")
 
-[node name="Door_porta_banheiros" type="Node3D" parent="Doors" unique_id=687395277]
+[node name="Door_porta_banheiros" type="Node3D" parent="Doors" unique_id=1432890586]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -20, 0, 11)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.2
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_banheiros" unique_id=1466222702]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_banheiros" unique_id=1221921752]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge" unique_id=711225725]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge" unique_id=2000213810]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_xonn3")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=1430291266]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=1342691580]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.37, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_2e8bh")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=1687008806]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=178546293]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_hn7wi")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=1610613381]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_banheiros/Hinge/Leaf" unique_id=568579186]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.37, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_3an3f")
 
-[node name="Door_porta_espera" type="Node3D" parent="Doors" unique_id=1648745139]
+[node name="Door_porta_espera" type="Node3D" parent="Doors" unique_id=644215863]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 8, 0, 11)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_espera" unique_id=310655120]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_espera" unique_id=886294543]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge" unique_id=62419429]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge" unique_id=1703165748]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ldh0c")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=1136358181]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=2121125270]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_cd57w")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=553306151]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=1219632195]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_wvctq")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=1680883266]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_espera/Hinge/Leaf" unique_id=1345751523]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_wnqgk")
 
-[node name="Door_porta_controle_sag" type="Node3D" parent="Doors" unique_id=1576239413]
+[node name="Door_porta_controle_sag" type="Node3D" parent="Doors" unique_id=104549996]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 8, 0, 3)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle_sag" unique_id=1015751792]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle_sag" unique_id=2060123157]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge" unique_id=1053825026]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge" unique_id=671694659]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_esy7r")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=847493729]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=993239915]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_b5jdh")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=894516892]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=1269323367]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_fb6kw")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=108995378]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle_sag/Hinge/Leaf" unique_id=894138914]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_8di2q")
 
-[node name="Door_porta_controle_espera" type="Node3D" parent="Doors" unique_id=560391139]
+[node name="Door_porta_controle_espera" type="Node3D" parent="Doors" unique_id=938962183]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 7)
 metadata/type = "normal"
 metadata/axis = "x"
 metadata/w = 1.2
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle_espera" unique_id=325252522]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_controle_espera" unique_id=175520204]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge" unique_id=1387854106]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge" unique_id=1798359898]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ilnip")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=755337148]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=905691231]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.37, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_8vgt3")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=1563329530]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=906203805]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_h142w")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=217194004]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_controle_espera/Hinge/Leaf" unique_id=56090324]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.37, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_c74ee")
 
-[node name="Door_porta_tunel_controle" type="Node3D" parent="Doors" unique_id=443296234]
+[node name="Door_porta_tunel_controle" type="Node3D" parent="Doors" unique_id=1862351264]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 16, 0, 3)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel_controle" unique_id=882133020]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel_controle" unique_id=1567205362]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge" unique_id=1007997829]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge" unique_id=1542056076]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_sreif")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=346095611]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=2055260766]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ryirp")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=1912096995]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=1812852632]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ctwxo")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=356246675]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel_controle/Hinge/Leaf" unique_id=254143165]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_swhsw")
 
-[node name="Door_porta_tunel_espera" type="Node3D" parent="Doors" unique_id=1241735509]
+[node name="Door_porta_tunel_espera" type="Node3D" parent="Doors" unique_id=2147151079]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 16, 0, 11)
 metadata/type = "normal"
 metadata/axis = "z"
 metadata/w = 1.3
 metadata/h = 2.2
 
-[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel_espera" unique_id=2140214973]
+[node name="Hinge" type="Node3D" parent="Doors/Door_porta_tunel_espera" unique_id=22199902]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 0)
 
-[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge" unique_id=1350020241]
+[node name="Leaf" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge" unique_id=1698078262]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 1.1, 0)
 material_override = SubResource("StandardMaterial3D_sfoaq")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_tcfdu")
 
-[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=1144255756]
+[node name="Lock" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=224599760]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.08, 0)
 material_override = SubResource("StandardMaterial3D_8ttnc")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_ikd1k")
 
-[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=2028787942]
+[node name="KickPlate" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=763086144]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.92, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_6hii5")
 
-[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=932674619]
+[node name="Handle" type="MeshInstance3D" parent="Doors/Door_porta_tunel_espera/Hinge/Leaf" unique_id=627748977]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, -0.1, 0)
 material_override = SubResource("StandardMaterial3D_87qqw")
 cast_shadow = 0
 mesh = SubResource("BoxMesh_01hk3")
 
-[node name="@Label3D@2" type="Label3D" parent="." unique_id=1649054926]
+[node name="@Label3D@2" type="Label3D" parent="." unique_id=1267902134]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -22, 2.6, -4.8840003)
 pixel_size = 0.0034
 double_sided = false
@@ -1853,7 +1853,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@3" type="Label3D" parent="." unique_id=13393128]
+[node name="@Label3D@3" type="Label3D" parent="." unique_id=1930077365]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -21, 2.42, -14.823999)
 pixel_size = 0.004
 double_sided = false
@@ -1863,7 +1863,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@4" type="Label3D" parent="." unique_id=705833681]
+[node name="@Label3D@4" type="Label3D" parent="." unique_id=2009525534]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 10, 2.8, -14.884)
 pixel_size = 0.0038
 double_sided = false
@@ -1873,7 +1873,7 @@ font = ExtResource("2_p7fe0")
 font_size = 42
 outline_size = 0
 
-[node name="@Label3D@5" type="Label3D" parent="." unique_id=2054067639]
+[node name="@Label3D@5" type="Label3D" parent="." unique_id=327550799]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 2.56, -4.876)
 pixel_size = 0.0034
 double_sided = false
@@ -1883,7 +1883,7 @@ font = ExtResource("2_p7fe0")
 font_size = 38
 outline_size = 0
 
-[node name="@Label3D@6" type="Label3D" parent="." unique_id=1682135495]
+[node name="@Label3D@6" type="Label3D" parent="." unique_id=120892603]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 27.816, 2.42, -12.6)
 pixel_size = 0.004
 double_sided = false
@@ -1893,7 +1893,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@7" type="Label3D" parent="." unique_id=2062609780]
+[node name="@Label3D@7" type="Label3D" parent="." unique_id=1482940958]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 2.3, -4.876)
 pixel_size = 0.0032
 double_sided = false
@@ -1903,7 +1903,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@8" type="Label3D" parent="." unique_id=1371254965]
+[node name="@Label3D@8" type="Label3D" parent="." unique_id=2050908648]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 2.5, -4.876)
 pixel_size = 0.0032
 double_sided = false
@@ -1913,7 +1913,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@9" type="Label3D" parent="." unique_id=615777605]
+[node name="@Label3D@9" type="Label3D" parent="." unique_id=1880640837]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2.5, -4.876)
 pixel_size = 0.0032
 double_sided = false
@@ -1923,7 +1923,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@10" type="Label3D" parent="." unique_id=1217464869]
+[node name="@Label3D@10" type="Label3D" parent="." unique_id=2030932805]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -24, 2.5, -0.884)
 pixel_size = 0.0032
 double_sided = false
@@ -1933,7 +1933,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@11" type="Label3D" parent="." unique_id=752385755]
+[node name="@Label3D@11" type="Label3D" parent="." unique_id=1495777233]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -6, 2.66, -0.884)
 pixel_size = 0.0034
 double_sided = false
@@ -1943,7 +1943,7 @@ font = ExtResource("2_p7fe0")
 font_size = 38
 outline_size = 0
 
-[node name="@Label3D@12" type="Label3D" parent="." unique_id=122725405]
+[node name="@Label3D@12" type="Label3D" parent="." unique_id=2144149375]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 12, 2.5, -0.884)
 pixel_size = 0.0032
 double_sided = false
@@ -1953,7 +1953,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@13" type="Label3D" parent="." unique_id=785270286]
+[node name="@Label3D@13" type="Label3D" parent="." unique_id=283098131]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 22, 2.5, -0.884)
 pixel_size = 0.0032
 double_sided = false
@@ -1963,7 +1963,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@14" type="Label3D" parent="." unique_id=1015826619]
+[node name="@Label3D@14" type="Label3D" parent="." unique_id=263436886]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -20.124, 2.5, 0.2)
 pixel_size = 0.0034
 double_sided = false
@@ -1973,7 +1973,7 @@ font = ExtResource("2_p7fe0")
 font_size = 38
 outline_size = 0
 
-[node name="@Label3D@15" type="Label3D" parent="." unique_id=1572504034]
+[node name="@Label3D@15" type="Label3D" parent="." unique_id=612337358]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -20.124, 2.5, 12.6)
 pixel_size = 0.0032
 double_sided = false
@@ -1983,7 +1983,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@16" type="Label3D" parent="." unique_id=450587457]
+[node name="@Label3D@16" type="Label3D" parent="." unique_id=604240689]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 1.72, 1.484)
 pixel_size = 0.0034
 double_sided = false
@@ -1993,7 +1993,7 @@ font = ExtResource("2_p7fe0")
 font_size = 44
 outline_size = 0
 
-[node name="@Label3D@17" type="Label3D" parent="." unique_id=1897260714]
+[node name="@Label3D@17" type="Label3D" parent="." unique_id=1282159867]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -19.836, 2.45, 6)
 pixel_size = 0.0034
 double_sided = false
@@ -2003,7 +2003,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@18" type="Label3D" parent="." unique_id=750525754]
+[node name="@Label3D@18" type="Label3D" parent="." unique_id=166508336]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -6, 3, 14.876)
 pixel_size = 0.0036
 double_sided = false
@@ -2013,7 +2013,7 @@ font = ExtResource("2_p7fe0")
 font_size = 42
 outline_size = 0
 
-[node name="@Label3D@19" type="Label3D" parent="." unique_id=1753401457]
+[node name="@Label3D@19" type="Label3D" parent="." unique_id=236221765]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -8.4, 2.42, 14.816)
 pixel_size = 0.004
 double_sided = false
@@ -2023,7 +2023,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@20" type="Label3D" parent="." unique_id=1874979928]
+[node name="@Label3D@20" type="Label3D" parent="." unique_id=1284208098]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 12, 2.66, -0.884)
 pixel_size = 0.0034
 double_sided = false
@@ -2033,7 +2033,7 @@ font = ExtResource("2_p7fe0")
 font_size = 38
 outline_size = 0
 
-[node name="@Label3D@21" type="Label3D" parent="." unique_id=998147512]
+[node name="@Label3D@21" type="Label3D" parent="." unique_id=711575436]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 15, 2.4, 6.876)
 pixel_size = 0.0032
 double_sided = false
@@ -2043,7 +2043,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@22" type="Label3D" parent="." unique_id=609176196]
+[node name="@Label3D@22" type="Label3D" parent="." unique_id=1132795223]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 2.5, 6.8840003)
 pixel_size = 0.0032
 double_sided = false
@@ -2053,7 +2053,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@23" type="Label3D" parent="." unique_id=1014095489]
+[node name="@Label3D@23" type="Label3D" parent="." unique_id=414535863]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 7.8840003, 2.5, 11)
 pixel_size = 0.0032
 double_sided = false
@@ -2063,7 +2063,7 @@ font = ExtResource("2_p7fe0")
 font_size = 36
 outline_size = 0
 
-[node name="@Label3D@24" type="Label3D" parent="." unique_id=2090190464]
+[node name="@Label3D@24" type="Label3D" parent="." unique_id=1934334793]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 22, 2.6, 14.876)
 pixel_size = 0.0034
 double_sided = false
@@ -2073,7 +2073,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@25" type="Label3D" parent="." unique_id=1048016359]
+[node name="@Label3D@25" type="Label3D" parent="." unique_id=683802454]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 25.2, 2.42, 14.816)
 pixel_size = 0.004
 double_sided = false
@@ -2083,7 +2083,7 @@ font = ExtResource("2_p7fe0")
 font_size = 40
 outline_size = 0
 
-[node name="@Label3D@26" type="Label3D" parent="." unique_id=1178178689]
+[node name="@Label3D@26" type="Label3D" parent="." unique_id=1105944278]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 3.02, -4.896)
 pixel_size = 0.0038
 double_sided = false
@@ -2093,9 +2093,9 @@ font = ExtResource("2_p7fe0")
 font_size = 44
 outline_size = 0
 
-[node name="Lights" type="Node3D" parent="." unique_id=1142947273]
+[node name="Lights" type="Node3D" parent="." unique_id=2146586751]
 
-[node name="Luz_Corredor_1" type="OmniLight3D" parent="Lights" unique_id=92038094]
+[node name="Luz_Corredor_1" type="OmniLight3D" parent="Lights" unique_id=982117682]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2103,7 +2103,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_2" type="OmniLight3D" parent="Lights" unique_id=1902411709]
+[node name="Luz_Corredor_2" type="OmniLight3D" parent="Lights" unique_id=129037414]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2111,7 +2111,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_3" type="OmniLight3D" parent="Lights" unique_id=758615894]
+[node name="Luz_Corredor_3" type="OmniLight3D" parent="Lights" unique_id=285548023]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2119,7 +2119,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_4" type="OmniLight3D" parent="Lights" unique_id=2071771067]
+[node name="Luz_Corredor_4" type="OmniLight3D" parent="Lights" unique_id=2043997160]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2127,7 +2127,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_5" type="OmniLight3D" parent="Lights" unique_id=257673255]
+[node name="Luz_Corredor_5" type="OmniLight3D" parent="Lights" unique_id=1160686574]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2135,7 +2135,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_6" type="OmniLight3D" parent="Lights" unique_id=528417987]
+[node name="Luz_Corredor_6" type="OmniLight3D" parent="Lights" unique_id=1535741377]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2143,7 +2143,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_7" type="OmniLight3D" parent="Lights" unique_id=1071897601]
+[node name="Luz_Corredor_7" type="OmniLight3D" parent="Lights" unique_id=2136069589]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2151,7 +2151,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_8" type="OmniLight3D" parent="Lights" unique_id=455222232]
+[node name="Luz_Corredor_8" type="OmniLight3D" parent="Lights" unique_id=378167310]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2159,7 +2159,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Corredor_9" type="OmniLight3D" parent="Lights" unique_id=858783105]
+[node name="Luz_Corredor_9" type="OmniLight3D" parent="Lights" unique_id=277213565]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 3.15, -3)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 1.05
@@ -2167,7 +2167,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_1_15" type="OmniLight3D" parent="Lights" unique_id=207359039]
+[node name="Luz_Saguao_1_15" type="OmniLight3D" parent="Lights" unique_id=779691861]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 3.15, 1)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2175,7 +2175,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_1_21" type="OmniLight3D" parent="Lights" unique_id=1932937850]
+[node name="Luz_Saguao_1_21" type="OmniLight3D" parent="Lights" unique_id=1962904750]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.15, 1)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2183,7 +2183,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_1_27" type="OmniLight3D" parent="Lights" unique_id=860113596]
+[node name="Luz_Saguao_1_27" type="OmniLight3D" parent="Lights" unique_id=833896011]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3.15, 1)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2191,7 +2191,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_1_33" type="OmniLight3D" parent="Lights" unique_id=502497173]
+[node name="Luz_Saguao_1_33" type="OmniLight3D" parent="Lights" unique_id=305943131]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.15, 1)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2199,7 +2199,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_5_15" type="OmniLight3D" parent="Lights" unique_id=28660571]
+[node name="Luz_Saguao_5_15" type="OmniLight3D" parent="Lights" unique_id=2046479021]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 3.15, 5.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2207,7 +2207,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_5_21" type="OmniLight3D" parent="Lights" unique_id=627111239]
+[node name="Luz_Saguao_5_21" type="OmniLight3D" parent="Lights" unique_id=271648098]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.15, 5.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2215,7 +2215,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_5_27" type="OmniLight3D" parent="Lights" unique_id=2094493789]
+[node name="Luz_Saguao_5_27" type="OmniLight3D" parent="Lights" unique_id=979291569]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3.15, 5.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2223,7 +2223,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_5_33" type="OmniLight3D" parent="Lights" unique_id=1076521690]
+[node name="Luz_Saguao_5_33" type="OmniLight3D" parent="Lights" unique_id=881440150]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.15, 5.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2231,7 +2231,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_10_15" type="OmniLight3D" parent="Lights" unique_id=951001123]
+[node name="Luz_Saguao_10_15" type="OmniLight3D" parent="Lights" unique_id=1381596394]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 3.15, 10)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2239,7 +2239,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_10_21" type="OmniLight3D" parent="Lights" unique_id=1085433204]
+[node name="Luz_Saguao_10_21" type="OmniLight3D" parent="Lights" unique_id=445412867]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 3.15, 10)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2247,7 +2247,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_10_27" type="OmniLight3D" parent="Lights" unique_id=274746648]
+[node name="Luz_Saguao_10_27" type="OmniLight3D" parent="Lights" unique_id=580045012]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3.15, 10)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2255,7 +2255,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Saguao_10_33" type="OmniLight3D" parent="Lights" unique_id=1445981277]
+[node name="Luz_Saguao_10_33" type="OmniLight3D" parent="Lights" unique_id=619344928]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 3.15, 10)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.15
@@ -2263,7 +2263,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Patio_1" type="OmniLight3D" parent="Lights" unique_id=1268221166]
+[node name="Luz_Patio_1" type="OmniLight3D" parent="Lights" unique_id=1173522555]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 3.15, -10)
 light_color = Color(0.74, 0.82, 0.92, 1)
 light_energy = 1.1
@@ -2271,7 +2271,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Patio_2" type="OmniLight3D" parent="Lights" unique_id=221707887]
+[node name="Luz_Patio_2" type="OmniLight3D" parent="Lights" unique_id=238373263]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 3.15, -10)
 light_color = Color(0.74, 0.82, 0.92, 1)
 light_energy = 1.1
@@ -2279,7 +2279,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_27" type="OmniLight3D" parent="Lights" unique_id=1443949151]
+[node name="Luz_Plat_27" type="OmniLight3D" parent="Lights" unique_id=2071859693]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 3.15, -8.4)
 light_color = Color(0.78, 0.86, 0.98, 1)
 light_energy = 1.2
@@ -2287,7 +2287,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_36" type="OmniLight3D" parent="Lights" unique_id=1082714375]
+[node name="Luz_Plat_36" type="OmniLight3D" parent="Lights" unique_id=1745144442]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3.15, -8.4)
 light_color = Color(0.78, 0.86, 0.98, 1)
 light_energy = 1.2
@@ -2295,7 +2295,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_45" type="OmniLight3D" parent="Lights" unique_id=979350491]
+[node name="Luz_Plat_45" type="OmniLight3D" parent="Lights" unique_id=1158830544]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 3.15, -8.4)
 light_color = Color(0.78, 0.86, 0.98, 1)
 light_energy = 1.2
@@ -2303,7 +2303,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_54" type="OmniLight3D" parent="Lights" unique_id=525610730]
+[node name="Luz_Plat_54" type="OmniLight3D" parent="Lights" unique_id=2127755308]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 3.15, -8.4)
 light_color = Color(0.78, 0.86, 0.98, 1)
 light_energy = 1.2
@@ -2311,7 +2311,7 @@ light_specular = 0.25
 omni_range = 11.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_Trilho" type="OmniLight3D" parent="Lights" unique_id=598706055]
+[node name="Luz_Plat_Trilho" type="OmniLight3D" parent="Lights" unique_id=811687218]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3.15, -12.8)
 light_color = Color(0.62, 0.72, 0.86, 1)
 light_energy = 0.9
@@ -2319,7 +2319,7 @@ light_specular = 0.25
 omni_range = 10.0
 omni_attenuation = 1.05
 
-[node name="Luz_Plat_Trilho2" type="OmniLight3D" parent="Lights" unique_id=1517638629]
+[node name="Luz_Plat_Trilho2" type="OmniLight3D" parent="Lights" unique_id=1868905801]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 2.6, -13.1)
 light_color = Color(0.82, 0.78, 0.62, 1)
 light_energy = 0.55
@@ -2327,7 +2327,7 @@ light_specular = 0.25
 omni_range = 6.0
 omni_attenuation = 1.05
 
-[node name="Luz_Bilheteria_1" type="OmniLight3D" parent="Lights" unique_id=1404431300]
+[node name="Luz_Bilheteria_1" type="OmniLight3D" parent="Lights" unique_id=57149132]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 3.15, 1)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.1
@@ -2335,14 +2335,14 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Bilheteria_2" type="OmniLight3D" parent="Lights" unique_id=221312090]
+[node name="Luz_Bilheteria_2" type="OmniLight3D" parent="Lights" unique_id=1249125407]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 3.15, 5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_specular = 0.25
 omni_range = 8.0
 omni_attenuation = 1.05
 
-[node name="Luz_Banheiros_1" type="OmniLight3D" parent="Lights" unique_id=1694132801]
+[node name="Luz_Banheiros_1" type="OmniLight3D" parent="Lights" unique_id=200998351]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 3.15, 9.5)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 0.95
@@ -2350,7 +2350,7 @@ light_specular = 0.25
 omni_range = 8.0
 omni_attenuation = 1.05
 
-[node name="Luz_Banheiros_2" type="OmniLight3D" parent="Lights" unique_id=696569543]
+[node name="Luz_Banheiros_2" type="OmniLight3D" parent="Lights" unique_id=2129072054]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24, 3.15, 12.5)
 light_color = Color(0.84, 0.9, 1, 1)
 light_energy = 0.95
@@ -2358,7 +2358,7 @@ light_specular = 0.25
 omni_range = 8.0
 omni_attenuation = 1.05
 
-[node name="Luz_Controle_1" type="OmniLight3D" parent="Lights" unique_id=2061394722]
+[node name="Luz_Controle_1" type="OmniLight3D" parent="Lights" unique_id=1340868529]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 3.15, 1)
 light_color = Color(0.76, 0.92, 1, 1)
 light_energy = 1.2
@@ -2366,7 +2366,7 @@ light_specular = 0.25
 omni_range = 9.0
 omni_attenuation = 1.05
 
-[node name="Luz_Controle_2" type="OmniLight3D" parent="Lights" unique_id=1272467457]
+[node name="Luz_Controle_2" type="OmniLight3D" parent="Lights" unique_id=438029156]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.5, 3.15, 4.5)
 light_color = Color(0.76, 0.92, 1, 1)
 light_energy = 1.1
@@ -2374,7 +2374,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Espera_1" type="OmniLight3D" parent="Lights" unique_id=974133087]
+[node name="Luz_Espera_1" type="OmniLight3D" parent="Lights" unique_id=1037657503]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 3.15, 9.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_energy = 1.05
@@ -2382,14 +2382,14 @@ light_specular = 0.25
 omni_range = 9.0
 omni_attenuation = 1.05
 
-[node name="Luz_Espera_2" type="OmniLight3D" parent="Lights" unique_id=1326599140]
+[node name="Luz_Espera_2" type="OmniLight3D" parent="Lights" unique_id=1728942515]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 3.15, 12.5)
 light_color = Color(1, 0.86, 0.66, 1)
 light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Tunel_1" type="OmniLight3D" parent="Lights" unique_id=825465026]
+[node name="Luz_Tunel_1" type="OmniLight3D" parent="Lights" unique_id=578747251]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 3.15, 3)
 light_color = Color(0.56, 0.64, 0.74, 1)
 light_energy = 0.8
@@ -2397,7 +2397,7 @@ light_specular = 0.25
 omni_range = 9.0
 omni_attenuation = 1.05
 
-[node name="Luz_Tunel_2" type="OmniLight3D" parent="Lights" unique_id=727959898]
+[node name="Luz_Tunel_2" type="OmniLight3D" parent="Lights" unique_id=287864057]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 3.15, 9)
 light_color = Color(0.56, 0.64, 0.74, 1)
 light_energy = 0.75
@@ -2405,7 +2405,7 @@ light_specular = 0.25
 omni_range = 8.5
 omni_attenuation = 1.05
 
-[node name="Luz_Tunel_3" type="OmniLight3D" parent="Lights" unique_id=947666374]
+[node name="Luz_Tunel_3" type="OmniLight3D" parent="Lights" unique_id=2087245452]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 3.15, 12.6)
 light_color = Color(0.56, 0.64, 0.74, 1)
 light_energy = 0.7
@@ -2413,7 +2413,7 @@ light_specular = 0.25
 omni_range = 8.0
 omni_attenuation = 1.05
 
-[node name="Emergencia_A" type="OmniLight3D" parent="Lights" unique_id=1917791399]
+[node name="Emergencia_A" type="OmniLight3D" parent="Lights" unique_id=1198860490]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.9, 2.55, -10)
 light_color = Color(0.45, 0.92, 0.62, 1)
 light_energy = 0.42
@@ -2421,7 +2421,7 @@ light_specular = 0.25
 omni_range = 4.2
 omni_attenuation = 1.05
 
-[node name="Emergencia_B" type="OmniLight3D" parent="Lights" unique_id=626263668]
+[node name="Emergencia_B" type="OmniLight3D" parent="Lights" unique_id=1214059996]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.55, 14)
 light_color = Color(0.45, 0.92, 0.62, 1)
 light_energy = 0.42
@@ -2429,7 +2429,7 @@ light_specular = 0.25
 omni_range = 4.2
 omni_attenuation = 1.05
 
-[node name="Emergencia_C" type="OmniLight3D" parent="Lights" unique_id=1904015083]
+[node name="Emergencia_C" type="OmniLight3D" parent="Lights" unique_id=1712693233]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 2.55, -14)
 light_color = Color(0.45, 0.92, 0.62, 1)
 light_energy = 0.38
@@ -2437,7 +2437,7 @@ light_specular = 0.25
 omni_range = 4.0
 omni_attenuation = 1.05
 
-[node name="Emergencia_D" type="OmniLight3D" parent="Lights" unique_id=1102607534]
+[node name="Emergencia_D" type="OmniLight3D" parent="Lights" unique_id=409055645]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.55, 14)
 light_color = Color(1, 0.42, 0.32, 1)
 light_energy = 0.34
@@ -2445,277 +2445,277 @@ light_specular = 0.25
 omni_range = 4.0
 omni_attenuation = 1.05
 
-[node name="Details" type="Node3D" parent="." unique_id=505436841]
+[node name="Details" type="Node3D" parent="." unique_id=1642515134]
 
-[node name="patio_cargas_floor_patio" type="MeshInstance3D" parent="Details" unique_id=2132797433]
+[node name="patio_cargas_floor_patio" type="MeshInstance3D" parent="Details" unique_id=611784463]
 material_override = SubResource("ShaderMaterial_8yv7r")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_03866")
 
-[node name="patio_cargas_wall_patio" type="MeshInstance3D" parent="Details" unique_id=456545188]
+[node name="patio_cargas_wall_patio" type="MeshInstance3D" parent="Details" unique_id=701417335]
 material_override = SubResource("ShaderMaterial_pthmn")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_keuwe")
 
-[node name="plataforma_floor_plataforma" type="MeshInstance3D" parent="Details" unique_id=141103682]
+[node name="plataforma_floor_plataforma" type="MeshInstance3D" parent="Details" unique_id=1934204845]
 material_override = SubResource("ShaderMaterial_s4h7l")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ifnxm")
 
-[node name="plataforma_wall_plat" type="MeshInstance3D" parent="Details" unique_id=1867262878]
+[node name="plataforma_wall_plat" type="MeshInstance3D" parent="Details" unique_id=2030453663]
 material_override = SubResource("ShaderMaterial_ppiqd")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_2ftbs")
 
-[node name="corredor_floor_corredor" type="MeshInstance3D" parent="Details" unique_id=547171331]
+[node name="corredor_floor_corredor" type="MeshInstance3D" parent="Details" unique_id=607675497]
 material_override = SubResource("ShaderMaterial_eypdx")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_c6hfh")
 
-[node name="corredor_wall" type="MeshInstance3D" parent="Details" unique_id=276167932]
+[node name="corredor_wall" type="MeshInstance3D" parent="Details" unique_id=568102345]
 material_override = SubResource("ShaderMaterial_skhc2")
 mesh = SubResource("ArrayMesh_5rnmq")
 
-[node name="corredor_wall_plat" type="MeshInstance3D" parent="Details" unique_id=750034792]
+[node name="corredor_wall_plat" type="MeshInstance3D" parent="Details" unique_id=1825816571]
 material_override = SubResource("ShaderMaterial_ppiqd")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_52xl2")
 
-[node name="bilheteria_floor_bilheteria" type="MeshInstance3D" parent="Details" unique_id=1208024961]
+[node name="bilheteria_floor_bilheteria" type="MeshInstance3D" parent="Details" unique_id=301706382]
 material_override = SubResource("ShaderMaterial_ynn3b")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_1dlcs")
 
-[node name="bilheteria_ceiling" type="MeshInstance3D" parent="Details" unique_id=2083900926]
+[node name="bilheteria_ceiling" type="MeshInstance3D" parent="Details" unique_id=1768418992]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_x6vem")
 
-[node name="bilheteria_wall" type="MeshInstance3D" parent="Details" unique_id=842746459]
+[node name="bilheteria_wall" type="MeshInstance3D" parent="Details" unique_id=1903268777]
 material_override = SubResource("ShaderMaterial_skhc2")
 mesh = SubResource("ArrayMesh_4etvy")
 
-[node name="banheiros_floor_banheiros" type="MeshInstance3D" parent="Details" unique_id=1566089877]
+[node name="banheiros_floor_banheiros" type="MeshInstance3D" parent="Details" unique_id=931001101]
 material_override = SubResource("ShaderMaterial_l1p7w")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_7casx")
 
-[node name="banheiros_ceiling" type="MeshInstance3D" parent="Details" unique_id=318600588]
+[node name="banheiros_ceiling" type="MeshInstance3D" parent="Details" unique_id=165661513]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_c2r6i")
 
-[node name="banheiros_wall" type="MeshInstance3D" parent="Details" unique_id=336666255]
+[node name="banheiros_wall" type="MeshInstance3D" parent="Details" unique_id=1238293668]
 material_override = SubResource("ShaderMaterial_skhc2")
 mesh = SubResource("ArrayMesh_art6y")
 
-[node name="saguao_floor_saguao" type="MeshInstance3D" parent="Details" unique_id=2057765442]
+[node name="saguao_floor_saguao" type="MeshInstance3D" parent="Details" unique_id=282334621]
 material_override = SubResource("ShaderMaterial_pql37")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_d31og")
 
-[node name="saguao_ceiling" type="MeshInstance3D" parent="Details" unique_id=69898858]
+[node name="saguao_ceiling" type="MeshInstance3D" parent="Details" unique_id=235505144]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_cjew6")
 
-[node name="controle_floor_controle" type="MeshInstance3D" parent="Details" unique_id=839260723]
+[node name="controle_floor_controle" type="MeshInstance3D" parent="Details" unique_id=914827301]
 material_override = SubResource("ShaderMaterial_ohy1w")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_8r38y")
 
-[node name="controle_ceiling" type="MeshInstance3D" parent="Details" unique_id=16647182]
+[node name="controle_ceiling" type="MeshInstance3D" parent="Details" unique_id=858658158]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_kifl6")
 
-[node name="controle_wall" type="MeshInstance3D" parent="Details" unique_id=1169107949]
+[node name="controle_wall" type="MeshInstance3D" parent="Details" unique_id=1758099183]
 material_override = SubResource("ShaderMaterial_skhc2")
 mesh = SubResource("ArrayMesh_76gij")
 
-[node name="espera_floor_espera" type="MeshInstance3D" parent="Details" unique_id=173046521]
+[node name="espera_floor_espera" type="MeshInstance3D" parent="Details" unique_id=1816565902]
 material_override = SubResource("ShaderMaterial_3luhs")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_oujuv")
 
-[node name="espera_ceiling" type="MeshInstance3D" parent="Details" unique_id=975215424]
+[node name="espera_ceiling" type="MeshInstance3D" parent="Details" unique_id=260659825]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_o84lp")
 
-[node name="espera_wall" type="MeshInstance3D" parent="Details" unique_id=425234492]
+[node name="espera_wall" type="MeshInstance3D" parent="Details" unique_id=1337361805]
 material_override = SubResource("ShaderMaterial_skhc2")
 mesh = SubResource("ArrayMesh_k3xwp")
 
-[node name="tunel_floor_tunel" type="MeshInstance3D" parent="Details" unique_id=1691378498]
+[node name="tunel_floor_tunel" type="MeshInstance3D" parent="Details" unique_id=19114950]
 material_override = SubResource("ShaderMaterial_uxqs5")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_2b0xv")
 
-[node name="tunel_ceiling" type="MeshInstance3D" parent="Details" unique_id=1385969761]
+[node name="tunel_ceiling" type="MeshInstance3D" parent="Details" unique_id=1636949538]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_00jcw")
 
-[node name="tunel_wall_tunel" type="MeshInstance3D" parent="Details" unique_id=757365408]
+[node name="tunel_wall_tunel" type="MeshInstance3D" parent="Details" unique_id=1476257725]
 material_override = SubResource("ShaderMaterial_ljhrg")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_pu5ux")
 
-[node name="forro_ceiling" type="MeshInstance3D" parent="Details" unique_id=1020430920]
+[node name="forro_ceiling" type="MeshInstance3D" parent="Details" unique_id=1803180081]
 material_override = SubResource("StandardMaterial3D_pjle7")
 mesh = SubResource("ArrayMesh_g1k4q")
 
-[node name="forro_flat" type="MeshInstance3D" parent="Details" unique_id=999256410]
+[node name="forro_flat" type="MeshInstance3D" parent="Details" unique_id=259824726]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_uhbpe")
 
-[node name="luzes_satin" type="MeshInstance3D" parent="Details" unique_id=2020203448]
+[node name="luzes_satin" type="MeshInstance3D" parent="Details" unique_id=1319001675]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_trfcf")
 
-[node name="luzes_emit" type="MeshInstance3D" parent="Details" unique_id=586248770]
+[node name="luzes_emit" type="MeshInstance3D" parent="Details" unique_id=1346524131]
 material_override = SubResource("StandardMaterial3D_dkd1l")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_c5i48")
 
-[node name="portas_satin" type="MeshInstance3D" parent="Details" unique_id=1141297151]
+[node name="portas_satin" type="MeshInstance3D" parent="Details" unique_id=1107391083]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_7jwja")
 
-[node name="patio_cargas_satin" type="MeshInstance3D" parent="Details" unique_id=1723716105]
+[node name="patio_cargas_satin" type="MeshInstance3D" parent="Details" unique_id=45184266]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ivgkq")
 
-[node name="patio_cargas_flat" type="MeshInstance3D" parent="Details" unique_id=569362363]
+[node name="patio_cargas_flat" type="MeshInstance3D" parent="Details" unique_id=1047310404]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_xuv77")
 
-[node name="patio_cargas_emit_green" type="MeshInstance3D" parent="Details" unique_id=1207888591]
+[node name="patio_cargas_emit_green" type="MeshInstance3D" parent="Details" unique_id=1396652543]
 material_override = SubResource("StandardMaterial3D_wkf1v")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_v15qc")
 
-[node name="plataforma_satin" type="MeshInstance3D" parent="Details" unique_id=1421147282]
+[node name="plataforma_satin" type="MeshInstance3D" parent="Details" unique_id=833985518]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_5ooqv")
 
-[node name="plataforma_flat" type="MeshInstance3D" parent="Details" unique_id=1446439090]
+[node name="plataforma_flat" type="MeshInstance3D" parent="Details" unique_id=2042179118]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_0f6mp")
 
-[node name="plataforma_emit_green" type="MeshInstance3D" parent="Details" unique_id=1504980125]
+[node name="plataforma_emit_green" type="MeshInstance3D" parent="Details" unique_id=1202661482]
 material_override = SubResource("StandardMaterial3D_wkf1v")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_4qhqi")
 
-[node name="corredor_satin" type="MeshInstance3D" parent="Details" unique_id=2017881534]
+[node name="corredor_satin" type="MeshInstance3D" parent="Details" unique_id=113739328]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_pqgqs")
 
-[node name="corredor_emit_amber" type="MeshInstance3D" parent="Details" unique_id=787649738]
+[node name="corredor_emit_amber" type="MeshInstance3D" parent="Details" unique_id=497302637]
 material_override = SubResource("StandardMaterial3D_47w85")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ovo4y")
 
-[node name="corredor_flat" type="MeshInstance3D" parent="Details" unique_id=66875654]
+[node name="corredor_flat" type="MeshInstance3D" parent="Details" unique_id=286410063]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_6eubm")
 
-[node name="corredor_emit" type="MeshInstance3D" parent="Details" unique_id=49891284]
+[node name="corredor_emit" type="MeshInstance3D" parent="Details" unique_id=1179408109]
 material_override = SubResource("StandardMaterial3D_dkd1l")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_v8cgi")
 
-[node name="bilheteria_flat" type="MeshInstance3D" parent="Details" unique_id=610531599]
+[node name="bilheteria_flat" type="MeshInstance3D" parent="Details" unique_id=1267479434]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_6nehl")
 
-[node name="bilheteria_satin" type="MeshInstance3D" parent="Details" unique_id=1024029034]
+[node name="bilheteria_satin" type="MeshInstance3D" parent="Details" unique_id=131932236]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_i18x5")
 
-[node name="banheiros_flat" type="MeshInstance3D" parent="Details" unique_id=1325136556]
+[node name="banheiros_flat" type="MeshInstance3D" parent="Details" unique_id=1632535585]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_5doym")
 
-[node name="banheiros_satin" type="MeshInstance3D" parent="Details" unique_id=1171992765]
+[node name="banheiros_satin" type="MeshInstance3D" parent="Details" unique_id=2099002391]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_3j4pg")
 
-[node name="saguao_flat" type="MeshInstance3D" parent="Details" unique_id=805806847]
+[node name="saguao_flat" type="MeshInstance3D" parent="Details" unique_id=546327039]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_u8rdh")
 
-[node name="saguao_satin" type="MeshInstance3D" parent="Details" unique_id=18814161]
+[node name="saguao_satin" type="MeshInstance3D" parent="Details" unique_id=383401718]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_0psin")
 
-[node name="saguao_emit_amber" type="MeshInstance3D" parent="Details" unique_id=50393384]
+[node name="saguao_emit_amber" type="MeshInstance3D" parent="Details" unique_id=1364668710]
 material_override = SubResource("StandardMaterial3D_47w85")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_e6ni2")
 
-[node name="saguao_emit_green" type="MeshInstance3D" parent="Details" unique_id=111569527]
+[node name="saguao_emit_green" type="MeshInstance3D" parent="Details" unique_id=1874445152]
 material_override = SubResource("StandardMaterial3D_wkf1v")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_28nyh")
 
-[node name="controle_flat" type="MeshInstance3D" parent="Details" unique_id=1845843949]
+[node name="controle_flat" type="MeshInstance3D" parent="Details" unique_id=974934991]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_7d2x2")
 
-[node name="controle_satin" type="MeshInstance3D" parent="Details" unique_id=1655018859]
+[node name="controle_satin" type="MeshInstance3D" parent="Details" unique_id=999863012]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_0ay72")
 
-[node name="controle_emit_green" type="MeshInstance3D" parent="Details" unique_id=2000483837]
+[node name="controle_emit_green" type="MeshInstance3D" parent="Details" unique_id=1077575717]
 material_override = SubResource("StandardMaterial3D_wkf1v")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ebsbr")
 
-[node name="controle_emit_red" type="MeshInstance3D" parent="Details" unique_id=173741332]
+[node name="controle_emit_red" type="MeshInstance3D" parent="Details" unique_id=1270003955]
 material_override = SubResource("StandardMaterial3D_2ugaf")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_jaelw")
 
-[node name="espera_flat" type="MeshInstance3D" parent="Details" unique_id=897935545]
+[node name="espera_flat" type="MeshInstance3D" parent="Details" unique_id=712240005]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_yl7kc")
 
-[node name="espera_satin" type="MeshInstance3D" parent="Details" unique_id=1039568772]
+[node name="espera_satin" type="MeshInstance3D" parent="Details" unique_id=528111451]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_oddpa")
 
-[node name="tunel_satin" type="MeshInstance3D" parent="Details" unique_id=1319588494]
+[node name="tunel_satin" type="MeshInstance3D" parent="Details" unique_id=1521134891]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ncuwh")
 
-[node name="tunel_flat" type="MeshInstance3D" parent="Details" unique_id=1449678281]
+[node name="tunel_flat" type="MeshInstance3D" parent="Details" unique_id=1837155813]
 material_override = SubResource("StandardMaterial3D_ictq7")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_ymmmw")
 
-[node name="tunel_emit_green" type="MeshInstance3D" parent="Details" unique_id=778217270]
+[node name="tunel_emit_green" type="MeshInstance3D" parent="Details" unique_id=838250363]
 material_override = SubResource("StandardMaterial3D_wkf1v")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_c645w")
 
-[node name="placas_satin" type="MeshInstance3D" parent="Details" unique_id=195528840]
+[node name="placas_satin" type="MeshInstance3D" parent="Details" unique_id=1604174933]
 material_override = SubResource("StandardMaterial3D_wvhi1")
 cast_shadow = 0
 mesh = SubResource("ArrayMesh_jugvh")

@@ -49,7 +49,7 @@ const STATION_DOORS := {
 	"porta_bilheteria_sag": "normal", "porta_banheiros": "normal", "porta_espera": "normal",
 	"porta_controle_sag": "normal", "porta_controle_espera": "normal", "porta_tunel_controle": "normal",
 	"porta_tunel_espera": "normal",
-	"portao_plataforma": "crowbar", "cancelas": "key", "cerca_patio": "cutter", "boca_tunel": "key",
+	"portao_plataforma": "crowbar", "cancelas": "key", "cerca_cargas": "cutter", "boca_tunel": "key",
 }
 const MAP_START := {"escola": "c_mid", "mercado": "c_arch", "estacao": "c_arch", "bairro": "r_gr"}
 const SCHOOL_PATROL_SEQ := [

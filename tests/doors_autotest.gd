@@ -260,7 +260,7 @@ func test_map(map_id: String) -> void:
 		var e_expect_routes := {
 			"portao_plataforma": ["Portão da Plataforma", "crowbar"],
 			"cancelas": ["Saída das Cancelas", "key"],
-			"cerca_patio": ["Cerca do Pátio de Cargas", "cutter"],
+			"cerca_cargas": ["Cerca do Pátio de Cargas", "cutter"],
 			"boca_tunel": ["Boca do Túnel", "key"],
 		}
 		var e_expect_normal := [

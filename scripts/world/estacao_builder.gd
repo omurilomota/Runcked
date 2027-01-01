@@ -18,7 +18,7 @@ const EST_OUTER_T := 0.3
 const ROUTE_LOOK := {
 	"portao_plataforma": {"kind": 1, "paint": Color(0.28, 0.34, 0.40)},
 	"cancelas": {"kind": 3, "paint": Color(0.46, 0.32, 0.22)},
-	"cerca_patio": {"kind": 0, "paint": Color(0.30, 0.36, 0.30)},
+	"cerca_cargas": {"kind": 0, "paint": Color(0.30, 0.36, 0.30)},
 	"boca_tunel": {"kind": 0, "paint": Color(0.20, 0.22, 0.25)},
 }
 

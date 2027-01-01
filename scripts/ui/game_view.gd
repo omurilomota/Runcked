@@ -43,7 +43,7 @@ const ROUTE_BASE_COLORS := {
 	# Rotas da estação (v0.8.0).
 	"portao_plataforma": Color(0.44, 0.56, 0.68),
 	"cancelas": Color(0.70, 0.50, 0.32),
-	"cerca_patio": Color(0.46, 0.54, 0.44),
+	"cerca_cargas": Color(0.46, 0.54, 0.44),
 	"boca_tunel": Color(0.36, 0.38, 0.42),
 }
 const ITEM_STYLE := {

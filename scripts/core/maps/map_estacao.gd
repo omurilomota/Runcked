@@ -47,7 +47,7 @@ static func build() -> Dictionary:
 		# Rotas de fuga (paredes externas)
 		{"id": "portao_plataforma", "name": "Portão da Plataforma", "x": 28.0, "z": -10.0, "w": 3.0, "h": ROUTE_H, "axis": "z", "type": "crowbar", "thick": OUTER_T},
 		{"id": "cancelas", "name": "Saída das Cancelas", "x": -6.0, "z": 15.0, "w": 3.0, "h": ROUTE_H, "axis": "x", "type": "key", "thick": OUTER_T},
-		{"id": "cerca_patio", "name": "Cerca do Pátio de Cargas", "x": -18.0, "z": -15.0, "w": 3.0, "h": ROUTE_H, "axis": "x", "type": "cutter", "thick": OUTER_T},
+		{"id": "cerca_cargas", "name": "Cerca do Pátio de Cargas", "x": -18.0, "z": -15.0, "w": 3.0, "h": ROUTE_H, "axis": "x", "type": "cutter", "thick": OUTER_T},
 		{"id": "boca_tunel", "name": "Boca do Túnel", "x": 22.0, "z": 15.0, "w": 2.8, "h": ROUTE_H, "axis": "x", "type": "key", "thick": OUTER_T},
 		# Portas normais (paredes internas)
 		{"id": "porta_patio_corr", "name": "Porta do Pátio de Cargas", "x": -22.0, "z": -5.0, "w": 1.6, "h": DOOR_H, "axis": "x", "type": "normal", "thick": INNER_T},
@@ -101,7 +101,7 @@ static func build() -> Dictionary:
 	var extraction: Array = [
 		{"id": "A", "name": "Portão da Plataforma", "x0": 26.4, "x1": 27.4, "z0": -11.3, "z1": -8.7, "door": "portao_plataforma"},
 		{"id": "B", "name": "Saída das Cancelas", "x0": -7.3, "x1": -4.7, "z0": 13.4, "z1": 14.4, "door": "cancelas"},
-		{"id": "C", "name": "Cerca do Pátio de Cargas", "x0": -19.3, "x1": -16.7, "z0": -14.4, "z1": -13.4, "door": "cerca_patio"},
+		{"id": "C", "name": "Cerca do Pátio de Cargas", "x0": -19.3, "x1": -16.7, "z0": -14.4, "z1": -13.4, "door": "cerca_cargas"},
 		{"id": "D", "name": "Boca do Túnel", "x0": 20.8, "x1": 23.2, "z0": 13.4, "z1": 14.4, "door": "boca_tunel"},
 	]
 
