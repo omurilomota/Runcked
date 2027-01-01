@@ -7,6 +7,8 @@ const DEFAULT_MAP_ID := "escola"
 # Usado só enquanto o registro de mapas não está disponível (ex.: branch isolada).
 const FALLBACK_MAPS := [
 	{"id": "escola", "name": "Escola Municipal", "blurb": "Portaria, pátio, quadra e refeitório."},
+	{"id": "mercado", "name": "Mercado Municipal", "blurb": "Salão de vendas, doca de carga, câmara fria e estacionamento."},
+	{"id": "estacao", "name": "Estação Linha Morta", "blurb": "Plataforma com trilhos, pátio de cargas, saguão com cancelas e túnel."},
 	{"id": "bairro", "name": "Bairro Abandonado", "blurb": "O bairro original, com oficina, mercado e garagem."},
 ]
 

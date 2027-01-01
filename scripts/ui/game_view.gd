@@ -10,6 +10,14 @@ const MapDef = preload("res://scripts/core/map_def.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const WorldBuilder = preload("res://scripts/world/world_builder.gd")
 const EscolaBuilder = preload("res://scripts/world/escola_builder.gd")
+const MercadoBuilder = preload("res://scripts/world/mercado_builder.gd")
+const EstacaoBuilder = preload("res://scripts/world/estacao_builder.gd")
+## Mapas com cena pré-montada (bake): id -> cena + construtor (portas dinâmicas).
+const SCENE_MAPS := {
+	"escola": {"scene": "res://scenes/escola.tscn", "builder": EscolaBuilder, "label_y": 2.98},
+	"mercado": {"scene": "res://scenes/mercado.tscn", "builder": MercadoBuilder, "label_y": 3.18},
+	"estacao": {"scene": "res://scenes/estacao.tscn", "builder": EstacaoBuilder, "label_y": 3.38},
+}
 const SfxPlayer = preload("res://scripts/world/sfx_player.gd")
 const GameHud = preload("res://scripts/ui/hud.gd")
 const Ui = preload("res://scripts/ui/ui_theme.gd")
@@ -27,6 +35,16 @@ const ROUTE_BASE_COLORS := {
 	"portao_quadra": Color(0.44, 0.56, 0.70),
 	"janela_refeitorio": Color(0.60, 0.64, 0.68),
 	"saida_incendio": Color(0.72, 0.34, 0.28),
+	# Rotas do mercado (v0.8.0).
+	"portao_doca": Color(0.36, 0.48, 0.56),
+	"portao_funcionarios": Color(0.44, 0.52, 0.44),
+	"saida_camara": Color(0.56, 0.68, 0.74),
+	"portao_estacionamento": Color(0.68, 0.46, 0.30),
+	# Rotas da estação (v0.8.0).
+	"portao_plataforma": Color(0.44, 0.56, 0.68),
+	"cancelas": Color(0.70, 0.50, 0.32),
+	"cerca_cargas": Color(0.46, 0.54, 0.44),
+	"boca_tunel": Color(0.36, 0.38, 0.42),
 }
 const ITEM_STYLE := {
 	"key": {"color": Color(1.0, 0.78, 0.25), "scale": 1.5},
@@ -193,16 +211,17 @@ func _map_id() -> String:
 ## os elementos dinâmicos (zonas de extração, marcadores). O bairro continua
 ## sendo construído pelo WorldBuilder a partir dos dados.
 func _build_world(md: Dictionary) -> Dictionary:
-	if _map_id() == EscolaBuilder.MAP_ID and ResourceLoader.exists(EscolaBuilder.SCENE_PATH):
-		return _build_escola_world(md)
+	var info: Dictionary = SCENE_MAPS.get(_map_id(), {})
+	if not info.is_empty() and ResourceLoader.exists(str(info["scene"])):
+		return _build_scene_world(md, info)
 	return WorldBuilder.build(md)
 
-func _build_escola_world(md: Dictionary) -> Dictionary:
+func _build_scene_world(md: Dictionary, info: Dictionary) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
-	var packed: PackedScene = load(EscolaBuilder.SCENE_PATH)
+	var packed: PackedScene = load(str(info["scene"]))
 	var root: Node3D = packed.instantiate()
 	root.name = "World"
-	var door_nodes: Dictionary = EscolaBuilder.collect_door_nodes(root)
+	var door_nodes: Dictionary = info["builder"].collect_door_nodes(root)
 	var zone_nodes: Dictionary = {}
 	for z in md.get("extraction", []):
 		zone_nodes[str(z["id"])] = _make_zone_visual(root, z)
@@ -339,15 +358,16 @@ func _setup_route_visuals() -> void:
 func _route_label_pos(def: Dictionary) -> Vector3:
 	var x := float(def["x"])
 	var z := float(def["z"])
-	if _map_id() == EscolaBuilder.MAP_ID:
-		# No interior do colégio o teto fica a 3,2 m: o rótulo fica acima do
-		# vão (à frente do lintel) para não tapar a visão de quem está no portão.
+	var dinfo: Dictionary = SCENE_MAPS.get(_map_id(), {})
+	if not dinfo.is_empty():
+		# Nos mapas internos o teto é baixo: o rótulo fica acima do vão
+		# (à frente do lintel) para não tapar a visão de quem está no portão.
 		var inward := Vector3.ZERO
 		if str(def.get("axis", "x")) == "x":
 			inward = Vector3(0.0, 0.0, -1.0 if z > 0.0 else 1.0)
 		else:
 			inward = Vector3(-1.0 if x > 0.0 else 1.0, 0.0, 0.0)
-		return Vector3(x, 2.98, z) + inward * 0.4
+		return Vector3(x, float(dinfo.get("label_y", 2.98)), z) + inward * 0.4
 	return Vector3(x, 3.6, z)
 
 func _build_actors() -> void:
