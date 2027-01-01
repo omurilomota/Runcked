@@ -27,6 +27,31 @@ const SCHOOL_HIDEOUT_ROOMS := {
 }
 const ANCHOR_SURFACE_MIN := 0.35
 const ANCHOR_SURFACE_MAX := 1.6
+const MARKET_ROOMS := [
+	"camara", "acougue", "estoque", "doca", "corredor", "banheiro_m", "banheiro_f",
+	"vestiario", "salao", "escritorio", "adega", "copa", "estacionamento",
+]
+const MARKET_DOORS := {
+	"porta_camara": "normal", "porta_acougue": "normal", "porta_estoque": "normal", "porta_doca": "normal",
+	"porta_banheiro_m": "normal", "porta_banheiro_f": "normal", "porta_escritorio_corr": "normal",
+	"porta_copa": "normal", "porta_vestiario": "normal", "porta_escritorio": "normal", "porta_adega": "normal",
+	"porta_est_vest": "normal", "porta_est_salao": "normal", "porta_est_adega": "normal", "porta_est_copa": "normal",
+	"portao_doca": "cutter", "portao_funcionarios": "crowbar",
+	"saida_camara": "key", "portao_estacionamento": "key",
+}
+const STATION_ROOMS := [
+	"patio_cargas", "plataforma", "corredor", "bilheteria", "banheiros", "saguao",
+	"controle", "espera", "tunel",
+]
+const STATION_DOORS := {
+	"porta_patio_corr": "normal", "porta_plataforma": "normal", "porta_plataforma_leste": "normal",
+	"porta_bilheteria": "normal", "porta_controle": "normal", "porta_tunel": "normal",
+	"porta_bilheteria_sag": "normal", "porta_banheiros": "normal", "porta_espera": "normal",
+	"porta_controle_sag": "normal", "porta_controle_espera": "normal", "porta_tunel_controle": "normal",
+	"porta_tunel_espera": "normal",
+	"portao_plataforma": "crowbar", "cancelas": "key", "cerca_cargas": "cutter", "boca_tunel": "key",
+}
+const MAP_START := {"escola": "c_mid", "mercado": "c_arch", "estacao": "c_arch", "bairro": "r_gr"}
 const SCHOOL_PATROL_SEQ := [
 	"coord", "corredor_sul", "sala1", "corredor_sul", "corredor", "biblioteca", "corredor",
 	"refeitorio", "corredor", "laboratorio", "corredor", "banheiro_f", "corredor",
@@ -41,7 +66,7 @@ var failures: Array = []
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
 	test_registry()
-	for id in ["escola", "bairro"]:
+	for id in ["escola", "mercado", "estacao", "bairro"]:
 		test_map(id)
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -66,16 +91,18 @@ func test_registry() -> void:
 	print("--- Registro de mapas ---")
 	check(MapRegistry.DEFAULT_MAP == "escola", "Mapa padrão é 'escola'")
 	var lst: Array = MapRegistry.list()
-	check(lst.size() == 2, "Registro lista 2 mapas", str(lst.size()))
-	check(str(lst[0].get("id", "")) == "escola" and str(lst[1].get("id", "")) == "bairro", "Ordem: escola, bairro")
-	check(str(lst[0].get("name", "")) == "Escola Municipal" and str(lst[1].get("name", "")) == "Bairro Abandonado", "Nomes dos mapas")
-	check(str(lst[0].get("blurb", "")) != "" and str(lst[1].get("blurb", "")) != "", "Blurbs preenchidos")
+	check(lst.size() == 4, "Registro lista 4 mapas", str(lst.size()))
+	check(str(lst[0].get("id", "")) == "escola" and str(lst[1].get("id", "")) == "mercado" and str(lst[2].get("id", "")) == "estacao" and str(lst[3].get("id", "")) == "bairro", "Ordem: escola, mercado, estacao, bairro")
+	check(str(lst[0].get("name", "")) == "Escola Municipal" and str(lst[1].get("name", "")) == "Mercado Municipal" and str(lst[2].get("name", "")) == "Estação Linha Morta" and str(lst[3].get("name", "")) == "Bairro Abandonado", "Nomes dos mapas")
+	check(str(lst[0].get("blurb", "")) != "" and str(lst[1].get("blurb", "")) != "" and str(lst[2].get("blurb", "")) != "" and str(lst[3].get("blurb", "")) != "", "Blurbs preenchidos")
 	var d0: Dictionary = MapRegistry.get_map("")
 	check(str(d0.get("id", "")) == "escola", "get_map('') devolve o mapa padrão (escola)")
 	check(str(MapRegistry.get_map("nao_existe").get("id", "")) == "escola", "get_map desconhecido devolve o padrão")
 	check(str(MapRegistry.get_map("bairro").get("id", "")) == "bairro", "get_map('bairro') devolve bairro")
-	check(MapRegistry.name_of("escola") == "Escola Municipal" and MapRegistry.name_of("bairro") == "Bairro Abandonado" and MapRegistry.name_of("") == "Escola Municipal", "name_of por id")
-	check(str(MapDef.build().get("id", "")) == "escola" and str(MapDef.build("bairro").get("id", "")) == "bairro", "MapDef.build(id) delega ao registro")
+	check(str(MapRegistry.get_map("mercado").get("id", "")) == "mercado", "get_map('mercado') devolve mercado")
+	check(str(MapRegistry.get_map("estacao").get("id", "")) == "estacao", "get_map('estacao') devolve estacao")
+	check(MapRegistry.name_of("escola") == "Escola Municipal" and MapRegistry.name_of("mercado") == "Mercado Municipal" and MapRegistry.name_of("estacao") == "Estação Linha Morta" and MapRegistry.name_of("bairro") == "Bairro Abandonado" and MapRegistry.name_of("") == "Escola Municipal", "name_of por id")
+	check(str(MapDef.build().get("id", "")) == "escola" and str(MapDef.build("mercado").get("id", "")) == "mercado" and str(MapDef.build("estacao").get("id", "")) == "estacao" and str(MapDef.build("bairro").get("id", "")) == "bairro", "MapDef.build(id) delega ao registro")
 
 func test_map(map_id: String) -> void:
 	print("--- Mapa: %s ---" % map_id)
@@ -157,6 +184,126 @@ func test_map(map_id: String) -> void:
 					cab_in_box = true
 		check(cab_ok and cab_room == "portaria" and cab_det <= 6.0 and not cab_in_box, "Escola: cabinet 'Armário do Vigia' com 6 lugares na portaria, perto da detenção", "room=%s d=%.2f" % [cab_room, cab_det])
 
+	# --- Cômodos / portas esperados no mapa do mercado ---
+	if map_id == "mercado":
+		var m_missing_rooms: Array = []
+		for rid in MARKET_ROOMS:
+			if not areas.has(rid):
+				m_missing_rooms.append(rid)
+		check(m_missing_rooms.is_empty(), "Mercado: cômodos esperados presentes", str(m_missing_rooms))
+		var m_missing_doors: Array = []
+		for did in MARKET_DOORS.keys():
+			var found_m: Dictionary = {}
+			for d in doors:
+				if str(d["id"]) == did:
+					found_m = d
+			if found_m.is_empty() or str(found_m["type"]) != str(MARKET_DOORS[did]):
+				m_missing_doors.append(did)
+		check(m_missing_doors.is_empty(), "Mercado: portas e rotas esperadas presentes", str(m_missing_doors))
+		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 52.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 34.0), "Mercado: planta 52 x 34 m")
+		check(m["hideouts"].size() >= 8, "Mercado: pelo menos 8 esconderijos", str(m["hideouts"].size()))
+		var m_hideout_boxes := {}
+		for b in boxes:
+			if str(b.get("kind", "")) == "hideout":
+				m_hideout_boxes[str(b.get("id", ""))] = b
+		var m_hideout_problems: Array = []
+		for h in m["hideouts"]:
+			var hb: Dictionary = m_hideout_boxes.get(str(h["id"]), {})
+			if hb.is_empty():
+				m_hideout_problems.append("%s sem caixa hideout" % str(h["id"]))
+				continue
+			var sw: float = float(hb["x1"]) - float(hb["x0"])
+			var sd: float = float(hb["z1"]) - float(hb["z0"])
+			if absf(sw - 1.1) > 0.01 or absf(sd - 1.1) > 0.01:
+				m_hideout_problems.append("%s com caixa %.2f x %.2f" % [str(h["id"]), sw, sd])
+			if _room_of(Vector3(h["x"], 0.0, h["z"]), areas) == "":
+				m_hideout_problems.append("%s fora de cômodo" % str(h["id"]))
+		check(m_hideout_problems.is_empty(), "Mercado: cada esconderijo tem caixa hideout de 1,1 x 1,1 m dentro de um cômodo", str(m_hideout_problems))
+		var m_brk: Dictionary = m.get("breaker", {})
+		var m_brk_ok := not m_brk.is_empty() and str(m_brk.get("name", "")) != "" and wps_has(m, str(m_brk.get("waypoint", "")))
+		var m_brk_room := ""
+		var m_brk_wall_d := INF
+		var m_brk_d := INF
+		if m_brk_ok:
+			var bpos := Vector3(float(m_brk["x"]), 0.0, float(m_brk["z"]))
+			m_brk_room = _room_of(m["waypoints"][str(m_brk["waypoint"])], areas)
+			var cor_m: Dictionary = areas.get("corredor", {})
+			if not cor_m.is_empty():
+				m_brk_wall_d = Vector2(maxf(maxf(float(cor_m["x0"]) - bpos.x, 0.0), bpos.x - float(cor_m["x1"])), maxf(maxf(float(cor_m["z0"]) - bpos.z, 0.0), bpos.z - float(cor_m["z1"]))).length()
+			var bwp: Vector3 = m["waypoints"][str(m_brk["waypoint"])]
+			m_brk_d = Vector2(bwp.x - bpos.x, bwp.z - bpos.z).length()
+		check(m_brk_ok and m_brk_room == "corredor" and m_brk_d <= 3.5 and m_brk_wall_d <= 0.25, "Mercado: breaker 'Quadro de Energia' na parede do corredor com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f" % [m_brk_room, m_brk_d, m_brk_wall_d])
+		var m_cab: Dictionary = m.get("cabinet", {})
+		var m_cab_ok := not m_cab.is_empty() and str(m_cab.get("name", "")) != "" and int(m_cab.get("slots", 0)) == 6
+		var m_cab_room := _room_of(Vector3(float(m_cab.get("x", 0.0)), 0.0, float(m_cab.get("z", 0.0))), areas) if m_cab_ok else ""
+		var m_cab_det := Vector2(float(m_cab.get("x", 0.0)) - m["detain"].x, float(m_cab.get("z", 0.0)) - m["detain"].z).length() if m_cab_ok else INF
+		var m_cab_in_box := false
+		if m_cab_ok:
+			for b in boxes:
+				if float(m_cab["x"]) >= float(b["x0"]) and float(m_cab["x"]) <= float(b["x1"]) and float(m_cab["z"]) >= float(b["z0"]) and float(m_cab["z"]) <= float(b["z1"]):
+					m_cab_in_box = true
+		check(m_cab_ok and m_cab_room == "escritorio" and m_cab_det <= 6.0 and not m_cab_in_box, "Mercado: cabinet 'Armário do Vigia' com 6 lugares no escritório, perto da detenção", "room=%s d=%.2f" % [m_cab_room, m_cab_det])
+
+	# --- Cômodos / portas esperados no mapa da estação ---
+	if map_id == "estacao":
+		var e_missing_rooms: Array = []
+		for rid in STATION_ROOMS:
+			if not areas.has(rid):
+				e_missing_rooms.append(rid)
+		check(e_missing_rooms.is_empty(), "Estação: cômodos esperados presentes", str(e_missing_rooms))
+		var e_missing_doors: Array = []
+		for did in STATION_DOORS.keys():
+			var found_e: Dictionary = {}
+			for d in doors:
+				if str(d["id"]) == did:
+					found_e = d
+			if found_e.is_empty() or str(found_e["type"]) != str(STATION_DOORS[did]):
+				e_missing_doors.append(did)
+		check(e_missing_doors.is_empty(), "Estação: portas e rotas esperadas presentes", str(e_missing_doors))
+		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 56.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 30.0), "Estação: planta 56 x 30 m")
+		check(m["hideouts"].size() >= 8, "Estação: pelo menos 8 esconderijos", str(m["hideouts"].size()))
+		var e_hideout_boxes := {}
+		for b in boxes:
+			if str(b.get("kind", "")) == "hideout":
+				e_hideout_boxes[str(b.get("id", ""))] = b
+		var e_hideout_problems: Array = []
+		for h in m["hideouts"]:
+			var hb: Dictionary = e_hideout_boxes.get(str(h["id"]), {})
+			if hb.is_empty():
+				e_hideout_problems.append("%s sem caixa hideout" % str(h["id"]))
+				continue
+			var sw: float = float(hb["x1"]) - float(hb["x0"])
+			var sd: float = float(hb["z1"]) - float(hb["z0"])
+			if absf(sw - 1.1) > 0.01 or absf(sd - 1.1) > 0.01:
+				e_hideout_problems.append("%s com caixa %.2f x %.2f" % [str(h["id"]), sw, sd])
+			if _room_of(Vector3(h["x"], 0.0, h["z"]), areas) == "":
+				e_hideout_problems.append("%s fora de cômodo" % str(h["id"]))
+		check(e_hideout_problems.is_empty(), "Estação: cada esconderijo tem caixa hideout de 1,1 x 1,1 m dentro de um cômodo", str(e_hideout_problems))
+		var e_brk: Dictionary = m.get("breaker", {})
+		var e_brk_ok := not e_brk.is_empty() and str(e_brk.get("name", "")) != "" and wps_has(m, str(e_brk.get("waypoint", "")))
+		var e_brk_room := ""
+		var e_brk_wall_d := INF
+		var e_brk_d := INF
+		if e_brk_ok:
+			var bpos_e := Vector3(float(e_brk["x"]), 0.0, float(e_brk["z"]))
+			e_brk_room = _room_of(m["waypoints"][str(e_brk["waypoint"])], areas)
+			var cor_e: Dictionary = areas.get("corredor", {})
+			if not cor_e.is_empty():
+				e_brk_wall_d = Vector2(maxf(maxf(float(cor_e["x0"]) - bpos_e.x, 0.0), bpos_e.x - float(cor_e["x1"])), maxf(maxf(float(cor_e["z0"]) - bpos_e.z, 0.0), bpos_e.z - float(cor_e["z1"]))).length()
+			var bwp_e: Vector3 = m["waypoints"][str(e_brk["waypoint"])]
+			e_brk_d = Vector2(bwp_e.x - bpos_e.x, bwp_e.z - bpos_e.z).length()
+		check(e_brk_ok and e_brk_room == "corredor" and e_brk_d <= 3.5 and e_brk_wall_d <= 0.25, "Estação: breaker 'Quadro de Energia' na parede do corredor com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f" % [e_brk_room, e_brk_d, e_brk_wall_d])
+		var e_cab: Dictionary = m.get("cabinet", {})
+		var e_cab_ok := not e_cab.is_empty() and str(e_cab.get("name", "")) != "" and int(e_cab.get("slots", 0)) == 6
+		var e_cab_room := _room_of(Vector3(float(e_cab.get("x", 0.0)), 0.0, float(e_cab.get("z", 0.0))), areas) if e_cab_ok else ""
+		var e_cab_det := Vector2(float(e_cab.get("x", 0.0)) - m["detain"].x, float(e_cab.get("z", 0.0)) - m["detain"].z).length() if e_cab_ok else INF
+		var e_cab_in_box := false
+		if e_cab_ok:
+			for b in boxes:
+				if float(e_cab["x"]) >= float(b["x0"]) and float(e_cab["x"]) <= float(b["x1"]) and float(e_cab["z"]) >= float(b["z0"]) and float(e_cab["z"]) <= float(b["z1"]):
+					e_cab_in_box = true
+		check(e_cab_ok and e_cab_room == "controle" and e_cab_det <= 6.0 and not e_cab_in_box, "Estação: cabinet 'Armário do Vigia' com 6 lugares no controle, perto da detenção", "room=%s d=%.2f" % [e_cab_room, e_cab_det])
+
 	# --- Caixas de porta: espessura e vão ---
 	var door_boxes: Array = []
 	for d in doors:
@@ -208,14 +355,14 @@ func test_map(map_id: String) -> void:
 			if pos_y.y < ANCHOR_SURFACE_MIN or pos_y.y > ANCHOR_SURFACE_MAX:
 				bad_y.append("%s %s: y=%.2f fora de [%.2f, %.2f]" % [type, str(pos_y), pos_y.y, ANCHOR_SURFACE_MIN, ANCHOR_SURFACE_MAX])
 	check(bad_y.is_empty(), "%s: y das âncoras é chão (0) ou altura de superfície" % map_id, "\n    ".join(bad_y))
-	if map_id == "escola":
-		check(on_surface >= 12, "Escola: âncoras apoiadas em superfícies (mesas, balcões, prateleiras, bancadas, arquibancada)", str(on_surface))
+	if map_id == "escola" or map_id == "mercado" or map_id == "estacao":
+		check(on_surface >= 12, "%s: âncoras apoiadas em superfícies (mesas, balcões, prateleiras, bancadas)" % map_id, str(on_surface))
 	print("  (%s: %d âncoras no total)" % [map_id, total])
 	for type in ["key", "crowbar", "cutter", "bottle"]:
 		var n_anchors: int = (anchors.get(type, []) as Array).size()
 		var need: int = int(counts.get(type, 0))
 		check(n_anchors >= need, "%s: âncoras de %s (%d) >= quantidade sorteada (%d)" % [map_id, type, n_anchors, need])
-		if type != "bottle" and map_id == "escola":
+		if type != "bottle" and (map_id == "escola" or map_id == "mercado" or map_id == "estacao"):
 			check(n_anchors >= 8, "%s: pelo menos 8 âncoras de %s" % [map_id, type], str(n_anchors))
 	# Ferramentas ficam longe (>= 12 m) e fora do cômodo de toda rota que abrem.
 	var door_by_id := {}
@@ -280,7 +427,7 @@ func test_map(map_id: String) -> void:
 	for d in doors:
 		if d["type"] != "normal":
 			blocked_routes[d["id"]] = true
-	var start_id: String = "c_mid" if map_id == "escola" else "r_gr"
+	var start_id: String = str(MAP_START.get(map_id, "r_gr"))
 	var unreachable: Array = []
 	for wid in wps.keys():
 		if wid != start_id and nav.find_path(start_id, str(wid), blocked_routes).is_empty():
@@ -380,6 +527,54 @@ func test_map(map_id: String) -> void:
 				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
 					bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
 		check(bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Escola: 4 spawns solo livres", str(bad_spawns))
+
+	# Patrulha do mercado cobre todos os cômodos; spawn do vigia e detenção no escritório.
+	if map_id == "mercado":
+		var m_route: Array = m["patrol_routes"][0]
+		var m_seq: Array = []
+		for wid in m_route:
+			var rname := _room_of(wps[wid], areas)
+			if m_seq.is_empty() or m_seq[m_seq.size() - 1] != rname:
+				m_seq.append(rname)
+		var m_missing_patrol: Array = []
+		for a in areas.keys():
+			if not m_seq.has(str(a)):
+				m_missing_patrol.append(str(a))
+		check(m_missing_patrol.is_empty(), "Mercado: patrulha passa por todos os cômodos", str(m_missing_patrol))
+		check(_room_of(m["spawns"]["guard"], areas) == "escritorio", "Mercado: vigia nasce no escritório")
+		check(_room_of(m["detain"], areas) == "escritorio", "Mercado: detenção no escritório")
+		var m_bad_spawns: Array = []
+		for sp in m["spawns"]["solo"]:
+			if _room_of(sp, areas) == "":
+				m_bad_spawns.append(str(sp))
+			for b in boxes:
+				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
+					m_bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
+		check(m_bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Mercado: 4 spawns solo livres", str(m_bad_spawns))
+
+	# Patrulha da estação cobre todos os cômodos; vigia e detenção no controle.
+	if map_id == "estacao":
+		var e_route: Array = m["patrol_routes"][0]
+		var e_seq: Array = []
+		for wid in e_route:
+			var rname := _room_of(wps[wid], areas)
+			if e_seq.is_empty() or e_seq[e_seq.size() - 1] != rname:
+				e_seq.append(rname)
+		var e_missing_patrol: Array = []
+		for a in areas.keys():
+			if not e_seq.has(str(a)):
+				e_missing_patrol.append(str(a))
+		check(e_missing_patrol.is_empty(), "Estação: patrulha passa por todos os cômodos", str(e_missing_patrol))
+		check(_room_of(m["spawns"]["guard"], areas) == "controle", "Estação: vigia nasce na sala de controle")
+		check(_room_of(m["detain"], areas) == "controle", "Estação: detenção na sala de controle")
+		var e_bad_spawns: Array = []
+		for sp in m["spawns"]["solo"]:
+			if _room_of(sp, areas) == "":
+				e_bad_spawns.append(str(sp))
+			for b in boxes:
+				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
+					e_bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
+		check(e_bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Estação: 4 spawns solo livres", str(e_bad_spawns))
 
 func wps_has(m: Dictionary, wid: String) -> bool:
 	if wid == "":

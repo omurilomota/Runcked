@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.7.0"
+const APP_VERSION := "v0.8.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -458,7 +458,7 @@ func _map_selector(on_change: Callable = Callable()) -> HBoxContainer:
 		var mid := str(m.get("id", ""))
 		var chip := Button.new()
 		chip.name = "MapChip_" + mid
-		chip.text = str(m.get("name", mid)).to_upper()
+		chip.text = str(m.get("short", m.get("name", mid))).to_upper()
 		chip.tooltip_text = str(m.get("blurb", ""))
 		chip.custom_minimum_size = Vector2(0, 30)
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -555,7 +555,7 @@ func _build_hero() -> VBoxContainer:
 	sub.add_theme_font_size_override("font_size", D.FS_SMALL)
 	v.add_child(sub)
 	v.add_child(D.divider(Color(D.AMBER, 0.45)))
-	var desc := _text("Quatro fugitivos. Uma escola municipal. Um vigia que não é de ninguém.\nEncontre ferramentas, desligue o quadro, abra uma rota e escape quando quiser — a partida segue até o último ou o tempo acabar.", D.FS_BODY, D.TEXT, 560.0)
+	var desc := _text("Quatro fugitivos. Uma cidade vazia à noite. Um vigia que não é de ninguém.\nEncontre ferramentas, desligue o quadro, abra uma rota e escape quando quiser — a partida segue até o último ou o tempo acabar.", D.FS_BODY, D.TEXT, 560.0)
 	desc.add_theme_constant_override("line_spacing", 4)
 	v.add_child(desc)
 	var tags := HFlowContainer.new()
@@ -922,26 +922,38 @@ func _show_how() -> void:
 	steps.add_theme_constant_override("h_separation", 10)
 	steps.add_theme_constant_override("v_separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pela escola e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo mapa e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
 	_how_step(steps, "02", "Quadro de energia", "O disjuntor fica no corredor: segure E por 3,5 s para desligar a luz por ~40 s.", "Com energia ligada a trava resiste e o alarme toca · no blecaute o canal roda em silêncio e a visão do vigia cai")
 	_how_step(steps, "03", "Rota sua", "Junto ao portão, com a ferramenta certa e o blecaute ativo, segure E para reivindicar a rota.", "Abre por %d s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada" % int(CFG.GATE_WINDOW))
 	_how_step(steps, "04", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · cada um escapa quando quiser; a partida segue até o último ou o tempo acabar")
 
-	# --- Rotas da escola: qual ferramenta abre cada saída ---
-	var c_routes := _section_card(v, "ROTAS DA ESCOLA", D.AMBER, 16, 10)
+	# --- Rotas por mapa: qual ferramenta abre cada saída ---
+	var c_routes := _section_card(v, "ROTAS POR MAPA", D.AMBER, 16, 10)
 	var rgrid := GridContainer.new()
 	rgrid.columns = 2
 	rgrid.add_theme_constant_override("h_separation", 24)
 	rgrid.add_theme_constant_override("v_separation", 4)
 	c_routes.add_child(rgrid)
 	for pair in [
-		["Portão da Portaria", "Chave do Portão"],
-		["Portão da Quadra", "Pé de cabra"],
-		["Janela do Refeitório", "Alicate de Corte"],
-		["Saída de Incêndio", "Chave do Portão"],
+		["Escola · Portão da Portaria", "Chave do Portão"],
+		["Escola · Portão da Quadra", "Pé de cabra"],
+		["Escola · Janela do Refeitório", "Alicate de Corte"],
+		["Escola · Saída de Incêndio", "Chave do Portão"],
+		["Mercado · Portão da Doca", "Alicate de Corte"],
+		["Mercado · Portão de Serviço", "Pé de cabra"],
+		["Mercado · Saída da Câmara Fria", "Chave do Portão"],
+		["Mercado · Portão do Estacionamento", "Chave do Portão"],
+		["Estação · Portão da Plataforma", "Pé de Cabra"],
+		["Estação · Saída das Cancelas", "Chave do Portão"],
+		["Estação · Cerca do Pátio de Cargas", "Alicate de Corte"],
+		["Estação · Boca do Túnel", "Chave do Portão"],
+		["Bairro · Portão Principal", "Chave do Portão"],
+		["Bairro · Portão de Serviço", "Pé de Cabra"],
+		["Bairro · Cerca do Pátio", "Alicate de Corte"],
+		["Bairro · Bueiro da Viela Sul", "Pé de Cabra"],
 	]:
 		_route_cell(rgrid, str(pair[0]), str(pair[1]))
-	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
+	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
 
 	# --- O vigia e os quatro princípios ---
 	var cols := HBoxContainer.new()

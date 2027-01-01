@@ -16,7 +16,7 @@ var failures: Array = []
 
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
-	for map_id in ["escola", "bairro"]:
+	for map_id in ["escola", "mercado", "estacao", "bairro"]:
 		test_map(map_id)
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -220,6 +220,76 @@ func test_map(map_id: String) -> void:
 			elif not sim.route_door_to_zone.has(str(rd["id"])):
 				zone_bad.append("porta %s fora do mapa de rotas" % str(rd["id"]))
 		check(zone_bad.is_empty(), "escola: cada zona de extração usa uma rota de fuga válida", "; ".join(zone_bad))
+
+	if map_id == "mercado":
+		var m_expect_routes := {
+			"portao_doca": ["Portão da Doca", "cutter"],
+			"portao_funcionarios": ["Portão de Serviço", "crowbar"],
+			"saida_camara": ["Saída da Câmara Fria", "key"],
+			"portao_estacionamento": ["Portão do Estacionamento", "key"],
+		}
+		var m_expect_normal := [
+			"porta_camara", "porta_acougue", "porta_estoque", "porta_doca", "porta_banheiro_m",
+			"porta_banheiro_f", "porta_escritorio_corr", "porta_copa", "porta_vestiario",
+			"porta_escritorio", "porta_adega", "porta_est_vest", "porta_est_salao",
+			"porta_est_adega", "porta_est_copa",
+		]
+		var m_by_id := {}
+		for d in sim.doors:
+			m_by_id[str(d["id"])] = d
+		var m_missing: Array = []
+		for did in m_expect_routes.keys():
+			var dm: Dictionary = m_by_id.get(did, {})
+			if dm.is_empty() or str(dm["type"]) != str(m_expect_routes[did][1]) or str(dm["name"]) != str(m_expect_routes[did][0]):
+				m_missing.append(did)
+		for did in m_expect_normal:
+			var dn: Dictionary = m_by_id.get(did, {})
+			if dn.is_empty() or str(dn["type"]) != "normal":
+				m_missing.append(did)
+		check(m_missing.is_empty(), "mercado: 4 rotas nomeadas + 15 portas normais presentes", str(m_missing))
+		var m_zone_bad: Array = []
+		for z in sim.extraction:
+			var rd2: Dictionary = m_by_id.get(str(z["door"]), {})
+			if rd2.is_empty() or str(rd2["type"]) == "normal":
+				m_zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rd2["id"])):
+				m_zone_bad.append("porta %s fora do mapa de rotas" % str(rd2["id"]))
+		check(m_zone_bad.is_empty(), "mercado: cada zona de extração usa uma rota de fuga válida", "; ".join(m_zone_bad))
+
+	if map_id == "estacao":
+		var e_expect_routes := {
+			"portao_plataforma": ["Portão da Plataforma", "crowbar"],
+			"cancelas": ["Saída das Cancelas", "key"],
+			"cerca_cargas": ["Cerca do Pátio de Cargas", "cutter"],
+			"boca_tunel": ["Boca do Túnel", "key"],
+		}
+		var e_expect_normal := [
+			"porta_patio_corr", "porta_plataforma", "porta_plataforma_leste", "porta_bilheteria",
+			"porta_controle", "porta_tunel", "porta_bilheteria_sag", "porta_banheiros",
+			"porta_espera", "porta_controle_sag", "porta_controle_espera", "porta_tunel_controle",
+			"porta_tunel_espera",
+		]
+		var e_by_id := {}
+		for d in sim.doors:
+			e_by_id[str(d["id"])] = d
+		var e_missing: Array = []
+		for did in e_expect_routes.keys():
+			var de: Dictionary = e_by_id.get(did, {})
+			if de.is_empty() or str(de["type"]) != str(e_expect_routes[did][1]) or str(de["name"]) != str(e_expect_routes[did][0]):
+				e_missing.append(did)
+		for did in e_expect_normal:
+			var dne: Dictionary = e_by_id.get(did, {})
+			if dne.is_empty() or str(dne["type"]) != "normal":
+				e_missing.append(did)
+		check(e_missing.is_empty(), "estacao: 4 rotas nomeadas + 13 portas normais presentes", str(e_missing))
+		var e_zone_bad: Array = []
+		for z in sim.extraction:
+			var rde: Dictionary = e_by_id.get(str(z["door"]), {})
+			if rde.is_empty() or str(rde["type"]) == "normal":
+				e_zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rde["id"])):
+				e_zone_bad.append("porta %s fora do mapa de rotas" % str(rde["id"]))
+		check(e_zone_bad.is_empty(), "estacao: cada zona de extração usa uma rota de fuga válida", "; ".join(e_zone_bad))
 
 func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
 	var out: Array = []
