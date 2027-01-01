@@ -12,21 +12,25 @@ const _INFO := {
 	"escola": {
 		"id": "escola",
 		"name": "Escola Municipal",
+		"short": "Escola",
 		"blurb": "Escola pública abandonada à noite: quadra, refeitório, salas e coordenação em volta do corredor principal.",
 	},
 	"mercado": {
 		"id": "mercado",
 		"name": "Mercado Municipal",
+		"short": "Mercado",
 		"blurb": "Mercado público à noite: salão de vendas, doca de carga, câmara fria, açougue, estoque, escritório e estacionamento.",
 	},
 	"estacao": {
 		"id": "estacao",
 		"name": "Estação Linha Morta",
+		"short": "Estação",
 		"blurb": "Estação ferroviária abandonada: plataforma com trilhos, pátio de cargas, saguão com cancelas, bilheteria, controle, espera e túnel.",
 	},
 	"bairro": {
 		"id": "bairro",
 		"name": "Bairro Abandonado",
+		"short": "Bairro",
 		"blurb": "Rua principal entre oficina, residência, mercado, garagem e pátio — o mapa clássico.",
 	},
 }
