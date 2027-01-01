@@ -3,7 +3,7 @@ extends SceneTree
 ## primeira extração (quando a partida "paga"), a duração até todos escaparem, alarmes,
 ## blecautes, capturas, ferramentas pegas e velocidade média.
 ## Uso: godot --headless --path . --script res://tests/pacing_probe.gd [-- <inicio> <qtd> [mapa]]
-## O mapa é opcional ("escola" por padrão; "bairro" para o mapa clássico).
+## O mapa é opcional ("escola" por padrão; qualquer id do registro: "bairro", "mercado", "estacao").
 ## Falha (exit 1) se a mediana da PRIMEIRA extração sair de [30, 180] s, se alguém
 ## escapar < 20 s, se as capturas passarem de 22 por partida ou se escaparem menos de
 ## 2,0 fugitivos por partida em média (v0.7.0: a partida segue até o último escapar ou
@@ -28,9 +28,12 @@ func _initialize() -> void:
 	var seed_count := 30
 	var map_id := MapRegistry.DEFAULT_MAP
 	var nums: Array = []
+	var known := {}
+	for m in MapRegistry.list():
+		known[str(m["id"])] = true
 	for a in args:
 		var s := str(a)
-		if s == "escola" or s == "bairro":
+		if known.has(s):
 			map_id = s
 		else:
 			nums.append(int(s))
