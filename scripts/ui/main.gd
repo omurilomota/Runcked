@@ -927,21 +927,33 @@ func _show_how() -> void:
 	_how_step(steps, "03", "Rota sua", "Junto ao portão, com a ferramenta certa e o blecaute ativo, segure E para reivindicar a rota.", "Abre por %d s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada" % int(CFG.GATE_WINDOW))
 	_how_step(steps, "04", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · cada um escapa quando quiser; a partida segue até o último ou o tempo acabar")
 
-	# --- Rotas da escola: qual ferramenta abre cada saída ---
-	var c_routes := _section_card(v, "ROTAS DA ESCOLA", D.AMBER, 16, 10)
+	# --- Rotas por mapa: qual ferramenta abre cada saída ---
+	var c_routes := _section_card(v, "ROTAS POR MAPA", D.AMBER, 16, 10)
 	var rgrid := GridContainer.new()
 	rgrid.columns = 2
 	rgrid.add_theme_constant_override("h_separation", 24)
 	rgrid.add_theme_constant_override("v_separation", 4)
 	c_routes.add_child(rgrid)
 	for pair in [
-		["Portão da Portaria", "Chave do Portão"],
-		["Portão da Quadra", "Pé de cabra"],
-		["Janela do Refeitório", "Alicate de Corte"],
-		["Saída de Incêndio", "Chave do Portão"],
+		["Escola · Portão da Portaria", "Chave do Portão"],
+		["Escola · Portão da Quadra", "Pé de cabra"],
+		["Escola · Janela do Refeitório", "Alicate de Corte"],
+		["Escola · Saída de Incêndio", "Chave do Portão"],
+		["Mercado · Portão da Doca", "Alicate de Corte"],
+		["Mercado · Portão de Serviço", "Pé de cabra"],
+		["Mercado · Saída da Câmara Fria", "Chave do Portão"],
+		["Mercado · Portão do Estacionamento", "Chave do Portão"],
+		["Estação · Portão da Plataforma", "Pé de Cabra"],
+		["Estação · Saída das Cancelas", "Chave do Portão"],
+		["Estação · Cerca do Pátio de Cargas", "Alicate de Corte"],
+		["Estação · Boca do Túnel", "Chave do Portão"],
+		["Bairro · Portão Principal", "Chave do Portão"],
+		["Bairro · Portão de Serviço", "Pé de Cabra"],
+		["Bairro · Cerca do Pátio", "Alicate de Corte"],
+		["Bairro · Bueiro da Viela Sul", "Pé de Cabra"],
 	]:
 		_route_cell(rgrid, str(pair[0]), str(pair[1]))
-	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
+	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
 
 	# --- O vigia e os quatro princípios ---
 	var cols := HBoxContainer.new()
