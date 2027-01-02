@@ -2,7 +2,7 @@
 
 Jogo multiplayer de furtividade, perseguição e fuga, feito em **Godot 4.8** (GDScript, renderização GL Compatibility). Quatro fugitivos — cada um por si — tentam escapar de um mapa noturno enquanto um vigia neutro patrulha, investiga barulhos, persegue e prende quem encontra.
 
-> Protótipo v0.9.0 "Hospital & Fazenda" — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
+> v1.0.0 "Mochilas & Moedas" — jogável offline contra bots e online em salas privadas (servidor dedicado em VPS).
 
 ## Como jogar
 
@@ -37,6 +37,8 @@ Jogo multiplayer de furtividade, perseguição e fuga, feito em **Godot 4.8** (G
   - **D · Tela da Estufa** — **Alicate de Corte**
   - **Cão de guarda** no pátio: late quando um fugitivo passa correndo (ou andando sem agachar) perto dele, atraindo o vigia; **galinhas** no galinheiro cacarejam quando alguém se aproxima; fardos de feno, caixotes e sacos servem de esconderijo.
 - **Bairro Abandonado**: Portão Principal (chave), Portão de Serviço (pé de cabra), Cerca do Pátio (alicate) e Bueiro da Viela Sul (pé de cabra).
+- **Moedas e mochilas (v1.0.0)**: cada partida rende moedas (**+20** se você escapar, **+4** se não escapar) que ficam salvas no seu perfil (`user://profile.cfg`). No menu principal, a seção **Mochilas** vende cosméticos (Mochila Escolar grátis, Noturna 120, Pronto-Socorro 200, Tática 300, Neon 450); a mochila equipada tinge o seu marcador no placar e o seu lugar no ranking. As moedas são concedidas pelo cliente (também em partidas online).
+- **Duração da partida (v1.0.0)**: no menu **Jogar**, escolha **6, 8 ou 10 minutos** para partidas offline; a escolha fica salva no perfil e vale também nos reinícios.
 - **Quadro de energia**: as travas das rotas são elétricas. Segure E no **quadro de energia** do corredor por **3,5 s** para desligar a luz por **40 s** (blecaute): durante o blecaute o canal da rota roda em silêncio e a visão do vigia cai. Com a energia ligada, a trava resiste e o alarme toca.
 - **Reivindicar (segurando E)**: com a ferramenta certa na mão, **segure E** perto da rota — Chave 4,5 s, Alicate 6,0 s, Pé de Cabra 7,0 s, Cartão de Acesso 2,5 s, Pá 5,5 s. O anel no centro da tela mostra o progresso ("DESTRAVANDO 62%") e o esforço gasta fôlego. Ao completar, a rota passa a ser **sua**: só você pode atravessá-la; para os demais vira barreira sólida ("REIVINDICADO POR…").
 - **Janela de fuga**: a rota fica aberta por **32 s** e a extração exige **6 s** parado na zona de extração. Se a janela fechar, você reabre a própria rota segurando E sem gastar outro item (cooldown de 8 s). **Ser preso libera a rota** e leva seus itens para o armário do vigia.
@@ -122,7 +124,7 @@ godot --headless --path . --script res://tests/onboarding_autotest.gd
 | `scripts/net/dedicated_server.gd` | Servidor dedicado headless: sala privada, autenticação, autoridade sobre a simulação |
 | `scripts/ui/main.gd`, `game_view.gd`, `hud.gd`, `ui_theme.gd` | Menu, câmera em primeira pessoa/input/efeitos, HUD e tema visual (tudo em código) |
 | `scripts/world/escola_builder.gd`, `mercado_builder.gd`, `estacao_builder.gd`, `hospital_builder.gd`, `fazenda_builder.gd`, `world_builder.gd`, `sfx.gd`, `sfx_player.gd` | Cenários 3D (cenas assadas por `tools/bake_*.gd`) e áudio sintetizado em código |
-| `scripts/autoload/game_config.gd`, `settings.gd` | Parâmetros ajustáveis do jogo e configurações do jogador (`user://settings.cfg`) |
+| `scripts/autoload/game_config.gd`, `settings.gd`, `profile.gd` | Parâmetros ajustáveis do jogo, configurações do jogador (`user://settings.cfg`) e perfil com moedas/mochilas/duração (`user://profile.cfg`) |
 | `tests/` | Autotestes headless de simulação e de rede |
 | `deploy/` | Arquivos de hospedagem em VPS (systemd, Caddy, env e script de inicialização) |
 | `docs/hosting-vps.md` | Tutorial completo de hospedagem do servidor dedicado |
@@ -145,7 +147,7 @@ Os presets de exportação (`export_presets.cfg`) geram:
 | `Linux Server` | `godot --headless --path . --export-release "Linux Server" build/fuga-server-linux/fuga-server.x86_64` | binário dedicado com a feature `dedicated_server` |
 | `Windows Desktop` | `godot --headless --path . --export-release "Windows Desktop" build/windows/fuga.exe` | executável para PC |
 
-A release **v0.9.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
+A release **v1.0.0** anexa o zip da build Web, o binário Linux do servidor e o executável Windows.
 
 ## Gitflow e Gitmoji
 

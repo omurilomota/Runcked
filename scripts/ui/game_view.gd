@@ -131,6 +131,8 @@ var _blackout_lights: Array = []
 var _blackout_env: Environment = null
 var _blackout_ambient0 := 1.0
 var _breaker_node: Node3D = null
+# Recompensa de moedas: paga uma única vez por partida (zera no restart).
+var _coins_awarded := false
 
 # Nós visuais
 var player_nodes: Array = []
@@ -196,6 +198,9 @@ func _ready() -> void:
 	hud.exit_requested.connect(_on_exit)
 	hud.restart_requested.connect(_on_restart)
 	hud.start_requested.connect(_on_lobby_start)
+	var prof: Variant = _profile()
+	if prof != null and prof.has_method("equipped_color") and hud.has_method("set_local_color"):
+		hud.set_local_color(prof.equipped_color())
 
 	if session == null:
 		return
@@ -224,6 +229,10 @@ func _ready() -> void:
 
 func _map_id() -> String:
 	return str(map_data.get("id", "bairro"))
+
+## Autoload Profile (moedas/mochilas). Pode faltar em cenas de teste isoladas.
+func _profile() -> Variant:
+	return get_node_or_null("/root/Profile")
 
 ## Mapa "escola": instancia a cena pré-montada (scenes/escola.tscn) e cria só
 ## os elementos dinâmicos (zonas de extração, marcadores). O bairro continua
@@ -744,6 +753,7 @@ func _after_snapshot(delta: float) -> void:
 		# Nova partida iniciada pelo servidor.
 		state = "playing"
 		_escape_order.clear()
+		_coins_awarded = false
 		hud.hide_result()
 		_enter_cooldown = 0.4
 		_capture_mouse(true)
@@ -850,6 +860,7 @@ func _on_exit() -> void:
 	exit_to_menu.emit()
 
 func _on_restart() -> void:
+	_coins_awarded = false
 	if tutorial:
 		if session.continue_after_finish():
 			state = "playing"
@@ -2050,11 +2061,19 @@ func _show_result() -> void:
 		if not can_restart:
 			sub += "
 Aguardando o anfitrião iniciar outra partida (ou saia para o menu)."
-	hud.show_result({
+	var result_data := {
 		"title": title, "color": color, "subtitle": sub,
 		"score": "Modo: cada um por si · %d fugitivos" % total,
 		"can_restart": can_restart, "menu_text": menu_text,
-	})
+	}
+	if not _coins_awarded:
+		_coins_awarded = true
+		var reward := 20 if i_escaped else 4
+		var prof: Variant = _profile()
+		if prof != null and prof.has_method("add_coins"):
+			prof.add_coins(reward)
+			result_data["coins"] = reward
+	hud.show_result(result_data)
 	if i_escaped:
 		sfx.play_ui("win", -4.0)
 	else:

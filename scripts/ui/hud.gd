@@ -207,6 +207,8 @@ var _last_left := 0.0
 var _last_t := 0.0
 var _last_winner := -1
 var _last_finished := false
+var _match_total := CFG.MATCH_TIME
+var _local_color := Color(0, 0, 0, 0)
 
 # Pausa
 var _pause_panel: Control
@@ -226,6 +228,7 @@ var _result_tag: Label
 var _result_title: Label
 var _result_sub: Label
 var _result_score: Label
+var _result_coins: Label
 var _result_stats_wrap: HBoxContainer
 var _stat_time: Label
 var _stat_caps: Label
@@ -1525,6 +1528,10 @@ func _build_result() -> void:
 	_result_score = D.label("", D.FS_SMALL, D.MUTED)
 	_result_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(_result_score)
+	_result_coins = D.heading("", D.FS_SMALL + 1, D.AMBER_GLOW)
+	_result_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_coins.visible = false
+	v.add_child(_result_coins)
 	_result_recap_box = VBoxContainer.new()
 	_result_recap_box.add_theme_constant_override("separation", 6)
 	_result_recap_box.visible = false
@@ -1760,6 +1767,16 @@ func show_result(data: Dictionary) -> void:
 	var score := str(data.get("score", ""))
 	_result_score.text = score
 	_result_score.visible = score != ""
+	if data.has("coins"):
+		var gained := int(data.get("coins", 0))
+		var coins_txt := "MOEDAS +%d" % gained
+		var prof: Variant = get_node_or_null("/root/Profile")
+		if prof != null:
+			coins_txt += "  ·  total: %d" % int(prof.coins)
+		_result_coins.text = coins_txt
+		_result_coins.visible = true
+	else:
+		_result_coins.visible = false
 	_result_btn_again.visible = bool(data.get("can_restart", false))
 	_result_btn_again.text = str(data.get("restart_text", "Jogar novamente"))
 	_result_btn_menu.text = str(data.get("menu_text", "Menu principal"))
@@ -1882,6 +1899,10 @@ func hide_lobby() -> void:
 func set_menu_visible(_any: bool) -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+## Cosmético equipado (mochila): tinge só o marcador do jogador local.
+func set_local_color(c: Color) -> void:
+	_local_color = c
+
 func add_toast(text: String, color: Color = D.TEXT) -> void:
 	if text == "":
 		return
@@ -1983,7 +2004,10 @@ func update_view(info: Dictionary) -> void:
 			_timer_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
 			_timer_sb.shadow_size = 10
 			_timer_label.add_theme_color_override("font_color", D.TEXT)
-	var bar_f := clampf(left / CFG.MATCH_TIME, 0.0, 1.0)
+	var match_total := float(snap.get("match_total", CFG.MATCH_TIME))
+	if match_total <= 0.0:
+		match_total = CFG.MATCH_TIME
+	var bar_f := clampf(left / match_total, 0.0, 1.0)
 	var bar_col: Color = D.AMBER if low else D.MUTED
 	if absf(bar_f - _timer_bar_f) > 0.002 or bar_col != _timer_bar_col:
 		_timer_bar_f = bar_f
@@ -2223,7 +2247,10 @@ func _update_board_row(i: int, p: Dictionary, mode: String, is_me: bool) -> void
 	var row_sb: StyleBoxFlat = row["sb"]
 	row_sb.bg_color = Color(D.AMBER.r, D.AMBER.g, D.AMBER.b, 0.07) if is_me else Color(0, 0, 0, 0)
 	row_sb.border_color = Color(0, 0, 0, 0)
-	(row["dot"] as ColorRect).modulate.a = 0.40 if (mode == "detained" or mode == "escaped") else 1.0
+	var dot: ColorRect = row["dot"]
+	if is_me and _local_color.a > 0.0:
+		dot.color = _local_color
+	dot.modulate.a = 0.40 if (mode == "detained" or mode == "escaped") else 1.0
 
 func _mode_of(p: Dictionary) -> String:
 	var mode := str(p.get("mode", "free"))
@@ -2264,6 +2291,9 @@ func _track_events(snap: Dictionary, ps: Array) -> void:
 		_reset_match_stats()
 	_last_t = t
 	_last_left = left
+	var mt := float(snap.get("match_total", CFG.MATCH_TIME))
+	if mt > 0.0:
+		_match_total = mt
 	_last_winner = int(snap.get("winner", -1))
 	_last_finished = bool(snap.get("finished", false))
 	for p in ps:
@@ -2558,7 +2588,8 @@ func _fill_result() -> void:
 		c.queue_free()
 	if not has_snap:
 		return
-	var elapsed := clampf(CFG.MATCH_TIME - _last_left, 0.0, CFG.MATCH_TIME)
+	var total := _match_total if _match_total > 0.0 else CFG.MATCH_TIME
+	var elapsed := clampf(total - _last_left, 0.0, total)
 	var esecs := int(round(elapsed))
 	_stat_time.text = "%02d:%02d" % [esecs / 60, esecs % 60]
 	var total_caps := 0
@@ -2618,7 +2649,10 @@ func _make_rank_row(p: Dictionary, place: int) -> Control:
 	var pos_lbl := D.heading("%dº" % place, D.FS_SMALL, D.AMBER if place == 1 else D.MUTED)
 	pos_lbl.custom_minimum_size = Vector2(22, 0)
 	hb.add_child(pos_lbl)
-	var dot: ColorRect = D.dot(D.PLAYER_COLORS[id % D.PLAYER_COLORS.size()], 8.0)
+	var dot_col: Color = D.PLAYER_COLORS[id % D.PLAYER_COLORS.size()]
+	if is_me and _local_color.a > 0.0:
+		dot_col = _local_color
+	var dot: ColorRect = D.dot(dot_col, 8.0)
 	if mode == "detained" or mode == "escaped":
 		dot.modulate.a = 0.55
 	hb.add_child(dot)
