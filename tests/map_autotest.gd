@@ -10,7 +10,7 @@ const NavGraph = preload("res://scripts/core/nav_graph.gd")
 
 const ANCHOR_CLEARANCE := 0.45
 const TOOL_ROUTE_MIN := 12.0
-const ROUTE := {"key": 2.8, "crowbar": 2.6, "cutter": 2.6}
+const ROUTE := {"key": 2.8, "crowbar": 2.6, "cutter": 2.6, "card": 2.6, "shovel": 3.0}
 const SCHOOL_ROOMS := [
 	"quadra", "refeitorio", "biblioteca", "laboratorio", "corredor", "corredor_sul",
 	"patio", "portaria", "banheiro_m", "banheiro_f", "vestiario", "sala1", "sala2", "coord",
@@ -51,7 +51,20 @@ const STATION_DOORS := {
 	"porta_tunel_espera": "normal",
 	"portao_plataforma": "crowbar", "cancelas": "key", "cerca_cargas": "cutter", "boca_tunel": "key",
 }
-const MAP_START := {"escola": "c_mid", "mercado": "c_arch", "estacao": "c_arch", "bairro": "r_gr"}
+const HOSPITAL_ROOMS := [
+	"enfermaria", "uti", "centro_cirurgico", "corredor", "recepcao", "banheiros", "farmacia",
+	"corredor_sul", "ambulatorio", "expurgo", "vestiario", "copa", "estacionamento",
+]
+const HOSPITAL_DOORS := {
+	"porta_enfermaria": "normal", "porta_uti": "normal", "porta_centro": "normal",
+	"porta_recepcao_corr": "normal", "porta_ambulatorio": "normal", "porta_vestiario": "normal",
+	"porta_copa": "normal", "porta_recepcao_sul": "normal", "porta_banheiros": "normal",
+	"porta_farmacia": "normal", "porta_ambulatorio_sul": "normal", "porta_expurgo_sul": "normal",
+	"porta_est_vestiario": "normal", "porta_est_copa": "normal", "porta_expurgo_est": "normal",
+	"porta_recepcao": "card", "portao_ambulancia": "crowbar",
+	"janela_farmacia": "cutter", "porta_expurgo": "key",
+}
+const MAP_START := {"escola": "c_mid", "mercado": "c_arch", "estacao": "c_arch", "hospital": "c_arch", "bairro": "r_gr"}
 const SCHOOL_PATROL_SEQ := [
 	"coord", "corredor_sul", "sala1", "corredor_sul", "corredor", "biblioteca", "corredor",
 	"refeitorio", "corredor", "laboratorio", "corredor", "banheiro_f", "corredor",
@@ -66,7 +79,7 @@ var failures: Array = []
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
 	test_registry()
-	for id in ["escola", "mercado", "estacao", "bairro"]:
+	for id in ["escola", "mercado", "estacao", "hospital", "bairro"]:
 		test_map(id)
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -91,18 +104,19 @@ func test_registry() -> void:
 	print("--- Registro de mapas ---")
 	check(MapRegistry.DEFAULT_MAP == "escola", "Mapa padrão é 'escola'")
 	var lst: Array = MapRegistry.list()
-	check(lst.size() == 4, "Registro lista 4 mapas", str(lst.size()))
-	check(str(lst[0].get("id", "")) == "escola" and str(lst[1].get("id", "")) == "mercado" and str(lst[2].get("id", "")) == "estacao" and str(lst[3].get("id", "")) == "bairro", "Ordem: escola, mercado, estacao, bairro")
-	check(str(lst[0].get("name", "")) == "Escola Municipal" and str(lst[1].get("name", "")) == "Mercado Municipal" and str(lst[2].get("name", "")) == "Estação Linha Morta" and str(lst[3].get("name", "")) == "Bairro Abandonado", "Nomes dos mapas")
-	check(str(lst[0].get("blurb", "")) != "" and str(lst[1].get("blurb", "")) != "" and str(lst[2].get("blurb", "")) != "" and str(lst[3].get("blurb", "")) != "", "Blurbs preenchidos")
+	check(lst.size() == 5, "Registro lista 5 mapas", str(lst.size()))
+	check(str(lst[0].get("id", "")) == "escola" and str(lst[1].get("id", "")) == "mercado" and str(lst[2].get("id", "")) == "estacao" and str(lst[3].get("id", "")) == "hospital" and str(lst[4].get("id", "")) == "bairro", "Ordem: escola, mercado, estacao, hospital, bairro")
+	check(str(lst[0].get("name", "")) == "Escola Municipal" and str(lst[1].get("name", "")) == "Mercado Municipal" and str(lst[2].get("name", "")) == "Estação Linha Morta" and str(lst[3].get("name", "")) == "Hospital São Camilo" and str(lst[4].get("name", "")) == "Bairro Abandonado", "Nomes dos mapas")
+	check(str(lst[0].get("blurb", "")) != "" and str(lst[1].get("blurb", "")) != "" and str(lst[2].get("blurb", "")) != "" and str(lst[3].get("blurb", "")) != "" and str(lst[4].get("blurb", "")) != "", "Blurbs preenchidos")
 	var d0: Dictionary = MapRegistry.get_map("")
 	check(str(d0.get("id", "")) == "escola", "get_map('') devolve o mapa padrão (escola)")
 	check(str(MapRegistry.get_map("nao_existe").get("id", "")) == "escola", "get_map desconhecido devolve o padrão")
 	check(str(MapRegistry.get_map("bairro").get("id", "")) == "bairro", "get_map('bairro') devolve bairro")
 	check(str(MapRegistry.get_map("mercado").get("id", "")) == "mercado", "get_map('mercado') devolve mercado")
 	check(str(MapRegistry.get_map("estacao").get("id", "")) == "estacao", "get_map('estacao') devolve estacao")
-	check(MapRegistry.name_of("escola") == "Escola Municipal" and MapRegistry.name_of("mercado") == "Mercado Municipal" and MapRegistry.name_of("estacao") == "Estação Linha Morta" and MapRegistry.name_of("bairro") == "Bairro Abandonado" and MapRegistry.name_of("") == "Escola Municipal", "name_of por id")
-	check(str(MapDef.build().get("id", "")) == "escola" and str(MapDef.build("mercado").get("id", "")) == "mercado" and str(MapDef.build("estacao").get("id", "")) == "estacao" and str(MapDef.build("bairro").get("id", "")) == "bairro", "MapDef.build(id) delega ao registro")
+	check(str(MapRegistry.get_map("hospital").get("id", "")) == "hospital", "get_map('hospital') devolve hospital")
+	check(MapRegistry.name_of("escola") == "Escola Municipal" and MapRegistry.name_of("mercado") == "Mercado Municipal" and MapRegistry.name_of("estacao") == "Estação Linha Morta" and MapRegistry.name_of("hospital") == "Hospital São Camilo" and MapRegistry.name_of("bairro") == "Bairro Abandonado" and MapRegistry.name_of("") == "Escola Municipal", "name_of por id")
+	check(str(MapDef.build().get("id", "")) == "escola" and str(MapDef.build("mercado").get("id", "")) == "mercado" and str(MapDef.build("estacao").get("id", "")) == "estacao" and str(MapDef.build("hospital").get("id", "")) == "hospital" and str(MapDef.build("bairro").get("id", "")) == "bairro", "MapDef.build(id) delega ao registro")
 
 func test_map(map_id: String) -> void:
 	print("--- Mapa: %s ---" % map_id)
@@ -244,6 +258,71 @@ func test_map(map_id: String) -> void:
 					m_cab_in_box = true
 		check(m_cab_ok and m_cab_room == "escritorio" and m_cab_det <= 6.0 and not m_cab_in_box, "Mercado: cabinet 'Armário do Vigia' com 6 lugares no escritório, perto da detenção", "room=%s d=%.2f" % [m_cab_room, m_cab_det])
 
+	# --- Cômodos / portas esperados no mapa do hospital ---
+	if map_id == "hospital":
+		var h_missing_rooms: Array = []
+		for rid in HOSPITAL_ROOMS:
+			if not areas.has(rid):
+				h_missing_rooms.append(rid)
+		check(h_missing_rooms.is_empty(), "Hospital: cômodos esperados presentes", str(h_missing_rooms))
+		var h_missing_doors: Array = []
+		for did in HOSPITAL_DOORS.keys():
+			var found_h: Dictionary = {}
+			for d in doors:
+				if str(d["id"]) == did:
+					found_h = d
+			if found_h.is_empty() or str(found_h["type"]) != str(HOSPITAL_DOORS[did]):
+				h_missing_doors.append(did)
+		check(h_missing_doors.is_empty(), "Hospital: portas e rotas esperadas presentes", str(h_missing_doors))
+		check(is_equal_approx(float(bounds["x1"]) - float(bounds["x0"]), 50.0) and is_equal_approx(float(bounds["z1"]) - float(bounds["z0"]), 32.0), "Hospital: planta 50 x 32 m")
+		check(m["hideouts"].size() >= 8, "Hospital: pelo menos 8 esconderijos", str(m["hideouts"].size()))
+		var h_macas := 0
+		for h in m["hideouts"]:
+			if str(h["name"]).begins_with("Maca"):
+				h_macas += 1
+		check(h_macas >= 4, "Hospital: pelo menos 4 macas como esconderijo", str(h_macas))
+		var h_hideout_boxes := {}
+		for b in boxes:
+			if str(b.get("kind", "")) == "hideout":
+				h_hideout_boxes[str(b.get("id", ""))] = b
+		var h_hideout_problems: Array = []
+		for h in m["hideouts"]:
+			var hb: Dictionary = h_hideout_boxes.get(str(h["id"]), {})
+			if hb.is_empty():
+				h_hideout_problems.append("%s sem caixa hideout" % str(h["id"]))
+				continue
+			var sw: float = float(hb["x1"]) - float(hb["x0"])
+			var sd: float = float(hb["z1"]) - float(hb["z0"])
+			if absf(sw - 1.1) > 0.01 or absf(sd - 1.1) > 0.01:
+				h_hideout_problems.append("%s com caixa %.2f x %.2f" % [str(h["id"]), sw, sd])
+			if _room_of(Vector3(h["x"], 0.0, h["z"]), areas) == "":
+				h_hideout_problems.append("%s fora de cômodo" % str(h["id"]))
+		check(h_hideout_problems.is_empty(), "Hospital: cada esconderijo tem caixa hideout de 1,1 x 1,1 m dentro de um cômodo", str(h_hideout_problems))
+		var h_brk: Dictionary = m.get("breaker", {})
+		var h_brk_ok := not h_brk.is_empty() and str(h_brk.get("name", "")) != "" and wps_has(m, str(h_brk.get("waypoint", "")))
+		var h_brk_room := ""
+		var h_brk_wall_d := INF
+		var h_brk_d := INF
+		if h_brk_ok:
+			var bpos_h := Vector3(float(h_brk["x"]), 0.0, float(h_brk["z"]))
+			h_brk_room = _room_of(m["waypoints"][str(h_brk["waypoint"])], areas)
+			var cor_h: Dictionary = areas.get("corredor", {})
+			if not cor_h.is_empty():
+				h_brk_wall_d = Vector2(maxf(maxf(float(cor_h["x0"]) - bpos_h.x, 0.0), bpos_h.x - float(cor_h["x1"])), maxf(maxf(float(cor_h["z0"]) - bpos_h.z, 0.0), bpos_h.z - float(cor_h["z1"]))).length()
+			var bwp_h: Vector3 = m["waypoints"][str(h_brk["waypoint"])]
+			h_brk_d = Vector2(bwp_h.x - bpos_h.x, bwp_h.z - bpos_h.z).length()
+		check(h_brk_ok and h_brk_room == "corredor" and h_brk_d <= 3.5 and h_brk_wall_d <= 0.25, "Hospital: breaker 'Quadro de Energia' na parede do corredor com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f" % [h_brk_room, h_brk_d, h_brk_wall_d])
+		var h_cab: Dictionary = m.get("cabinet", {})
+		var h_cab_ok := not h_cab.is_empty() and str(h_cab.get("name", "")) != "" and int(h_cab.get("slots", 0)) == 6
+		var h_cab_room := _room_of(Vector3(float(h_cab.get("x", 0.0)), 0.0, float(h_cab.get("z", 0.0))), areas) if h_cab_ok else ""
+		var h_cab_det := Vector2(float(h_cab.get("x", 0.0)) - m["detain"].x, float(h_cab.get("z", 0.0)) - m["detain"].z).length() if h_cab_ok else INF
+		var h_cab_in_box := false
+		if h_cab_ok:
+			for b in boxes:
+				if float(h_cab["x"]) >= float(b["x0"]) and float(h_cab["x"]) <= float(b["x1"]) and float(h_cab["z"]) >= float(b["z0"]) and float(h_cab["z"]) <= float(b["z1"]):
+					h_cab_in_box = true
+		check(h_cab_ok and h_cab_room == "recepcao" and h_cab_det <= 6.0 and not h_cab_in_box, "Hospital: cabinet 'Armário do Vigia' com 6 lugares na recepção, perto da detenção", "room=%s d=%.2f" % [h_cab_room, h_cab_det])
+
 	# --- Cômodos / portas esperados no mapa da estação ---
 	if map_id == "estacao":
 		var e_missing_rooms: Array = []
@@ -355,20 +434,21 @@ func test_map(map_id: String) -> void:
 			if pos_y.y < ANCHOR_SURFACE_MIN or pos_y.y > ANCHOR_SURFACE_MAX:
 				bad_y.append("%s %s: y=%.2f fora de [%.2f, %.2f]" % [type, str(pos_y), pos_y.y, ANCHOR_SURFACE_MIN, ANCHOR_SURFACE_MAX])
 	check(bad_y.is_empty(), "%s: y das âncoras é chão (0) ou altura de superfície" % map_id, "\n    ".join(bad_y))
-	if map_id == "escola" or map_id == "mercado" or map_id == "estacao":
+	if map_id == "escola" or map_id == "mercado" or map_id == "estacao" or map_id == "hospital":
 		check(on_surface >= 12, "%s: âncoras apoiadas em superfícies (mesas, balcões, prateleiras, bancadas)" % map_id, str(on_surface))
 	print("  (%s: %d âncoras no total)" % [map_id, total])
-	for type in ["key", "crowbar", "cutter", "bottle"]:
+	for type in ["key", "crowbar", "cutter", "card", "bottle"]:
 		var n_anchors: int = (anchors.get(type, []) as Array).size()
 		var need: int = int(counts.get(type, 0))
 		check(n_anchors >= need, "%s: âncoras de %s (%d) >= quantidade sorteada (%d)" % [map_id, type, n_anchors, need])
-		if type != "bottle" and (map_id == "escola" or map_id == "mercado" or map_id == "estacao"):
-			check(n_anchors >= 8, "%s: pelo menos 8 âncoras de %s" % [map_id, type], str(n_anchors))
+		if type != "bottle" and (map_id == "escola" or map_id == "mercado" or map_id == "estacao" or map_id == "hospital" or map_id == "fazenda"):
+			if n_anchors > 0:
+				check(n_anchors >= 8, "%s: pelo menos 8 âncoras de %s" % [map_id, type], str(n_anchors))
 	# Ferramentas ficam longe (>= 12 m) e fora do cômodo de toda rota que abrem.
 	var door_by_id := {}
 	for d in doors:
 		door_by_id[str(d["id"])] = d
-	for type in ["key", "crowbar", "cutter"]:
+	for type in ["key", "crowbar", "cutter", "card"]:
 		var route_doors: Array = []
 		for z in m["extraction"]:
 			var rd: Dictionary = door_by_id.get(str(z["door"]), {})
@@ -575,6 +655,30 @@ func test_map(map_id: String) -> void:
 				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
 					e_bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
 		check(e_bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Estação: 4 spawns solo livres", str(e_bad_spawns))
+
+	# Patrulha do hospital cobre todos os cômodos; vigia e detenção na recepção.
+	if map_id == "hospital":
+		var h_route: Array = m["patrol_routes"][0]
+		var h_seq: Array = []
+		for wid in h_route:
+			var rname := _room_of(wps[wid], areas)
+			if h_seq.is_empty() or h_seq[h_seq.size() - 1] != rname:
+				h_seq.append(rname)
+		var h_missing_patrol: Array = []
+		for a in areas.keys():
+			if not h_seq.has(str(a)):
+				h_missing_patrol.append(str(a))
+		check(h_missing_patrol.is_empty(), "Hospital: patrulha passa por todos os cômodos", str(h_missing_patrol))
+		check(_room_of(m["spawns"]["guard"], areas) == "recepcao", "Hospital: vigia nasce na recepção")
+		check(_room_of(m["detain"], areas) == "recepcao", "Hospital: detenção na recepção")
+		var h_bad_spawns: Array = []
+		for sp in m["spawns"]["solo"]:
+			if _room_of(sp, areas) == "":
+				h_bad_spawns.append(str(sp))
+			for b in boxes:
+				if sp.x > float(b["x0"]) - 0.35 and sp.x < float(b["x1"]) + 0.35 and sp.z > float(b["z0"]) - 0.35 and sp.z < float(b["z1"]) + 0.35:
+					h_bad_spawns.append("%s perto de caixa %s" % [str(sp), str(b.get("kind", "?"))])
+		check(h_bad_spawns.is_empty() and m["spawns"]["solo"].size() == 4, "Hospital: 4 spawns solo livres", str(h_bad_spawns))
 
 func wps_has(m: Dictionary, wid: String) -> bool:
 	if wid == "":

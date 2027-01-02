@@ -16,7 +16,7 @@ var failures: Array = []
 
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
-	for map_id in ["escola", "mercado", "estacao", "bairro"]:
+	for map_id in ["escola", "mercado", "estacao", "hospital", "bairro"]:
 		test_map(map_id)
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -290,6 +290,41 @@ func test_map(map_id: String) -> void:
 			elif not sim.route_door_to_zone.has(str(rde["id"])):
 				e_zone_bad.append("porta %s fora do mapa de rotas" % str(rde["id"]))
 		check(e_zone_bad.is_empty(), "estacao: cada zona de extração usa uma rota de fuga válida", "; ".join(e_zone_bad))
+
+	if map_id == "hospital":
+		var h_expect_routes := {
+			"porta_recepcao": ["Porta da Recepção", "card"],
+			"portao_ambulancia": ["Portão da Ambulância", "crowbar"],
+			"janela_farmacia": ["Janela da Farmácia", "cutter"],
+			"porta_expurgo": ["Porta do Expurgo", "key"],
+		}
+		var h_expect_normal := [
+			"porta_enfermaria", "porta_uti", "porta_centro", "porta_recepcao_corr",
+			"porta_ambulatorio", "porta_vestiario", "porta_copa", "porta_recepcao_sul",
+			"porta_banheiros", "porta_farmacia", "porta_ambulatorio_sul", "porta_expurgo_sul",
+			"porta_est_vestiario", "porta_est_copa", "porta_expurgo_est",
+		]
+		var h_by_id := {}
+		for d in sim.doors:
+			h_by_id[str(d["id"])] = d
+		var h_missing: Array = []
+		for did in h_expect_routes.keys():
+			var dh: Dictionary = h_by_id.get(did, {})
+			if dh.is_empty() or str(dh["type"]) != str(h_expect_routes[did][1]) or str(dh["name"]) != str(h_expect_routes[did][0]):
+				h_missing.append(did)
+		for did in h_expect_normal:
+			var dnh: Dictionary = h_by_id.get(did, {})
+			if dnh.is_empty() or str(dnh["type"]) != "normal":
+				h_missing.append(did)
+		check(h_missing.is_empty(), "hospital: 4 rotas nomeadas + 15 portas normais presentes", str(h_missing))
+		var h_zone_bad: Array = []
+		for z in sim.extraction:
+			var rdh: Dictionary = h_by_id.get(str(z["door"]), {})
+			if rdh.is_empty() or str(rdh["type"]) == "normal":
+				h_zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rdh["id"])):
+				h_zone_bad.append("porta %s fora do mapa de rotas" % str(rdh["id"]))
+		check(h_zone_bad.is_empty(), "hospital: cada zona de extração usa uma rota de fuga válida", "; ".join(h_zone_bad))
 
 func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
 	var out: Array = []

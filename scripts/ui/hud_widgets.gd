@@ -395,6 +395,17 @@ class ItemIcon extends Control:
 					ctr + Vector2(-s * 0.25, s * 0.38), ctr + Vector2(-s * 0.25, s * 0.04),
 				]), col)
 				draw_line(ctr + Vector2(-s * 0.25, s * 0.16), ctr + Vector2(s * 0.25, s * 0.16), acc, w * 0.8, true)
+			"card":
+				draw_rect(Rect2(ctr + Vector2(-s * 0.34, -s * 0.22), Vector2(s * 0.68, s * 0.44)), col, false, w)
+				draw_rect(Rect2(ctr + Vector2(-s * 0.34, -s * 0.10), Vector2(s * 0.68, s * 0.10)), acc)
+				draw_rect(Rect2(ctr + Vector2(-s * 0.26, s * 0.06), Vector2(s * 0.28, s * 0.06)), col)
+			"shovel":
+				draw_line(ctr + Vector2(s * 0.30, -s * 0.36), ctr + Vector2(-s * 0.06, s * 0.10), col, w * 1.15, true)
+				draw_line(ctr + Vector2(s * 0.22, -s * 0.40), ctr + Vector2(s * 0.38, -s * 0.30), acc, w, true)
+				draw_colored_polygon(PackedVector2Array([
+					ctr + Vector2(-s * 0.22, s * 0.04), ctr + Vector2(s * 0.04, s * 0.14),
+					ctr + Vector2(-s * 0.10, s * 0.40), ctr + Vector2(-s * 0.34, s * 0.30),
+				]), col)
 			_:
 				draw_arc(ctr, s * 0.34, 0.0, TAU, 20, col, w, true)
 				draw_circle(ctr, w * 0.7, col)

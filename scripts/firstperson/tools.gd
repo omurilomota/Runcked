@@ -237,3 +237,53 @@ static func make_key(accent: Color) -> Node3D:
 	body.add_child(VM.sphere(0.0068, brass, Vector3(0, -0.142, 0.0), 14, 7))
 
 	return root
+
+static func make_card(accent: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Card"
+
+	var plastic := VM.rim(VM.mat(Color("#D6E2EC"), 0.50, 0.06), 0.34, 0.3)
+	var dark := VM.rim(VM.mat(Color("#222B36"), 0.68, 0.0), 0.3, 0.28)
+	var chip := VM.rim(VM.mat(Color("#C9A44E"), 0.34, 0.80), 0.4, 0.32)
+	var tag := VM.rim(VM.mat(accent.darkened(0.18).lerp(Color("#2A323B"), 0.35), 0.82, 0.0), 0.36, 0.3)
+
+	# Cartão em pé (origem na pega) com tarja, chip e faixa na cor do jogador.
+	root.add_child(VM.box(Vector3(0.090, 0.056, 0.0030), plastic, Vector3(0, 0.062, 0.0)))
+	root.add_child(VM.box(Vector3(0.090, 0.015, 0.0034), dark, Vector3(0, 0.081, 0.0)))
+	root.add_child(VM.box(Vector3(0.020, 0.016, 0.0038), chip, Vector3(-0.025, 0.058, 0.0006)))
+	root.add_child(VM.box(Vector3(0.040, 0.004, 0.0034), tag, Vector3(0.020, 0.044, 0.0006)))
+	# Clipe/porta-cartão seguro pelos dedos.
+	root.add_child(VM.cylinder(0.0062, 0.0084, 0.034, dark, Vector3(0, 0.008, 0.0), 12))
+	for y in [0.026, -0.002]:
+		root.add_child(VM.torus(0.0076, 0.0102, tag, Vector3(0, y, 0.0), 14, 6))
+
+	return root
+
+static func make_shovel(accent: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Shovel"
+
+	var wood := VM.rim(VM.mat(Color("#7C5E38"), 0.72, 0.0), 0.32, 0.3)
+	var wood_dark := VM.rim(VM.mat(Color("#543F26"), 0.78, 0.0), 0.3, 0.28)
+	var steel := VM.rim(VM.mat(Color("#6E7B8A"), 0.44, 0.72), 0.32, 0.34)
+	var steel_edge := VM.rim(VM.mat(Color("#9AA8B8"), 0.30, 0.82), 0.34, 0.32)
+	var tape := VM.rim(VM.mat(accent.darkened(0.18).lerp(Color("#2A323B"), 0.35), 0.86, 0.0), 0.36, 0.3)
+
+	# Cabo de madeira ao longo de +Y com fita na cor do jogador e pegador em D.
+	root.add_child(VM.cylinder(0.0124, 0.0146, 0.46, wood, Vector3(0, 0.16, 0.0), 12))
+	root.add_child(VM.torus(0.0138, 0.0172, tape, Vector3(0, 0.030, 0.0), 16, 6))
+	root.add_child(VM.torus(0.0138, 0.0172, tape, Vector3(0, -0.032, 0.0), 16, 6))
+	root.add_child(VM.torus(0.0170, 0.0300, wood_dark, Vector3(0, -0.086, 0.0), 18, 7))
+	root.add_child(VM.box(Vector3(0.042, 0.018, 0.016), wood_dark, Vector3(0, -0.086, 0.0)))
+
+	# Virola, ombro e lâmina de aço em ponta.
+	root.add_child(VM.cylinder(0.0166, 0.0150, 0.045, steel, Vector3(0, 0.392, 0.0), 12))
+	root.add_child(VM.box(Vector3(0.120, 0.070, 0.010), steel, Vector3(0, 0.432, 0.0)))
+	var blade := VM.box(Vector3(0.150, 0.200, 0.008), steel, Vector3(0, 0.548, 0.0))
+	root.add_child(blade)
+	var tip := VM.box(Vector3(0.120, 0.045, 0.010), steel_edge, Vector3(0, 0.662, 0.0))
+	root.add_child(tip)
+	root.add_child(VM.box(Vector3(0.010, 0.210, 0.010), steel_edge, Vector3(-0.074, 0.545, 0.0)))
+	root.add_child(VM.box(Vector3(0.010, 0.210, 0.010), steel_edge, Vector3(0.074, 0.545, 0.0)))
+
+	return root

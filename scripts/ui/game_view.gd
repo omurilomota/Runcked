@@ -51,6 +51,8 @@ const ITEM_STYLE := {
 	"crowbar": {"color": Color(1.0, 0.42, 0.16), "scale": 1.25},
 	"cutter": {"color": Color(1.0, 0.30, 0.08), "scale": 1.3},
 	"bottle": {"color": Color(0.35, 0.9, 0.5), "scale": 1.15},
+	"card": {"color": Color(0.50, 0.82, 1.0), "scale": 1.35},
+	"shovel": {"color": Color(0.86, 0.66, 0.36), "scale": 1.0},
 }
 ## Altura de repouso (m) e orientação fixa de cada item apoiado na superfície
 ## (o snapshot já traz o y da superfície; o item nunca flutua).
@@ -59,11 +61,13 @@ const ITEM_REST := {
 	"crowbar": {"y": 0.06, "rot": Vector3(0.0, 0.55, 0.0)},
 	"cutter": {"y": 0.05, "rot": Vector3(0.0, -0.35, 0.0)},
 	"bottle": {"y": 0.18, "rot": Vector3(0.0, 0.0, 0.0)},
+	"card": {"y": 0.02, "rot": Vector3(0.0, 0.5, 0.0)},
+	"shovel": {"y": 0.06, "rot": Vector3(0.0, 0.9, 0.0)},
 }
 ## Contrato v0.7: tempo segurando E por ferramenta e sabotagem de rota.
 ## O GameConfig (sim) tem prioridade; estes valores são o piso local da UI.
-const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0}
-const TOOL_VERB := {"key": "destrancar", "cutter": "cortar", "crowbar": "arrombar"}
+const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0, "card": 2.5, "shovel": 5.5}
+const TOOL_VERB := {"key": "destrancar", "cutter": "cortar", "crowbar": "arrombar", "card": "passar o cartão", "shovel": "cavar"}
 const SABOTAGE_SECS := 1.2
 ## Quadro de energia (blecaute) e armário do vigia.
 const BREAKER_HOLD := 3.5
@@ -433,7 +437,30 @@ func _build_actors() -> void:
 	m_cut_edge.emission_enabled = true
 	m_cut_edge.emission = Color(0.6, 0.72, 0.9)
 	m_cut_edge.emission_energy_multiplier = 0.55
-	item_mats = {"crowbar": m_crow, "bottle": m_bot, "key": m_key, "cutter": m_cut, "cutter_edge": m_cut_edge}
+	var m_card := StandardMaterial3D.new()
+	m_card.albedo_color = Color(0.55, 0.84, 1.0)
+	m_card.emission_enabled = true
+	m_card.emission = Color(0.35, 0.7, 0.95)
+	m_card.emission_energy_multiplier = 0.8
+	var m_card_stripe := StandardMaterial3D.new()
+	m_card_stripe.albedo_color = Color(0.08, 0.10, 0.14)
+	m_card_stripe.emission_enabled = true
+	m_card_stripe.emission = Color(0.3, 0.42, 0.5)
+	m_card_stripe.emission_energy_multiplier = 0.25
+	var m_shovel := StandardMaterial3D.new()
+	m_shovel.albedo_color = Color(0.86, 0.64, 0.34)
+	m_shovel.emission_enabled = true
+	m_shovel.emission = Color(0.8, 0.55, 0.25)
+	m_shovel.emission_energy_multiplier = 0.75
+	var m_shovel_blade := StandardMaterial3D.new()
+	m_shovel_blade.albedo_color = Color(0.78, 0.82, 0.88)
+	m_shovel_blade.emission_enabled = true
+	m_shovel_blade.emission = Color(0.55, 0.62, 0.72)
+	m_shovel_blade.emission_energy_multiplier = 0.55
+	item_mats = {
+		"crowbar": m_crow, "bottle": m_bot, "key": m_key, "cutter": m_cut, "cutter_edge": m_cut_edge,
+		"card": m_card, "card_stripe": m_card_stripe, "shovel": m_shovel, "shovel_blade": m_shovel_blade,
+	}
 
 	# Pool de garrafas em voo
 	for i in 8:
@@ -493,6 +520,34 @@ func _make_item_node(type: String) -> Node3D:
 			jaw.position = Vector3(0.17, 0.12 * side, 0.0)
 			jaw.rotation.z = 0.55 + 0.55 * side
 			body.add_child(jaw)
+	elif type == "card":
+		var cmi := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(0.34, 0.022, 0.22)
+		cmi.mesh = cbm
+		cmi.material_override = mat
+		body.add_child(cmi)
+		var stripe := MeshInstance3D.new()
+		var sbm := BoxMesh.new()
+		sbm.size = Vector3(0.34, 0.024, 0.055)
+		stripe.mesh = sbm
+		stripe.material_override = item_mats.get("card_stripe", mat)
+		stripe.position = Vector3(0.0, 0.002, -0.085)
+		body.add_child(stripe)
+	elif type == "shovel":
+		var hmi := MeshInstance3D.new()
+		var hbm := BoxMesh.new()
+		hbm.size = Vector3(0.062, 0.062, 0.9)
+		hmi.mesh = hbm
+		hmi.material_override = mat
+		body.add_child(hmi)
+		var blade := MeshInstance3D.new()
+		var bbm := BoxMesh.new()
+		bbm.size = Vector3(0.27, 0.032, 0.34)
+		blade.mesh = bbm
+		blade.material_override = item_mats.get("shovel_blade", mat)
+		blade.position = Vector3(0.0, -0.008, 0.55)
+		body.add_child(blade)
 	elif type == "key":
 		var mi2 := MeshInstance3D.new()
 		var bm2 := BoxMesh.new()
@@ -976,6 +1031,19 @@ func _process_events(events: Array) -> void:
 				else:
 					hud.add_toast("%s escapou (%dº)" % [esc_nm, esc_ord], Ui.COL_OK)
 				sfx.play_at("escape", sim_pos_or_zero(e, "pos"), 0.0)
+			"dog_bark":
+				sfx.play_at("alert", sim_pos_or_zero(e, "pos"), 2.0)
+				hud.add_toast("O cão de guarda latiu!", Ui.COL_ACCENT)
+			"chicken":
+				sfx.play_at("step", sim_pos_or_zero(e, "pos"), -4.0, 1.6)
+			"energy":
+				var en_pos := sim_pos_or_zero(e, "pos")
+				if bool(e.get("open", false)):
+					sfx.play_at("door_lock", en_pos, -3.0)
+					hud.add_toast("Cerca elétrica desligada — a passagem abriu", Ui.COL_OK)
+				else:
+					sfx.play_at("door_lock", en_pos, -3.0)
+					hud.add_toast("A cerca elétrica religou", Ui.COL_ACCENT)
 			"blackout":
 				hud.add_toast("Luzes apagadas — o canal roda em silêncio", Ui.COL_TEXT)
 			"blackout_end":
@@ -1338,8 +1406,10 @@ func _trigger_viewmodel_use() -> void:
 	match item:
 		"crowbar": _vm_play("swing")
 		"cutter": _vm_play("swing")
+		"shovel": _vm_play("swing")
 		"bottle": _vm_play("throw")
 		"key": _vm_play("door")
+		"card": _vm_play("door")
 
 var _vm_pid := -1
 
@@ -1767,6 +1837,8 @@ func _hold_secs_for(tool: String) -> float:
 		"key": cfg_v = float(CFG.TOOL_HOLD_KEY)
 		"cutter": cfg_v = float(CFG.TOOL_HOLD_CUTTER)
 		"crowbar": cfg_v = float(CFG.TOOL_HOLD_CROWBAR)
+		"card": cfg_v = float(CFG.TOOL_HOLD_CARD)
+		"shovel": cfg_v = float(CFG.TOOL_HOLD_SHOVEL)
 	return maxf(local, cfg_v) if cfg_v > 0.0 else local
 
 func _hold_secs(tool: String) -> String:

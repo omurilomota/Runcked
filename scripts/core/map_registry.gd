@@ -7,6 +7,7 @@ const MapBairro = preload("res://scripts/core/maps/map_bairro.gd")
 const MapEscola = preload("res://scripts/core/maps/map_escola.gd")
 const MapMercado = preload("res://scripts/core/maps/map_mercado.gd")
 const MapEstacao = preload("res://scripts/core/maps/map_estacao.gd")
+const MapHospital = preload("res://scripts/core/maps/map_hospital.gd")
 
 const _INFO := {
 	"escola": {
@@ -27,6 +28,12 @@ const _INFO := {
 		"short": "Estação",
 		"blurb": "Estação ferroviária abandonada: plataforma com trilhos, pátio de cargas, saguão com cancelas, bilheteria, controle, espera e túnel.",
 	},
+	"hospital": {
+		"id": "hospital",
+		"name": "Hospital São Camilo",
+		"short": "Hospital",
+		"blurb": "Hospital abandonado à noite: enfermaria, UTI, centro cirúrgico, recepção, farmácia e estacionamento de ambulância em volta do corredor central.",
+	},
 	"bairro": {
 		"id": "bairro",
 		"name": "Bairro Abandonado",
@@ -34,7 +41,7 @@ const _INFO := {
 		"blurb": "Rua principal entre oficina, residência, mercado, garagem e pátio — o mapa clássico.",
 	},
 }
-const _ORDER := ["escola", "mercado", "estacao", "bairro"]
+const _ORDER := ["escola", "mercado", "estacao", "hospital", "bairro"]
 
 ## Lista de mapas disponíveis (ordem do menu; o primeiro é o padrão).
 static func list() -> Array:
@@ -60,6 +67,8 @@ static func get_map(id: String = "") -> Dictionary:
 		data = MapMercado.build()
 	elif key == "estacao":
 		data = MapEstacao.build()
+	elif key == "hospital":
+		data = MapHospital.build()
 	else:
 		data = MapEscola.build()
 	data["id"] = key

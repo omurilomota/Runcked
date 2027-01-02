@@ -47,6 +47,14 @@ var detain_pos: Vector3 = Vector3.ZERO
 
 # --- v0.7.0: quadro de energia (blecaute) e armário do vigia ---
 var blackout_until := 0.0
+# v0.9.0: cerca elétrica (portas "energy"), cão de guarda e galinhas.
+var energy_doors: Array = []
+var dog_active := false
+var dog_pos := Vector3(INF, 0.0, INF)
+var dog_radius := 0.0
+var dog_cd := 0.0
+var chickens: Array = []
+var chicken_cd := 0.0
 var breaker_pos: Vector3 = Vector3(-2.0, 0.0, 4.0)
 var breaker_name := "Quadro de Energia"
 var breaker_approach: Vector3 = Vector3.ZERO
@@ -143,11 +151,42 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 	cabinet_slots = maxi(1, int(cab.get("slots", 6)))
 	cabinet_approach = _approach_for(cabinet_pos, str(cab.get("waypoint", "")))
 
+	# v0.9.0: portas de cerca elétrica, cão de guarda e galinhas (opcionais no mapa).
+	energy_doors.clear()
+	for d in doors:
+		if str(d.get("type", "")) == "energy":
+			d["locked"] = false
+			d["open"] = false
+			energy_doors.append(d)
+	dog_active = false
+	dog_pos = Vector3(INF, 0.0, INF)
+	dog_radius = CFG.DOG_SENSE_RADIUS
+	dog_cd = 0.0
+	var dg = map.get("dog", null)
+	if dg is Dictionary and dg.has("x") and dg.has("z"):
+		dog_active = true
+		dog_pos = Vector3(float(dg["x"]), 0.0, float(dg["z"]))
+		dog_radius = float(dg.get("radius", CFG.DOG_SENSE_RADIUS))
+	chickens.clear()
+	for ck in map.get("chickens", []):
+		var cx := 0.0
+		var cz := 0.0
+		if ck is Vector3:
+			cx = ck.x
+			cz = ck.z
+		elif ck is Dictionary:
+			cx = float(ck.get("x", 0.0))
+			cz = float(ck.get("z", 0.0))
+		else:
+			continue
+		chickens.append(Vector3(cx, 0.0, cz))
+	chicken_cd = 0.0
+
 	# Itens: quantidades fixas por tipo, âncoras sorteadas sem repetição entre os pontos.
 	items.clear()
 	item_spawn.clear()
 	var counts: Dictionary = map.get("item_counts", {"key": 2, "crowbar": 2, "cutter": 2, "bottle": 6})
-	for type in ["key", "crowbar", "cutter", "bottle"]:
+	for type in CFG.ITEM_TYPES:
 		if not item_anchors.has(type):
 			continue
 		var anchors: Array = (item_anchors[type] as Array).duplicate()
@@ -277,6 +316,8 @@ func _rebuild_blocked() -> void:
 	nav_blocked = {}
 	for d in doors:
 		if d["locked"] and not d["open"]:
+			nav_blocked[d["id"]] = true
+		elif str(d.get("type", "")) == "energy" and not d["open"]:
 			nav_blocked[d["id"]] = true
 
 func blocked_doors() -> Dictionary:
@@ -489,6 +530,16 @@ func cmd_use(pid: int, pitch: float = 0.0) -> void:
 				_toast(pid, "Segure E perto do portão para destrancá-lo.")
 			else:
 				_toast(pid, "Use a chave no Portão Principal (segure E perto dele).")
+		"card":
+			if _nearest_locked_door(p["pos"], 2.8, "card", true) != null:
+				_toast(pid, "Segure E na leitora para passar o cartão.")
+			else:
+				_toast(pid, "Use o Cartão de Acesso na porta com leitora (segure E perto dela).")
+		"shovel":
+			if _nearest_locked_door(p["pos"], 2.6, "shovel", true) != null:
+				_toast(pid, "Segure E perto da vala para cavar.")
+			else:
+				_toast(pid, "Use a Pá na saída de terra (segure E perto dela).")
 		"bottle":
 			_throw_bottle(p, pitch)
 
@@ -642,6 +693,12 @@ func _toggle_door(p: Dictionary, d: Dictionary) -> void:
 			return
 		_reopen_route(p, d)
 		return
+	if d["type"] == "energy":
+		if time < float(p.get("energy_toast_at", -1.0)) + 2.0:
+			return
+		p["energy_toast_at"] = time
+		_toast(pid, "Cerca elétrica energizada. Desligue o quadro de energia para atravessar.")
+		return
 	if d["locked"]:
 		if d["type"] == "crowbar":
 			_toast(pid, "Trancada. Selecione o Pé de Cabra e segure E para arrombar.")
@@ -649,6 +706,10 @@ func _toggle_door(p: Dictionary, d: Dictionary) -> void:
 			_toast(pid, "Trancada. Selecione a Chave do Portão e segure E para destrancar.")
 		elif d["type"] == "cutter":
 			_toast(pid, "Trancada. Selecione o Alicate de Corte e segure E para cortar a cerca.")
+		elif d["type"] == "card":
+			_toast(pid, "Trancada. Selecione o Cartão de Acesso e segure E na leitora.")
+		elif d["type"] == "shovel":
+			_toast(pid, "Enterrada. Selecione a Pá e segure E para cavar.")
 		return
 	d["open"] = not d["open"]
 	_rebuild_blocking()
@@ -698,6 +759,8 @@ func _tool_hold_time(tool: String) -> float:
 		"key": return CFG.TOOL_HOLD_KEY
 		"cutter": return CFG.TOOL_HOLD_CUTTER
 		"crowbar": return CFG.TOOL_HOLD_CROWBAR
+		"card": return CFG.TOOL_HOLD_CARD
+		"shovel": return CFG.TOOL_HOLD_SHOVEL
 	return 0.0
 
 func _tool_verb(tool: String) -> String:
@@ -705,6 +768,8 @@ func _tool_verb(tool: String) -> String:
 		"key": return "DESTRAVANDO"
 		"cutter": return "CORTANDO"
 		"crowbar": return "ARROMBANDO"
+		"card": return "PASSANDO"
+		"shovel": return "CAVANDO"
 	return ""
 
 func _selected_item(p: Dictionary) -> String:
@@ -1398,6 +1463,51 @@ func _step_extraction(dt: float) -> void:
 		else:
 			p["escape_progress"] = 0.0
 
+## Cerca elétrica: as portas "energy" só abrem durante o blecaute.
+func _update_energy_doors() -> void:
+	if energy_doors.is_empty():
+		return
+	var want_open: bool = is_blackout()
+	var changed := false
+	for d in energy_doors:
+		if bool(d["open"]) != want_open:
+			d["open"] = want_open
+			changed = true
+			events.append({"type": "energy", "door": d["id"], "open": want_open, "pos": [d["x"], d["z"]]})
+			emit_noise(Vector3(float(d["x"]), 0.0, float(d["z"])), 6.0, "energy", "map")
+	if changed:
+		_rebuild_blocked()
+		_rebuild_blocking()
+
+## Cão de guarda (late e alerta o vigia) e galinhas (assustam e fazem ruído).
+func _update_animals(dt: float) -> void:
+	if dog_cd > 0.0:
+		dog_cd = maxf(0.0, dog_cd - dt)
+	if chicken_cd > 0.0:
+		chicken_cd = maxf(0.0, chicken_cd - dt)
+	if not dog_active and chickens.is_empty():
+		return
+	for p in players:
+		if p["mode"] != "free" or p["hidden"] >= 0:
+			continue
+		var pos: Vector3 = p["pos"]
+		if dog_active and dog_cd <= 0.0:
+			var dd: float = Geom.dxz2(pos.x, pos.z, dog_pos.x, dog_pos.z)
+			if dd <= dog_radius and bool(p.get("moving", false)) and (bool(p["run"]) or not bool(p["crouch"])):
+				dog_cd = CFG.DOG_BARK_COOLDOWN
+				emit_noise(dog_pos, CFG.NOISE_DOG_BARK, "dog", int(p["id"]))
+				events.append({"type": "dog_bark", "pos": [dog_pos.x, dog_pos.z], "pid": int(p["id"])})
+				_toast(int(p["id"]), "O cão latiu! O vigia vem ver.")
+				continue
+		if not chickens.is_empty() and chicken_cd <= 0.0 and bool(p.get("moving", false)):
+			for cpos in chickens:
+				var cd: float = Geom.dxz2(pos.x, pos.z, cpos.x, cpos.z)
+				if cd <= CFG.CHICKEN_RADIUS:
+					chicken_cd = CFG.CHICKEN_COOLDOWN
+					emit_noise(cpos, CFG.NOISE_CHICKEN, "chicken", int(p["id"]))
+					events.append({"type": "chicken", "pos": [cpos.x, cpos.z], "pid": int(p["id"])})
+					break
+
 func _finish_by_time() -> void:
 	_finish(-1, "time")
 
@@ -1426,6 +1536,7 @@ func step(dt: float) -> void:
 		blackout_until = 0.0
 		events.append({"type": "blackout_end"})
 	_update_route_gates()
+	_update_energy_doors()
 
 	# 1) Timers, libertação automática e movimento dos humanos
 	for p in players:
@@ -1458,6 +1569,9 @@ func step(dt: float) -> void:
 	# 4.5) Canal de ferramenta/sabotagem (segurar E)
 	_update_special_holds(dt)
 	_update_channels(dt)
+
+	# 4.6) Cão de guarda e galinhas (v0.9.0)
+	_update_animals(dt)
 
 	# 5) Passos (ruído) dos jogadores e do vigia
 	for p in players:
