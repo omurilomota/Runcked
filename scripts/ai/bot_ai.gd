@@ -469,7 +469,7 @@ func _cabinet_top_for(type: String) -> bool:
 
 ## O armário tem alguma ferramenta de rota no topo (mesmo que não seja a do plano)?
 func _cabinet_top_tool() -> bool:
-	return ["key", "crowbar", "cutter"].has(_cabinet_top_type())
+	return CFG.TOOL_TYPES.has(_cabinet_top_type())
 
 ## Rota já reivindicada por este bot (se houver).
 func _my_route(pid: int) -> String:

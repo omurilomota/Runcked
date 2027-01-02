@@ -17,7 +17,7 @@ const VM = preload("res://scripts/firstperson/vm_mesh.gd")
 const HandRig = preload("res://scripts/firstperson/hand_rig.gd")
 const Tools = preload("res://scripts/firstperson/tools.gd")
 
-const ITEM_KEYS := ["crowbar", "bottle", "key", "cutter"]
+const ITEM_KEYS := ["crowbar", "bottle", "key", "cutter", "card", "shovel"]
 const ACTION_TIME := {"swing": 0.35, "throw": 0.45, "door": 0.35, "equip": 0.20}
 const THROW_WINDUP := 0.20
 
@@ -29,6 +29,8 @@ const RIGHT_POSE := {
 	"bottle": {"pos": Vector3(0.210, -0.196, -0.330), "rot": Vector3(0.12, 0.46, -0.32), "curl": 0.84, "thumb": 0.78},
 	"key": {"pos": Vector3(0.172, -0.158, -0.318), "rot": Vector3(0.14, 0.18, -0.62), "curl": 0.66, "thumb": 0.72},
 	"cutter": {"pos": Vector3(0.212, -0.210, -0.326), "rot": Vector3(0.14, 0.50, -0.38), "curl": 0.92, "thumb": 0.86},
+	"card": {"pos": Vector3(0.178, -0.168, -0.318), "rot": Vector3(0.12, 0.22, -0.58), "curl": 0.70, "thumb": 0.74},
+	"shovel": {"pos": Vector3(0.214, -0.216, -0.328), "rot": Vector3(0.12, 0.52, -0.40), "curl": 0.94, "thumb": 0.88},
 }
 # Pose de descanso do pulso esquerdo por item.
 const LEFT_POSE := {
@@ -37,6 +39,8 @@ const LEFT_POSE := {
 	"bottle": {"pos": Vector3(-0.242, -0.232, -0.340), "rot": Vector3(0.16, -0.50, 0.38), "curl": 0.44, "thumb": 0.36},
 	"key": {"pos": Vector3(-0.232, -0.222, -0.334), "rot": Vector3(0.18, -0.50, 0.38), "curl": 0.50, "thumb": 0.42},
 	"cutter": {"pos": Vector3(-0.244, -0.232, -0.340), "rot": Vector3(0.14, -0.50, 0.40), "curl": 0.50, "thumb": 0.42},
+	"card": {"pos": Vector3(-0.246, -0.230, -0.340), "rot": Vector3(0.16, -0.50, 0.38), "curl": 0.44, "thumb": 0.36},
+	"shovel": {"pos": Vector3(-0.244, -0.232, -0.340), "rot": Vector3(0.14, -0.50, 0.40), "curl": 0.50, "thumb": 0.42},
 }
 # Encaixe de cada ferramenta no espaço local da mão direita (origem = pega).
 const TOOL_POSE := {
@@ -44,6 +48,8 @@ const TOOL_POSE := {
 	"bottle": {"pos": Vector3(0.0, -0.030, -0.058), "rot": Vector3(-0.22, 0.12, 0.26), "scale": 0.94},
 	"key": {"pos": Vector3(0.030, -0.006, -0.064), "rot": Vector3(-2.62, 0.0, 2.60), "scale": 1.08},
 	"cutter": {"pos": Vector3(0.0, -0.028, -0.060), "rot": Vector3(-0.28, -0.35, 0.92), "scale": 0.90},
+	"card": {"pos": Vector3(0.024, -0.010, -0.062), "rot": Vector3(-0.18, 0.16, 0.34), "scale": 1.0},
+	"shovel": {"pos": Vector3(0.012, -0.030, -0.058), "rot": Vector3(-0.22, -0.42, 0.72), "scale": 0.78},
 }
 
 var _ready_to_animate := false
@@ -184,6 +190,8 @@ func _build() -> void:
 		"bottle": func() -> Node3D: return Tools.make_bottle(base),
 		"key": func() -> Node3D: return Tools.make_key(base),
 		"cutter": func() -> Node3D: return Tools.make_cutter(base),
+		"card": func() -> Node3D: return Tools.make_card(base),
+		"shovel": func() -> Node3D: return Tools.make_shovel(base),
 	}
 	for k in ITEM_KEYS:
 		var tool: Node3D = builders[k].call()

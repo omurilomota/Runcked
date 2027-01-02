@@ -11,9 +11,9 @@ signal start_requested
 const D = preload("res://scripts/ui/design.gd")
 const CFG = preload("res://scripts/autoload/game_config.gd")
 const W = preload("res://scripts/ui/hud_widgets.gd")
-const TOOL_ARTICLE := {"crowbar": "o", "key": "a", "cutter": "o", "bottle": "a"}
+const TOOL_ARTICLE := {"crowbar": "o", "key": "a", "cutter": "o", "bottle": "a", "card": "o", "shovel": "a"}
 ## Duração (s) de cada canal de ferramenta e da sabotagem (contrato v0.7).
-const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0}
+const TOOL_HOLD := {"key": 4.5, "cutter": 6.0, "crowbar": 7.0, "card": 2.5, "shovel": 5.5}
 const SABOTAGE_TIME := 1.2
 const CABINET_SLOTS := 4
 
@@ -2441,6 +2441,10 @@ func _item_kind_label(type: String) -> String:
 			return "CHAVE"
 		"cutter":
 			return "FERRAMENTA"
+		"shovel":
+			return "FERRAMENTA"
+		"card":
+			return "CARTÃO"
 	return "ITEM"
 
 func _update_inventory(inv: Array, sel: int) -> void:
