@@ -7,6 +7,7 @@ const MapRegistry = preload("res://scripts/core/map_registry.gd")
 const Geom = preload("res://scripts/core/geom.gd")
 const NavAgent = preload("res://scripts/core/nav_agent.gd")
 const MatchSim = preload("res://scripts/core/match_sim.gd")
+const OfflineSession = preload("res://scripts/net/offline_session.gd")
 
 var passed := 0
 var failed := 0
@@ -23,6 +24,7 @@ func _initialize() -> void:
 	test_bottle()
 	test_jump()
 	test_extraction_and_time()
+	test_match_time_override()
 	test_claimed_routes()
 	test_fuga_suada()
 	test_race_breaker()
@@ -569,6 +571,35 @@ func test_extraction_and_time() -> void:
 	check(sim4.players[3]["mode"] == "escaped" and not sim4.finished,
 		"Bot escapa e a partida segue (não encerra no primeiro)", "finished=%s escapados=%d" % [str(sim4.finished), sim4.count_escaped()])
 
+
+func test_match_time_override() -> void:
+	print("--- Duração de partida configurável ---")
+	var sim = MatchSim.new()
+	sim.setup(7, ["A", "B", "C", "D"], [0, 1, 2, 3], "escola", 90.0)
+	check(is_equal_approx(sim.time_left, 90.0) and is_equal_approx(sim.match_total, 90.0),
+		"match_time define o tempo total e o restante", "left=%.2f total=%.2f" % [sim.time_left, sim.match_total])
+	var snap: Dictionary = sim.build_snapshot()
+	check(is_equal_approx(float(snap.get("match_total", -1.0)), 90.0), "snapshot expõe match_total", str(snap.get("match_total", null)))
+	sim.guard["stun_until"] = 100000.0
+	sim.guard["stun_prev"] = false
+	var steps := 0
+	while not sim.finished and steps < 4000:
+		sim.step(0.5)
+		steps += 1
+	check(sim.finished and sim.finish_reason == "time" and sim.winner == -1 and sim.time_left <= 0.0,
+		"Partida de 90s termina por tempo com vencedor -1", "finished=%s reason=%s winner=%d left=%.2f" % [str(sim.finished), sim.finish_reason, sim.winner, sim.time_left])
+	check(absf(sim.time - 90.0) <= 0.2, "Fim por tempo ocorre perto de 90s", "time=%.2f" % sim.time)
+	var base = MatchSim.new()
+	base.setup(8, ["A", "B", "C", "D"], [0, 1, 2, 3])
+	check(is_equal_approx(base.time_left, CFG.MATCH_TIME) and is_equal_approx(base.match_total, CFG.MATCH_TIME),
+		"Sem match_time, vale CFG.MATCH_TIME", "left=%.2f total=%.2f" % [base.time_left, base.match_total])
+	var session = OfflineSession.new(1, "Você", {"map_id": "escola", "match_time": 60.0})
+	check(is_equal_approx(session.sim.time_left, 60.0) and is_equal_approx(session.sim.match_total, 60.0),
+		"OfflineSession aceita match_time nas opções", "left=%.2f total=%.2f" % [session.sim.time_left, session.sim.match_total])
+	session.restart(2)
+	check(is_equal_approx(session.sim.time_left, 60.0) and is_equal_approx(session.sim.match_total, 60.0),
+		"Reinício do OfflineSession mantém match_time", "left=%.2f total=%.2f" % [session.sim.time_left, session.sim.match_total])
+	session.close()
 
 func test_claimed_routes() -> void:
 	print("--- Cerco: rotas reivindicadas, janela de extração e reabertura ---")

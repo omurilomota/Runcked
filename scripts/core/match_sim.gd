@@ -78,6 +78,7 @@ var events: Array = []
 var drop_seq := 0
 
 var time := 0.0
+var match_total := CFG.MATCH_TIME
 var time_left := CFG.MATCH_TIME
 var finished := false
 var winner := -1
@@ -91,8 +92,9 @@ var bot_ai
 # Inicialização
 # ---------------------------------------------------------------------------
 
-func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id: String = "") -> void:
+func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id: String = "", match_time: float = 0.0) -> void:
 	seed_used = seed_value
+	match_total = match_time if match_time > 0.0 else CFG.MATCH_TIME
 	rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	map_id = MapRegistry.resolve_id(p_map_id)
@@ -237,7 +239,7 @@ func setup(seed_value: int, names: Array = [], human_pids: Array = [0], p_map_id
 	blackout_until = 0.0
 	cabinet.clear()
 	time = 0.0
-	time_left = CFG.MATCH_TIME
+	time_left = match_total
 	finished = false
 	winner = -1
 	finish_reason = ""
@@ -1636,7 +1638,7 @@ func build_snapshot() -> Dictionary:
 	for b in bottles:
 		bs.append({"x": b["pos"].x, "y": b["pos"].y, "z": b["pos"].z})
 	var snap := {
-		"t": time, "left": time_left, "finished": finished, "winner": winner, "reason": finish_reason,
+		"t": time, "left": time_left, "match_total": match_total, "finished": finished, "winner": winner, "reason": finish_reason,
 		"players": ps, "doors": ds, "items": its, "bottles": bs,
 		"blackout_left": blackout_left(), "cabinet": cabinet_snapshot(),
 		"guard": {

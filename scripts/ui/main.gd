@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.9.0"
+const APP_VERSION := "v1.0.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -23,13 +23,44 @@ var _game_view: Node = null
 var _screen_tween: Tween
 var _main_buttons: Array = []
 var _current_screen := "main"
+var _coins_label: Label = null
+var _pack_rows: Array = []
+var _duration_chips: Array = []
 
 func _ready() -> void:
 	if _is_server_mode():
 		_start_dedicated_server()
 		return
 	_build_menu_ui()
+	var prof: Variant = _profile()
+	if prof != null and prof.has_signal("changed"):
+		prof.changed.connect(_on_profile_changed)
 	_show_main()
+
+## Autoload Profile (moedas/mochilas). Pode faltar em cenas de teste isoladas.
+func _profile() -> Variant:
+	return get_node_or_null("/root/Profile")
+
+func _coin_label_text(n: int) -> String:
+	return "%d %s" % [n, "MOEDA" if n == 1 else "MOEDAS"]
+
+func _profile_coins() -> int:
+	var prof: Variant = _profile()
+	if prof == null:
+		return 0
+	return int(prof.coins)
+
+func _profile_match_minutes() -> int:
+	var prof: Variant = _profile()
+	if prof == null:
+		return 8
+	return int(prof.match_minutes)
+
+func _on_profile_changed() -> void:
+	if _coins_label != null and is_instance_valid(_coins_label):
+		_coins_label.text = _coin_label_text(_profile_coins())
+	_refresh_duration_chips()
+	_refresh_pack_rows()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _game_view != null or ui_layer == null or not ui_layer.visible:
@@ -116,6 +147,9 @@ func _build_menu_ui() -> void:
 func _clear_screen() -> void:
 	if _screen_tween != null and _screen_tween.is_valid():
 		_screen_tween.kill()
+	_coins_label = null
+	_pack_rows.clear()
+	_duration_chips.clear()
 	if screen_root == null:
 		return
 	for c in screen_root.get_children():
@@ -200,6 +234,12 @@ func _build_top_bar(kicker_text: String) -> HBoxContainer:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(sp)
+	var coins := D.tag(_coin_label_text(_profile_coins()), D.AMBER)
+	coins.name = "CoinsChip"
+	coins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(coins)
+	if coins.get_child_count() > 0 and coins.get_child(0) is Label:
+		_coins_label = coins.get_child(0) as Label
 	var ver := D.tag(APP_VERSION, D.AMBER)
 	ver.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(ver)
@@ -430,24 +470,26 @@ func _map_blurb(id: String) -> String:
 			return str(m.get("blurb", ""))
 	return ""
 
+## Pinta um chip segmentado: escolhido em âmbar, demais neutros.
+func _paint_chip(btn: Button, on: bool) -> void:
+	var pad_h := 8
+	var pad_v := 5
+	var n := _with_margins(D.style_panel(Color(D.AMBER, 0.16) if on else Color(D.PANEL_LO, 0.92), Color(D.AMBER, 0.65) if on else Color(D.LINE, 0.9), 4, 1, 0), pad_h, pad_v)
+	var h := _with_margins(D.style_panel(Color(D.AMBER, 0.10), Color(D.AMBER, 0.65), 4, 1, 0), pad_h, pad_v)
+	var p := _with_margins(D.style_panel(Color(D.AMBER, 0.22), D.AMBER_GLOW, 4, 1, 0), pad_h, pad_v)
+	var f := _with_margins(D.style_panel(Color(0, 0, 0, 0), D.AMBER_GLOW, 4, 2, 0), pad_h, pad_v - 1)
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_stylebox_override("hover_pressed", p)
+	btn.add_theme_stylebox_override("focus", f)
+	for cname in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		btn.add_theme_color_override(cname, D.AMBER_GLOW if on else D.MUTED)
+
 ## Pinta os chips: o mapa escolhido fica em âmbar; os demais, neutros.
 func _refresh_map_chips(chips: Array) -> void:
 	for c in chips:
-		var btn: Button = c["btn"]
-		var on: bool = str(c["id"]) == str(Settings.map_id)
-		var pad_h := 8
-		var pad_v := 5
-		var n := _with_margins(D.style_panel(Color(D.AMBER, 0.16) if on else Color(D.PANEL_LO, 0.92), Color(D.AMBER, 0.65) if on else Color(D.LINE, 0.9), 4, 1, 0), pad_h, pad_v)
-		var h := _with_margins(D.style_panel(Color(D.AMBER, 0.10), Color(D.AMBER, 0.65), 4, 1, 0), pad_h, pad_v)
-		var p := _with_margins(D.style_panel(Color(D.AMBER, 0.22), D.AMBER_GLOW, 4, 1, 0), pad_h, pad_v)
-		var f := _with_margins(D.style_panel(Color(0, 0, 0, 0), D.AMBER_GLOW, 4, 2, 0), pad_h, pad_v - 1)
-		btn.add_theme_stylebox_override("normal", n)
-		btn.add_theme_stylebox_override("hover", h)
-		btn.add_theme_stylebox_override("pressed", p)
-		btn.add_theme_stylebox_override("hover_pressed", p)
-		btn.add_theme_stylebox_override("focus", f)
-		for cname in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			btn.add_theme_color_override(cname, D.AMBER_GLOW if on else D.MUTED)
+		_paint_chip(c["btn"], str(c["id"]) == str(Settings.map_id))
 
 ## Chips dos mapas do registro; clicar grava Settings.map_id. `on_change` recebe o id.
 func _map_selector(on_change: Callable = Callable()) -> HBoxContainer:
@@ -498,6 +540,143 @@ func _map_picker(prefix_tag: String = "") -> VBoxContainer:
 	v.add_child(blurb)
 	blurb.text = _map_blurb(str(Settings.map_id))
 	return v
+
+# ---------------------------------------------------------------------------
+# Duração da partida (chips 6/8/10 min) e mochilas (loja de cosméticos)
+# ---------------------------------------------------------------------------
+
+func _refresh_duration_chips() -> void:
+	var cur := _profile_match_minutes()
+	for c in _duration_chips:
+		var btn: Button = c["btn"]
+		if is_instance_valid(btn):
+			_paint_chip(btn, int(c["minutes"]) == cur)
+
+func _apply_match_minutes(m: int) -> void:
+	var prof: Variant = _profile()
+	if prof != null and prof.has_method("set_match_minutes"):
+		prof.set_match_minutes(m)
+	_refresh_duration_chips()
+
+func _duration_selector() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for m in [6, 8, 10]:
+		var chip := Button.new()
+		chip.name = "DurationChip_%d" % m
+		chip.text = "%d MIN" % m
+		chip.tooltip_text = "Duração da partida offline: %d minutos" % m
+		chip.custom_minimum_size = Vector2(0, 30)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.focus_mode = Control.FOCUS_ALL
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		chip.add_theme_font_size_override("font_size", D.FS_TINY)
+		var minutes: int = m
+		chip.pressed.connect(func():
+			_apply_match_minutes(minutes)
+			chip.grab_focus()
+		)
+		row.add_child(chip)
+		_duration_chips.append({"minutes": minutes, "btn": chip})
+	_refresh_duration_chips()
+	return row
+
+func _duration_picker() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var k := D.kicker("DURAÇÃO", D.FAINT, 2)
+	k.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(k)
+	var sel := _duration_selector()
+	sel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sel)
+	return row
+
+func _packs_list() -> Array:
+	var prof: Variant = _profile()
+	if prof == null:
+		return []
+	var v: Variant = prof.PACKS
+	if v is Array:
+		return v
+	return []
+
+func _refresh_pack_rows() -> void:
+	if _pack_rows.is_empty():
+		return
+	var prof: Variant = _profile()
+	if prof == null:
+		return
+	var equipped := str(prof.equipped)
+	for r in _pack_rows:
+		var btn: Button = r["btn"]
+		if not is_instance_valid(btn):
+			continue
+		var id := str(r["id"])
+		var price := int(r["price"])
+		if equipped == id:
+			btn.text = "EQUIPADA"
+			btn.disabled = true
+			btn.tooltip_text = "Mochila equipada"
+		elif bool(prof.is_owned(id)):
+			btn.text = "EQUIPAR"
+			btn.disabled = false
+			btn.tooltip_text = "Equipar esta mochila"
+		else:
+			btn.text = "COMPRAR · %d" % price
+			var can := bool(prof.can_afford(id))
+			btn.disabled = not can
+			btn.tooltip_text = "Comprar por %d moedas" % price if can else "Faltam %d moedas" % maxi(price - int(prof.coins), 0)
+		(r["name"] as Label).add_theme_color_override("font_color", D.AMBER_GLOW if equipped == id else D.TEXT)
+
+func _on_pack_pressed(id: String) -> void:
+	var prof: Variant = _profile()
+	if prof != null:
+		if bool(prof.is_owned(id)):
+			prof.equip(id)
+		else:
+			prof.buy(id)
+	_refresh_pack_rows()
+
+func _build_packs_section(parent: Control) -> void:
+	var packs := _packs_list()
+	var title_row := _menu_section("Mochilas")
+	parent.add_child(title_row)
+	if packs.is_empty():
+		parent.add_child(_text("Loja de mochilas indisponível.", D.FS_TINY, D.FAINT))
+		return
+	_pack_rows.clear()
+	for p in packs:
+		var id := str(p.get("id", ""))
+		var price := int(p.get("price", 0))
+		var col: Color = p.get("color", D.AMBER)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var dot := D.dot(col, 10.0)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		row.add_child(dot)
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 1)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nm := D.heading(str(p.get("name", id)), D.FS_SMALL, D.TEXT)
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		info.add_child(nm)
+		var blurb := _text("%s · %d moedas" % [str(p.get("blurb", "")), price], D.FS_TINY, D.MUTED, 190.0)
+		info.add_child(blurb)
+		row.add_child(info)
+		var btn := Ui.button("COMPRAR · %d" % price, 104.0, 32, "default", D.FS_TINY)
+		btn.name = "Pack_" + id
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.pressed.connect(func():
+			_on_pack_pressed(id)
+			if is_instance_valid(btn) and not btn.disabled:
+				btn.grab_focus()
+		)
+		row.add_child(btn)
+		parent.add_child(row)
+		_pack_rows.append({"id": id, "price": price, "btn": btn, "name": nm})
+	_refresh_pack_rows()
 
 # ---------------------------------------------------------------------------
 # Menu principal
@@ -588,6 +767,7 @@ func _build_main_menu() -> PanelContainer:
 	play_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(play_cap)
 	v.add_child(_map_picker("MAPA"))
+	v.add_child(_duration_picker())
 	if not bool(Settings.tutorial_done):
 		# Primeira vez: convite discreto ao treino, sem bloquear o jogo normal.
 		var tut_card := PanelContainer.new()
@@ -615,6 +795,9 @@ func _build_main_menu() -> PanelContainer:
 		v.add_child(tut_card)
 		_main_buttons.insert(1, b_tut)
 		_main_buttons.insert(2, b_now2)
+	_build_packs_section(v)
+	for pr in _pack_rows:
+		_main_buttons.append(pr["btn"])
 	var b_friends := _row_button("Jogar com amigos", _show_join)
 	v.add_child(b_friends)
 	_main_buttons.append(b_friends)
@@ -653,7 +836,17 @@ func _show_main() -> void:
 	var hero := _build_hero()
 	row.add_child(hero)
 	var panel := _build_main_menu()
-	row.add_child(panel)
+	# O menu cresceu (mochilas): rola dentro de uma altura fixa em telas baixas.
+	var sc := ScrollContainer.new()
+	sc.name = "MainMenuScroll"
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sc.follow_focus = true
+	sc.custom_minimum_size = Vector2(420, 560)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(panel)
+	row.add_child(sc)
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_chain_focus(_main_buttons, true)
 	_stagger([hero, panel], 0.04, 0.15)
 	if _main_buttons.size() > 0:
@@ -673,10 +866,11 @@ func _local_profile_name() -> String:
 func _on_play_now() -> void:
 	var seed_v := (int(Time.get_ticks_usec()) % 1000000) + 1
 	var mid := str(Settings.sanitize_map_id(Settings.map_id))
-	# OfflineSession.new(seed, nome, map_id) — chamada dinâmica para o menu
+	var opts := {"map_id": mid, "match_time": float(_profile_match_minutes()) * 60.0}
+	# OfflineSession.new(seed, nome, map_id|opções) — chamada dinâmica para o menu
 	# continuar parseável em branches sem o registro de mapas (aí vai o padrão).
 	var ctor: Variant = OfflineSession
-	var session = ctor.new(seed_v, _local_profile_name(), mid) if ResourceLoader.exists(Settings.MAP_REGISTRY_PATH) else ctor.new(seed_v, _local_profile_name())
+	var session = ctor.new(seed_v, _local_profile_name(), opts) if ResourceLoader.exists(Settings.MAP_REGISTRY_PATH) else ctor.new(seed_v, _local_profile_name())
 	_start_game(session, false, mid)
 
 func _on_play_tutorial() -> void:

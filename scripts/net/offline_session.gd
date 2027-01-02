@@ -3,8 +3,10 @@ extends RefCounted
 ## Não depende de servidor nem de rede.
 ## 3º argumento opcional: map_id (String, vazio/desconhecido = mapa padrão) OU um
 ## dicionário de opções: {"solo": true} remove os bots; {"guard_off": true} deixa
-## o vigia parado; "map_id": "bairro" escolhe o mapa. Um dicionário sem "map_id"
-## mantém o Bairro (compatibilidade com o Treino, que usa coordenadas do bairro).
+## o vigia parado; {"match_time": <segundos>} define a duração da partida
+## (ausente ou <= 0 usa CFG.MATCH_TIME); "map_id": "bairro" escolhe o mapa. Um
+## dicionário sem "map_id" mantém o Bairro (compatibilidade com o Treino, que usa
+## coordenadas do bairro).
 
 const MatchSim = preload("res://scripts/core/match_sim.gd")
 const MapRegistry = preload("res://scripts/core/map_registry.gd")
@@ -44,7 +46,7 @@ func _init(seed_v: int, player_name: String, map_or_opts = "", extra_opts = null
 
 func _start() -> void:
 	sim = MatchSim.new()
-	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid], map_id)
+	sim.setup(seed_value, [local_name, "Bot 1", "Bot 2", "Bot 3"], [local_pid], map_id, float(options.get("match_time", 0.0)))
 	if bool(options.get("solo", false)):
 		if sim.players.size() > 1:
 			sim.players.resize(1)
