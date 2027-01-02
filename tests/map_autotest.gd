@@ -380,12 +380,12 @@ func test_map(map_id: String) -> void:
 		if f_brk_ok:
 			var bpos_f := Vector3(float(f_brk["x"]), 0.0, float(f_brk["z"]))
 			f_brk_room = _room_of(m["waypoints"][str(f_brk["waypoint"])], areas)
-			var pat_f: Dictionary = areas.get("patio", {})
+			var pat_f: Dictionary = areas.get("sala", {})
 			if not pat_f.is_empty():
 				f_brk_wall_d = Vector2(maxf(maxf(float(pat_f["x0"]) - bpos_f.x, 0.0), bpos_f.x - float(pat_f["x1"])), maxf(maxf(float(pat_f["z0"]) - bpos_f.z, 0.0), bpos_f.z - float(pat_f["z1"]))).length()
 			var bwp_f: Vector3 = m["waypoints"][str(f_brk["waypoint"])]
 			f_brk_d = Vector2(bwp_f.x - bpos_f.x, bwp_f.z - bpos_f.z).length()
-		check(f_brk_ok and f_brk_room == "patio" and f_brk_d <= 3.5 and f_brk_wall_d <= 0.25, "Fazenda: breaker 'Quadro de Energia' na parede do pátio com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f" % [f_brk_room, f_brk_d, f_brk_wall_d])
+		check(f_brk_ok and f_brk_room == "sala" and f_brk_d <= 3.5 and f_brk_wall_d <= 0.25, "Fazenda: breaker 'Quadro de Energia' na parede da sala com waypoint ao lado", "wp_room=%s d=%.2f wall_d=%.2f" % [f_brk_room, f_brk_d, f_brk_wall_d])
 		var f_cab: Dictionary = m.get("cabinet", {})
 		var f_cab_ok := not f_cab.is_empty() and str(f_cab.get("name", "")) != "" and int(f_cab.get("slots", 0)) == 6
 		var f_cab_room := _room_of(Vector3(float(f_cab.get("x", 0.0)), 0.0, float(f_cab.get("z", 0.0))), areas) if f_cab_ok else ""

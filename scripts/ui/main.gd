@@ -961,7 +961,7 @@ func _show_how() -> void:
 		["Bairro · Bueiro da Viela Sul", "Pé de Cabra"],
 	]:
 		_route_cell(rgrid, str(pair[0]), str(pair[1]))
-	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta, Hospital São Camilo, Fazenda Santa Helena ou Bairro Abandonado. No hospital as macas escondem; na fazenda o cão late para quem corre perto, as galinhas cacarejam e a cerca elétrica só abre durante o blecaute.", D.FS_TINY, D.MUTED, 840.0))
+	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta, Hospital São Camilo, Fazenda Santa Helena ou Bairro Abandonado. No hospital as macas escondem; na fazenda o cão late para quem corre perto, as galinhas cacarejam e a cerca elétrica só abre durante o blecaute (o quadro de energia fica na casa).", D.FS_TINY, D.MUTED, 840.0))
 
 	# --- O vigia e os quatro princípios ---
 	var cols := HBoxContainer.new()

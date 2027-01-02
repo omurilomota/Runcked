@@ -32,7 +32,7 @@ Jogo multiplayer de furtividade, perseguição e fuga, feito em **Godot 4.8** (G
   - Macas servem de esconderijo (4 no total) e o quadro de energia fica no corredor central.
 - **Fazenda Santa Helena (52 × 32 m, v0.9.0) — celeiro, galinheiro, curral, horta, pátio, sala, quarto, cozinha, silo, pasto e estufa**:
   - **A · Vala da Horta** — **Pá** (cava a vala; 5,5 s segurando E)
-  - **B · Cerca Elétrica do Curral** — **só passa durante o blecaute** (desligue o quadro de energia do pátio)
+  - **B · Cerca Elétrica do Curral** — **só passa durante o blecaute** (desligue o quadro de energia da casa)
   - **C · Porteira do Pátio** — **Chave do Portão**
   - **D · Tela da Estufa** — **Alicate de Corte**
   - **Cão de guarda** no pátio: late quando um fugitivo passa correndo (ou andando sem agachar) perto dele, atraindo o vigia; **galinhas** no galinheiro cacarejam quando alguém se aproxima; fardos de feno, caixotes e sacos servem de esconderijo.

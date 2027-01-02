@@ -494,11 +494,6 @@ func _build_horta() -> void:
 
 func _build_patio_faz() -> void:
 	_zone = "patio"
-	# Quadro de energia na parede oeste do pátio (x=-10, z=-4).
-	_tbox(Color(0.34, 0.36, 0.38), Vector3(-9.82, 1.55, -4.0), Vector3(0.14, 0.95, 0.78), 0.0, "satin")
-	_tbox(Color(0.44, 0.46, 0.48), Vector3(-9.74, 1.55, -4.0), Vector3(0.04, 0.84, 0.68), 0.0, "satin")
-	_box("emit_amber", Vector3(-9.70, 1.88, -4.0), Vector3(0.03, 0.06, 0.12))
-	_wall_sign("QUADRO DE ENERGIA", Vector3(-9.88, 2.3, -4.0), 90.0, 1.5, Color(0.92, 0.78, 0.34), 36, 0.0032)
 	_wall_sign("PÁTIO", Vector3(0.0, 2.7, -15.88), 180.0, 1.2, Color(0.88, 0.86, 0.78), 42, 0.0036)
 	_wall_sign("SAÍDA C", Vector3(0.0, 2.42, 15.82), 180.0, 0.82, Color(0.94, 0.98, 0.94), 40, 0.0040, Color(0.07, 0.09, 0.10), "emit_green")
 	_wall_sign("PORTEIRA", Vector3(0.0, 2.9, 15.84), 180.0, 1.4, Color(0.90, 0.86, 0.74), 38, 0.0034)
@@ -547,8 +542,15 @@ func _build_sala() -> void:
 	var po := Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(15.5, 0.0, -13.0))
 	_tint_local(po, Color(0.36, 0.30, 0.26), Vector3(0, 0.3, 0), Vector3(0.8, 0.42, 0.8), "flat")
 	_tint_local(po, Color(0.40, 0.34, 0.28), Vector3(0, 0.46, -0.34), Vector3(0.8, 0.5, 0.12), "satin")
-	_wall_sign("SALA", Vector3(14.0, 2.5, -8.12), 0.0, 0.9, Color(0.84, 0.86, 0.84), 36, 0.0032)
-	_wall_sign("SALA", Vector3(10.12, 2.5, -12.0), -90.0, 0.9, Color(0.84, 0.86, 0.84), 36, 0.0032)
+	# Quadro de energia na parede da sala (z=-8, x=14).
+	_tbox(Color(0.34, 0.36, 0.38), Vector3(14.0, 1.55, -8.18), Vector3(0.78, 0.95, 0.14), 0.0, "satin")
+	_tbox(Color(0.44, 0.46, 0.48), Vector3(14.0, 1.55, -8.26), Vector3(0.68, 0.84, 0.04), 0.0, "satin")
+	_box("emit_amber", Vector3(14.0, 1.88, -8.30), Vector3(0.12, 0.06, 0.03))
+	for bi in 3:
+		_tbox(Color(0.14, 0.15, 0.16), Vector3(13.82 + bi * 0.18, 1.3, -8.30), Vector3(0.1, 0.2, 0.03), 0.0, "satin")
+	_wall_sign("QUADRO DE ENERGIA", Vector3(14.0, 2.3, -8.28), 0.0, 1.5, Color(0.92, 0.78, 0.34), 36, 0.0032)
+	_wall_sign("SALA", Vector3(14.0, 2.62, -8.12), 0.0, 0.9, Color(0.84, 0.86, 0.84), 36, 0.0032)
+	_wall_sign("SALA", Vector3(10.12, 2.5, -14.0), -90.0, 0.9, Color(0.84, 0.86, 0.84), 36, 0.0032)
 	_locker_hideout(Vector3(16.5, 0.0, -14.5), 0.0, Color(0.34, 0.30, 0.24))
 	_locker_bank(Vector3(17.2, 0.0, -10.0), PI * 0.5)
 	_tbox(Color(0.44, 0.46, 0.48), Vector3(16.95, 0.98, -10.0), Vector3(0.06, 1.74, 1.02), 0.0, "satin")

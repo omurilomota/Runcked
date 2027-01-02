@@ -268,7 +268,7 @@ static func build() -> Dictionary:
 		"waypoints": waypoints,
 		"edges": edges,
 		"patrol_routes": patrol_routes,
-		"breaker": {"name": "Quadro de Energia", "x": -10.0, "z": -4.0, "waypoint": "p_bkr"},
+		"breaker": {"name": "Quadro de Energia", "x": 14.0, "z": -8.0, "waypoint": "sa_s"},
 		"cabinet": {"name": "Armário do Vigia", "x": 17.2, "z": -10.0, "slots": 6},
 		"spawns": {
 			"solo": [
@@ -279,7 +279,7 @@ static func build() -> Dictionary:
 		},
 		"guard_start_yaw": 1.5708,
 		"detain": Vector3(15.0, 0, -12.5),
-		"dog": {"x": -3.0, "z": -2.0, "radius": 6.0},
+		"dog": {"x": -3.0, "z": -2.0, "radius": 9.0},
 		"chickens": [Vector3(-22.0, 0, 2.0), Vector3(-21.0, 0, 5.5), Vector3(-23.5, 0, 4.0)],
 		"bounds": {"x0": -26.0, "x1": 26.0, "z0": -16.0, "z1": 16.0},
 	}
