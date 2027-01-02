@@ -10,6 +10,7 @@ const FALLBACK_MAPS := [
 	{"id": "mercado", "name": "Mercado Municipal", "blurb": "Salão de vendas, doca de carga, câmara fria e estacionamento."},
 	{"id": "estacao", "name": "Estação Linha Morta", "blurb": "Plataforma com trilhos, pátio de cargas, saguão com cancelas e túnel."},
 	{"id": "hospital", "name": "Hospital São Camilo", "blurb": "Enfermaria, UTI, centro cirúrgico, recepção, farmácia e estacionamento."},
+	{"id": "fazenda", "name": "Fazenda Santa Helena", "blurb": "Celeiro, galinheiro, curral com cerca elétrica, horta, casa, silo, pasto e estufa."},
 	{"id": "bairro", "name": "Bairro Abandonado", "blurb": "O bairro original, com oficina, mercado e garagem."},
 ]
 
