@@ -13,7 +13,7 @@ const OnlineSession = preload("res://scripts/net/online_session.gd")
 const DedicatedServer = preload("res://scripts/net/dedicated_server.gd")
 const GameViewScript = preload("res://scripts/ui/game_view.gd")
 
-const APP_VERSION := "v0.8.0"
+const APP_VERSION := "v0.9.0"
 const LOGO_PATH := "res://assets/icons/logo.svg"
 
 var ui_layer: CanvasLayer
@@ -922,7 +922,7 @@ func _show_how() -> void:
 	steps.add_theme_constant_override("h_separation", 10)
 	steps.add_theme_constant_override("v_separation", 10)
 	v.add_child(steps)
-	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo mapa e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s)")
+	_how_step(steps, "01", "Ferramenta", "Encontre a ferramenta certa pelo mapa e selecione com 1, 2 ou 3.", "E pega · segure E junto à rota com o blecaute ativo (Chave 4,5 s · Alicate 6,0 s · Pé de Cabra 7,0 s · Cartão 2,5 s · Pá 5,5 s)")
 	_how_step(steps, "02", "Quadro de energia", "O disjuntor fica no corredor: segure E por 3,5 s para desligar a luz por ~40 s.", "Com energia ligada a trava resiste e o alarme toca · no blecaute o canal roda em silêncio e a visão do vigia cai")
 	_how_step(steps, "03", "Rota sua", "Junto ao portão, com a ferramenta certa e o blecaute ativo, segure E para reivindicar a rota.", "Abre por %d s e dispara o alarme · rivais podem segurar E no seu portão para puxar o alarme e fechá-lo · se você for preso, sua rota é liberada" % int(CFG.GATE_WINDOW))
 	_how_step(steps, "04", "Extração", "Fique na área marcada até o anel completar.", "6 s dentro da zona · cada um escapa quando quiser; a partida segue até o último ou o tempo acabar")
@@ -947,13 +947,21 @@ func _show_how() -> void:
 		["Estação · Saída das Cancelas", "Chave do Portão"],
 		["Estação · Cerca do Pátio de Cargas", "Alicate de Corte"],
 		["Estação · Boca do Túnel", "Chave do Portão"],
+		["Hospital · Porta da Recepção", "Cartão de Acesso"],
+		["Hospital · Portão da Ambulância", "Pé de Cabra"],
+		["Hospital · Janela da Farmácia", "Alicate de Corte"],
+		["Hospital · Porta do Expurgo", "Chave do Portão"],
+		["Fazenda · Vala da Horta", "Pá"],
+		["Fazenda · Cerca Elétrica do Curral", "Só no blecaute"],
+		["Fazenda · Porteira do Pátio", "Chave do Portão"],
+		["Fazenda · Tela da Estufa", "Alicate de Corte"],
 		["Bairro · Portão Principal", "Chave do Portão"],
 		["Bairro · Portão de Serviço", "Pé de Cabra"],
 		["Bairro · Cerca do Pátio", "Alicate de Corte"],
 		["Bairro · Bueiro da Viela Sul", "Pé de Cabra"],
 	]:
 		_route_cell(rgrid, str(pair[0]), str(pair[1]))
-	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta ou Bairro Abandonado.", D.FS_TINY, D.MUTED, 840.0))
+	c_routes.add_child(_text("O mapa pode ser trocado em Jogar: Escola Municipal, Mercado Municipal, Estação Linha Morta, Hospital São Camilo, Fazenda Santa Helena ou Bairro Abandonado. No hospital as macas escondem; na fazenda o cão late para quem corre perto, as galinhas cacarejam e a cerca elétrica só abre durante o blecaute.", D.FS_TINY, D.MUTED, 840.0))
 
 	# --- O vigia e os quatro princípios ---
 	var cols := HBoxContainer.new()
