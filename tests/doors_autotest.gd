@@ -16,7 +16,7 @@ var failures: Array = []
 
 func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
-	for map_id in ["escola", "mercado", "estacao", "bairro"]:
+	for map_id in ["escola", "mercado", "estacao", "hospital", "fazenda", "bairro"]:
 		test_map(map_id)
 	var dt_ms := Time.get_ticks_msec() - t0
 	print("")
@@ -126,9 +126,18 @@ func test_map(map_id: String) -> void:
 	# 4) Rotas: fechada bloqueia; ao reivindicar, só o dono passa (aberta e reivindicada).
 	var route_bad: Array = []
 	var route_count := 0
+	var claimable_total := 0
+	var energy_total := 0
+	for d in sim.doors:
+		if not sim.route_door_to_zone.has(str(d["id"])):
+			continue
+		if str(d["type"]) == "energy":
+			energy_total += 1
+		elif str(d["type"]) != "normal":
+			claimable_total += 1
 	for d in sim.doors:
 		var did := str(d["id"])
-		if str(d["type"]) == "normal" or not sim.route_door_to_zone.has(did):
+		if str(d["type"]) == "normal" or str(d["type"]) == "energy" or not sim.route_door_to_zone.has(did):
 			continue
 		route_count += 1
 		var tool := str(d["type"])
@@ -170,8 +179,28 @@ func test_map(map_id: String) -> void:
 		sim.cmd_interact(1)
 		if not bool(d["open"]) or int(d.get("claim_pid", -1)) != 0:
 			route_bad.append("%s outro jogador mexeu na rota reivindicada" % did)
-	check(route_count == 4, "%s: 4 rotas de fuga testadas" % map_id, str(route_count))
+	check(route_count == claimable_total and route_count + energy_total == 4, "%s: 4 rotas de fuga testadas (%d com ferramenta, %d cerca elétrica)" % [map_id, route_count, energy_total], str(route_count))
 	check(route_bad.is_empty(), "%s: rota reivindicada aberta só passa para o dono; outros bloqueados" % map_id, "; ".join(route_bad))
+
+	# 4b) Cerca elétrica: bloqueada com energia, aberta para todos durante o blecaute.
+	if energy_total > 0:
+		var energy_bad: Array = []
+		for d in sim.doors:
+			if str(d["type"]) != "energy":
+				continue
+			var eid := str(d["id"])
+			sim.blackout_until = 0.0
+			sim.step(1.0 / 30.0)
+			if bool(d["open"]) or not _has_door_box(sim.blocking, eid):
+				energy_bad.append("%s aberta com energia ligada" % eid)
+			sim.blackout_until = sim.time + 1000.0
+			sim.step(1.0 / 30.0)
+			if not bool(d["open"]):
+				energy_bad.append("%s não abriu no blecaute" % eid)
+			for pid in 4:
+				if not sim.door_is_open_for(pid, eid) or _has_door_box(sim.blocking_by_pid[pid], eid):
+					energy_bad.append("%s ainda bloqueia pid %d no blecaute" % [eid, pid])
+		check(energy_bad.is_empty(), "%s: cerca elétrica bloqueia com energia e abre no blecaute" % map_id, "; ".join(energy_bad))
 
 	# 5) Consistência global: nenhuma caixa de porta aberta bloqueia quem pode passar.
 	var gate_bad: Array = []
@@ -290,6 +319,76 @@ func test_map(map_id: String) -> void:
 			elif not sim.route_door_to_zone.has(str(rde["id"])):
 				e_zone_bad.append("porta %s fora do mapa de rotas" % str(rde["id"]))
 		check(e_zone_bad.is_empty(), "estacao: cada zona de extração usa uma rota de fuga válida", "; ".join(e_zone_bad))
+
+	if map_id == "hospital":
+		var h_expect_routes := {
+			"porta_recepcao": ["Porta da Recepção", "card"],
+			"portao_ambulancia": ["Portão da Ambulância", "crowbar"],
+			"janela_farmacia": ["Janela da Farmácia", "cutter"],
+			"porta_expurgo": ["Porta do Expurgo", "key"],
+		}
+		var h_expect_normal := [
+			"porta_enfermaria", "porta_uti", "porta_centro", "porta_recepcao_corr",
+			"porta_ambulatorio", "porta_vestiario", "porta_copa", "porta_recepcao_sul",
+			"porta_banheiros", "porta_farmacia", "porta_ambulatorio_sul", "porta_expurgo_sul",
+			"porta_est_vestiario", "porta_est_copa", "porta_expurgo_est",
+		]
+		var h_by_id := {}
+		for d in sim.doors:
+			h_by_id[str(d["id"])] = d
+		var h_missing: Array = []
+		for did in h_expect_routes.keys():
+			var dh: Dictionary = h_by_id.get(did, {})
+			if dh.is_empty() or str(dh["type"]) != str(h_expect_routes[did][1]) or str(dh["name"]) != str(h_expect_routes[did][0]):
+				h_missing.append(did)
+		for did in h_expect_normal:
+			var dnh: Dictionary = h_by_id.get(did, {})
+			if dnh.is_empty() or str(dnh["type"]) != "normal":
+				h_missing.append(did)
+		check(h_missing.is_empty(), "hospital: 4 rotas nomeadas + 15 portas normais presentes", str(h_missing))
+		var h_zone_bad: Array = []
+		for z in sim.extraction:
+			var rdh: Dictionary = h_by_id.get(str(z["door"]), {})
+			if rdh.is_empty() or str(rdh["type"]) == "normal":
+				h_zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rdh["id"])):
+				h_zone_bad.append("porta %s fora do mapa de rotas" % str(rdh["id"]))
+		check(h_zone_bad.is_empty(), "hospital: cada zona de extração usa uma rota de fuga válida", "; ".join(h_zone_bad))
+
+	if map_id == "fazenda":
+		var f_expect_routes := {
+			"saida_vala": ["Vala da Horta", "shovel"],
+			"cerca_eletrica": ["Cerca Elétrica do Curral", "energy"],
+			"porteira": ["Porteira do Pátio", "key"],
+			"tela_estufa": ["Tela da Estufa", "cutter"],
+		}
+		var f_expect_normal := [
+			"porta_celeiro", "porta_horta", "porta_curral_celeiro", "porta_curral_horta",
+			"porta_galinheiro", "porta_sala", "porta_silo", "porta_estufa", "porta_quarto",
+			"porta_cozinha_sala", "porta_cozinha_quarto", "porta_cozinha_silo", "porta_pasto",
+			"porta_silo_pasto", "porta_silo_estufa", "porta_pasto_estufa",
+		]
+		var f_by_id := {}
+		for d in sim.doors:
+			f_by_id[str(d["id"])] = d
+		var f_missing: Array = []
+		for did in f_expect_routes.keys():
+			var df: Dictionary = f_by_id.get(did, {})
+			if df.is_empty() or str(df["type"]) != str(f_expect_routes[did][1]) or str(df["name"]) != str(f_expect_routes[did][0]):
+				f_missing.append(did)
+		for did in f_expect_normal:
+			var dnf: Dictionary = f_by_id.get(did, {})
+			if dnf.is_empty() or str(dnf["type"]) != "normal":
+				f_missing.append(did)
+		check(f_missing.is_empty(), "fazenda: 4 rotas nomeadas + 16 portas normais presentes", str(f_missing))
+		var f_zone_bad: Array = []
+		for z in sim.extraction:
+			var rdf: Dictionary = f_by_id.get(str(z["door"]), {})
+			if rdf.is_empty() or str(rdf["type"]) == "normal":
+				f_zone_bad.append("zona %s aponta para porta inválida" % str(z["id"]))
+			elif not sim.route_door_to_zone.has(str(rdf["id"])):
+				f_zone_bad.append("porta %s fora do mapa de rotas" % str(rdf["id"]))
+		check(f_zone_bad.is_empty(), "fazenda: cada zona de extração usa uma rota de fuga válida", "; ".join(f_zone_bad))
 
 func _door_gap_problems(m: Dictionary, door: Dictionary) -> Array:
 	var out: Array = []

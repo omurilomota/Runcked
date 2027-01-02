@@ -27,6 +27,8 @@ func _initialize() -> void:
 	test_fuga_suada()
 	test_race_breaker()
 	test_cabinet()
+	test_hospital_card()
+	test_fazenda_mechanics()
 	test_bots_limited_knowledge()
 	test_school_smoke()
 	var full_results := test_full_matches()
@@ -1087,6 +1089,46 @@ func test_race_breaker() -> void:
 	v0["pos"] = Vector3(8.0, 0.0, 0.0)
 	check(simv.guard_ai._can_see(simv, v0), "No blecaute o vigia ainda vê de perto (8m)")
 
+func test_hospital_card() -> void:
+	print("--- Hospital: cartão de acesso na porta da recepção ---")
+	var sim = new_sim_map(90, [0, 1, 2, 3], "hospital")
+	for p in sim.players:
+		p["pos"] = Vector3(20.0, 0.0, 12.0)
+	sim.guard["stun_until"] = 1000.0
+	sim.blackout_until = 1000.0
+	var p0: Dictionary = sim.players[0]
+	var door = sim.door_by_id["porta_recepcao"]
+	check(str(door["type"]) == "card" and door["locked"], "Porta da recepção começa trancada por cartão")
+	p0["pos"] = Vector3(-23.6, 0.0, 2.0)
+	p0["yaw"] = PI * 0.5 # olhando para oeste (-X)
+	sim.cmd_interact(0)
+	check(not door["open"], "Porta com leitor de cartão não abre com E")
+	# Ferramenta errada (pé de cabra) não abre a porta de cartão.
+	p0["inv"] = ["crowbar"]
+	p0["sel"] = 0
+	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CROWBAR + 0.15)
+	check(not door["open"] and door["locked"], "Pé de cabra não abre a porta com leitor")
+	# Cartão destranca segurando E.
+	p0["inv"] = ["card"]
+	p0["sel"] = 0
+	p0["pos"] = Vector3(-23.6, 0.0, 2.0)
+	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CARD + 0.15)
+	check(door["open"] and not door["locked"], "Cartão destranca a porta da recepção segurando E")
+	check(not p0["inv"].has("card"), "Cartão é consumido")
+	check(sim.nav_blocked.get("porta_recepcao", false) == false, "Porta destrancada deixa de bloquear a navegação")
+	check(str(CFG.ITEM_NAMES.get("card", "")) == "Cartão de Acesso" and str(sim._tool_verb("card")) == "PASSANDO" and is_equal_approx(sim._tool_hold_time("card"), CFG.TOOL_HOLD_CARD), "Config do cartão coerente")
+	# Cartão não abre rota de pé de cabra.
+	var gate = sim.door_by_id["portao_ambulancia"]
+	p0["inv"] = ["card"]
+	p0["sel"] = 0
+	p0["pos"] = Vector3(16.0, 0.0, 14.4)
+	p0["yaw"] = PI
+	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CARD + 0.15)
+	check(not gate["open"] and gate["locked"], "Cartão não abre o portão da ambulância")
+
 func test_cabinet() -> void:
 	print("--- v0.7.0: armário do vigia ---")
 	var sim = new_sim(310)
@@ -1142,6 +1184,78 @@ func test_cabinet() -> void:
 		if str(it["id"]).begins_with("drop_"):
 			spilled += 1
 	check(spilled == 2, "Com o armário cheio os itens caem no chão", "derramados=%d" % spilled)
+
+func test_fazenda_mechanics() -> void:
+	print("--- Fazenda: pá, cerca elétrica, cão e galinhas ---")
+	var sim = new_sim_map(95, [0, 1, 2, 3], "fazenda")
+	for p in sim.players:
+		p["pos"] = Vector3(20.0, 0.0, 4.0)
+	sim.guard["stun_until"] = 1000.0
+	sim.blackout_until = 1000.0
+	var p0: Dictionary = sim.players[0]
+	var vala = sim.door_by_id["saida_vala"]
+	check(str(vala["type"]) == "shovel" and vala["locked"], "Vala da horta começa enterrada")
+	p0["pos"] = Vector3(-18.0, 0.0, 14.3)
+	p0["yaw"] = 0.0
+	sim.cmd_interact(0)
+	check(not vala["open"], "Vala não abre com E")
+	p0["inv"] = ["crowbar"]
+	p0["sel"] = 0
+	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_CROWBAR + 0.15)
+	check(not vala["open"] and vala["locked"], "Pé de cabra não abre a vala")
+	p0["inv"] = ["shovel"]
+	p0["sel"] = 0
+	p0["pos"] = Vector3(-18.0, 0.0, 14.3)
+	sim.cmd_use(0)
+	hold_interact(sim, 0, CFG.TOOL_HOLD_SHOVEL + 0.15)
+	check(vala["open"] and not vala["locked"], "Pá abre a vala da horta segurando E")
+	check(not p0["inv"].has("shovel"), "Pá é consumida")
+	check(str(CFG.ITEM_NAMES.get("shovel", "")) == "Pá" and str(sim._tool_verb("shovel")) == "CAVANDO" and is_equal_approx(sim._tool_hold_time("shovel"), CFG.TOOL_HOLD_SHOVEL), "Config da pá coerente")
+	# Cerca elétrica: bloqueia com energia e abre no blecaute.
+	var fence = sim.door_by_id["cerca_eletrica"]
+	check(fence["open"], "Cerca elétrica abre durante o blecaute")
+	sim.blackout_until = 0.0
+	sim.step(1.0 / 30.0)
+	check(not fence["open"], "Cerca elétrica fecha quando a energia volta")
+	check(sim.nav_blocked.get("cerca_eletrica", false), "Cerca fechada bloqueia a navegação")
+	sim.blackout_until = sim.time + 1000.0
+	sim.step(1.0 / 30.0)
+	check(fence["open"] and not sim.nav_blocked.get("cerca_eletrica", false), "Cerca abre de novo com o blecaute")
+	# Cão de guarda: late quando um fugitivo corre perto no pátio.
+	for p in sim.players:
+		if int(p["id"]) != 0:
+			p["pos"] = Vector3(20.0, 0.0, 4.0)
+	p0["pos"] = Vector3(-3.0, 0.0, 2.0)
+	sim.events.clear()
+	sim.set_input(0, Vector2(1.0, 0.0), true, false, false)
+	for _i in 20:
+		sim.step(1.0 / 30.0)
+	sim.set_input(0, Vector2.ZERO, false, false, false)
+	var dog := false
+	var dog_noise := false
+	for e in sim.events:
+		if e["type"] == "dog_bark":
+			dog = true
+		if e["type"] == "noise" and str(e.get("kind", "")) == "dog":
+			dog_noise = true
+	check(dog and dog_noise, "Cão de guarda late para fugitivo correndo perto no pátio")
+	# Galinhas: cacarejo quando o fugitivo anda perto do galinheiro.
+	var p1: Dictionary = sim.players[1]
+	p1["pos"] = Vector3(-22.0, 0.0, 3.0)
+	sim.events.clear()
+	sim.set_input(1, Vector2(0.0, 1.0), false, true, false)
+	for _i in 20:
+		sim.step(1.0 / 30.0)
+	sim.set_input(1, Vector2.ZERO, false, false, false)
+	var cluck := false
+	var cluck_noise := false
+	for e in sim.events:
+		if e["type"] == "chicken":
+			cluck = true
+		if e["type"] == "noise" and str(e.get("kind", "")) == "chicken":
+			cluck_noise = true
+	check(cluck and cluck_noise, "Galinhas cacarejam quando um fugitivo anda perto")
 
 func test_bots_limited_knowledge() -> void:
 	print("--- Bots: conhecimento limitado e navegação ---")

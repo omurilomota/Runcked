@@ -143,6 +143,8 @@ const FALLBACK_KIND := {
 	"pickup_crowbar": "pickup",
 	"pickup_cutter": "pickup",
 	"pickup_bottle": "pickup",
+	"pickup_card": "pickup_key",
+	"pickup_shovel": "pickup_crowbar",
 	"throw": "throw",
 	"bottle_break": "bottle_break",
 	"alert": "alert",

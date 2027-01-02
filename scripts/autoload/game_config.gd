@@ -43,6 +43,8 @@ const JUMP_GROUND_Y := 0.0
 const TOOL_HOLD_KEY := 4.5 # segundos segurando E para destrancar com a chave (v0.7.0: canal longo)
 const TOOL_HOLD_CUTTER := 6.0 # segundos segurando E para cortar a cerca
 const TOOL_HOLD_CROWBAR := 7.0 # segundos segurando E para arrombar a rota
+const TOOL_HOLD_CARD := 2.5 # segundos segurando E para passar o cartão na leitora (v0.9.0)
+const TOOL_HOLD_SHOVEL := 5.5 # segundos segurando E para cavar a vala (v0.9.0)
 const CHANNEL_RANGE := 2.4 # distância máxima da porta durante o canal
 const CHANNEL_STAMINA_DRAIN := 0.18 # fôlego por segundo durante o canal
 const CHANNEL_NOISE_INTERVAL := 0.45 # intervalo do pulso de ruído do canal
@@ -85,6 +87,8 @@ const NOISE_BOTTLE_BREAK := 22.0
 const NOISE_SWING := 8.0
 const NOISE_CAPTURE := 16.0
 const NOISE_LANDING := 4.5
+const NOISE_DOG_BARK := 22.0 # latido do cão de guarda (v0.9.0)
+const NOISE_CHICKEN := 7.0 # galinhas assustadas no galinheiro (v0.9.0)
 const STEP_INTERVAL_WALK := 0.45
 const STEP_INTERVAL_RUN := 0.3
 const STEP_INTERVAL_CROUCH := 0.7
@@ -111,6 +115,10 @@ const GUARD_DECOY_LEARN_COUNT := 2
 const GUARD_DECOY_IGNORE_TIME := 25.0
 const GUARD_DECOY_REGION_RADIUS := 9.0
 const GUARD_LOS_PAUSE_INVESTIGATE := 1.5
+const DOG_SENSE_RADIUS := 6.0 # distância em que o cão percebe um fugitivo de pé/correndo (v0.9.0)
+const DOG_BARK_COOLDOWN := 7.0 # intervalo mínimo entre latidos
+const CHICKEN_RADIUS := 1.9 # distância em que passar perto espanta as galinhas
+const CHICKEN_COOLDOWN := 4.0 # intervalo mínimo entre sustos das galinhas
 const GUARD_ALARM_SEARCH := 5.0 # busca no local do alarme de rota antes de voltar (v0.6.0: 8 -> 5)
 const GUARD_ALARM_FOCUS_RANGE := 5.0 # a caminho do alarme, só persegue quem cruza a esta distância
 const ALERT_TIME := 12.0 # vigia em alerta após um alarme de rota (v0.6.0: 20 -> 12)
@@ -165,7 +173,13 @@ const ITEM_NAMES := {
 	"bottle": "Garrafa",
 	"key": "Chave do Portão",
 	"cutter": "Alicate de Corte",
+	"card": "Cartão de Acesso",
+	"shovel": "Pá",
 }
+
+## Tipos de ferramenta (rotas de fuga) e de itens sorteáveis (v0.9.0).
+const TOOL_TYPES := ["key", "crowbar", "cutter", "shovel", "card"]
+const ITEM_TYPES := ["key", "crowbar", "cutter", "shovel", "card", "bottle"]
 
 const PLAYER_COLORS := [
 	Color(0.42, 0.66, 0.72),
